@@ -1,0 +1,17 @@
+# Upstream working tree + venv (recreated by run.sh)
+vendor/
+.venv/
+
+# Local config / secrets / runtime data
+.env
+data/
+captures/
+login.json
+
+# Phase 1 mirrors (large; recreated by mirror.sh)
+mirror/repos/
+mirror/releases/
+
+# Python
+__pycache__/
+*.pyc
