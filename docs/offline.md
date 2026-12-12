@@ -69,3 +69,5 @@ behavior and date. Never include account exports, serial numbers or tokens.
 - Require a repeatable cold start, full local operation and zero vendor
   requests in the eventual production engine. The present reference fails
   the last criterion by design. Never promote an audit to a global pass.
+
+See the [stock M5 transport findings and socket-free transfer lab](stock-m5.md).
