@@ -9,6 +9,11 @@
     />
     <title>Liberator · M5 monitor</title>
     <style>
+      html[data-monitor] #overview,
+      html[data-monitor] #import,
+      html[data-monitor] #preview {
+        display: none;
+      }
       * {
         box-sizing: border-box;
       }
@@ -627,6 +632,54 @@
           font-size: 26px;
         }
       }
+      .trend {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .trend .metric strong {
+        font-size: clamp(30px, 3.4vw, 44px);
+      }
+      .detail {
+        margin: 18px 0;
+        padding-bottom: 15px;
+        border-bottom: 1px solid var(--line);
+      }
+      .detail span {
+        color: var(--muted);
+      }
+      .detail b {
+        font-weight: 500;
+      }
+      #history {
+        width: 100%;
+        margin: 6px 0 20px;
+      }
+      #explain,
+      #historyNote {
+        line-height: 1.6;
+      }
+      #intervals button {
+        padding: 5px 9px;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      @media (max-width: 550px) {
+        #mode {
+          display: none;
+        }
+        .trend h2 {
+          font-size: 16px;
+        }
+        #intervals button {
+          padding: 5px 7px;
+        }
+        #preview {
+          padding: 7px 10px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -648,7 +701,9 @@
           >Liberator
         </div>
         <div class="group">
-          <span id="mode" class="tag">Demo mode</span
+          <button id="preview">Try monitor</button
+          ><button hidden disabled id="export">Save report</button
+          ><span id="mode" class="tag">Demo mode</span
           ><button class="import" id="import">
             <svg viewBox="0 0 24 24">
               <path
@@ -664,7 +719,78 @@
         <h1>AnkerMake M5</h1>
         <p id="subtitle">Simulated print · No printer connected</p>
       </div>
-      <div class="grid">
+      <div id="monitor" hidden>
+        <div class="grid">
+          <section class="card pad trend">
+            <div class="row">
+              <h2>Temperature history</h2>
+              <div id="intervals" class="tabs">
+                <button aria-pressed="true">5m</button
+                ><button aria-pressed="false">15m</button
+                ><button aria-pressed="false">1h</button>
+              </div>
+            </div>
+            <div class="metric">
+              <div>
+                <span
+                  ><i class="dot" style="color: var(--orange)"></i>Nozzle</span
+                ><strong id="liveNozzle">—</strong><small>°C</small>
+              </div>
+              <div>
+                <span><i class="dot" style="color: var(--mint)"></i>Bed</span
+                ><strong id="liveBed">—</strong><small>°C</small>
+              </div>
+            </div>
+            <svg
+              id="history"
+              viewBox="0 0 560 278"
+              role="img"
+              aria-label="Recent temperature readings"
+            ></svg>
+            <p id="historyNote" class="mini"></p>
+          </section>
+          <div class="right">
+            <section class="card pad">
+              <div class="row">
+                <h2>Reported progress</h2>
+                <span id="signal" class="tag" role="status">Waiting</span>
+              </div>
+              <div class="big">
+                <span id="liveProgress">—</span><span class="percent">%</span>
+              </div>
+              <div class="track"><i id="liveBar"></i></div>
+              <div class="stats">
+                <div><span>Layer</span><b id="liveLayer">—</b></div>
+                <div><span>Last reading</span><b id="recent">—</b></div>
+                <div><span>Print state</span><b>Unknown</b></div>
+              </div>
+            </section>
+            <section class="card pad">
+              <div class="row">
+                <h2>Data source</h2>
+                <svg
+                  class="icon"
+                  viewBox="0 0 24 24"
+                  style="color: var(--mint); width: 24px; height: 24px"
+                >
+                  <path d="M1 12h5l4-9 4 18 4-9h5" />
+                </svg>
+              </div>
+              <div class="row detail">
+                <span>Connection</span><b id="connection">Waiting</b>
+              </div>
+              <div class="row detail">
+                <span>Printer</span><b id="selected">—</b>
+              </div>
+              <div class="row detail">
+                <span>Control access</span><b>Read only</b>
+              </div>
+              <p class="mini" id="explain"></p>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="grid" id="overview">
         <section class="card view" id="view">
           <div class="row viewtop" id="viewtop">
             <div>
@@ -1123,7 +1249,9 @@
           ? "About the data"
           : "Load telemetry report";
         $("message").textContent = about
-          ? "Demo mode uses a generated model and simulated temperatures. Loading a saved report replaces the demo with your recorded readings. This dashboard works offline and cannot control the printer."
+          ? serverMode
+            ? "The local server reads MQTT notices for one configured M5. Measurements older than 60 seconds disappear from the current values. Save report exports current numbers only. No printer commands are available."
+            : "Demo mode uses a generated model and simulated temperatures. Loading a saved report replaces the demo with your recorded readings. This dashboard works offline and cannot control the printer."
           : "Choose a JSON report saved from tools/telemetry.py. It stays on this device. Never select your default.json printer profile or credentials.";
         $("pick").hidden = about;
         $("info").showModal();
@@ -1198,7 +1326,279 @@
         }
       };
       new ResizeObserver(request).observe(canvas);
-      update();
+      const serverMode = document.documentElement.dataset.monitor === "true";
+      let monitoring = false,
+        sample = null,
+        interval = 300,
+        tick,
+        simStart = Date.now();
+      function simulated() {
+        const seconds = Math.floor((Date.now() - simStart) / 1000);
+        const history = { nozzle_c: [], bed_c: [] };
+        for (let i = Math.min(900 + seconds, 3600); i >= 0; i--) {
+          const t = seconds - i,
+            phase = Math.min(1, (t + 900) / 160);
+          history.nozzle_c.push([
+            i,
+            25 +
+              phase *
+                (187 +
+                  3 * Math.sin(t * 0.08) +
+                  1.6 * Math.cos(t * 0.27) +
+                  0.8 * Math.sin(t * 1.6)),
+          ]);
+          history.bed_c.push([
+            i,
+            24 +
+              phase * (36 + 1.4 * Math.cos(t * 0.05) + 0.5 * Math.sin(t * 0.3)),
+          ]);
+        }
+        const pct = (43.21 + seconds * 0.015) % 100;
+        return {
+          printer: 0,
+          broker: "simulated",
+          ttl: 60,
+          observed: {
+            nozzle_c: history.nozzle_c.at(-1)[1],
+            bed_c: history.bed_c.at(-1)[1],
+            layer: Math.floor(pct * 7.8),
+            reported_progress_pct: pct,
+          },
+          history,
+          age: { nozzle_c: 0 },
+        };
+      }
+      function drawHistory(data) {
+        const fields = ["nozzle_c", "bed_c"];
+        const lines = fields.map((k) =>
+          (data.history[k] || []).filter(([age]) => age <= interval),
+        );
+        const peak = Math.max(250, ...lines.flat().map((p) => p[1]));
+        const max = Math.ceil(peak / 50) * 50;
+        let svg = '<g fill="#a3aab4" font-size="13">';
+        for (let i = 0; i <= 5; i++) {
+          const y = 239 - 43 * i;
+          svg +=
+            '<text x="0" y="' +
+            (y + 4) +
+            '">' +
+            (max * i) / 5 +
+            '°</text><path d="M48 ' +
+            y +
+            'H548" stroke="#373c44" stroke-dasharray="3 4"/>';
+          svg +=
+            '<text x="' +
+            (48 + i * 100) +
+            '" y="268" text-anchor="' +
+            (i === 0 ? "start" : i === 5 ? "end" : "middle") +
+            '">' +
+            (i === 5 ? "Now" : "−" + ((interval / 60) * (5 - i)) / 5 + "m") +
+            "</text>";
+        }
+        for (const [k, points] of lines.entries()) {
+          const color = k ? "#70e6bb" : "#ff955c";
+          let last,
+            segment = [],
+            count = 0;
+          function flush() {
+            if (!segment.length) return;
+            const id = "area" + k + "x" + count++,
+              end = segment.at(-1);
+            svg +=
+              '<linearGradient id="' +
+              id +
+              '" x1="0" y1="0" x2="0" y2="1"><stop stop-color="' +
+              color +
+              '" stop-opacity=".16"/><stop offset="1" stop-color="' +
+              color +
+              '" stop-opacity="0"/></linearGradient>';
+            svg +=
+              '<polygon fill="url(#' +
+              id +
+              ')" points="' +
+              segment[0][0] +
+              ",239 " +
+              segment.join(" ") +
+              " " +
+              end[0] +
+              ',239"/><polyline stroke-width="2" stroke="' +
+              color +
+              '" fill="none" points="' +
+              segment.join(" ") +
+              '"/><circle cx="' +
+              end[0] +
+              '" cy="' +
+              end[1] +
+              '" r="4" fill="' +
+              color +
+              '"/>';
+            segment = [];
+          }
+          for (const [age, val] of points) {
+            if (last != null && last - age >= data.ttl) flush();
+            segment.push([
+              (548 - (age * 500) / interval).toFixed(1),
+              (239 - (val * 215) / max).toFixed(1),
+            ]);
+            last = age;
+          }
+          flush();
+        }
+        if (!lines.some((line) => line.length))
+          svg +=
+            '<text text-anchor="middle" x="298" y="113" font-size="15">No readings in this window</text>';
+        $("history").innerHTML = svg + "</g>";
+      }
+      function renderMonitor(data) {
+        sample = data;
+        const o = data.observed,
+          ages = Object.values(data.age),
+          fresh = Object.keys(o).length > 0;
+        const age = ages.length ? Math.min(...ages) : null;
+        const labels = {
+          connecting: "Connecting",
+          subscribed: "Subscribed",
+          disconnected: "Reconnecting",
+          offline: "Server offline",
+          error: "Reader error",
+          simulated: "Demo generator",
+        };
+        const status = !serverMode
+          ? "Simulated"
+          : data.broker !== "subscribed"
+            ? labels[data.broker]
+            : fresh
+              ? "Receiving"
+              : age == null
+                ? "Waiting"
+                : "Stale";
+        $("signal").textContent = status;
+        $("signal").classList.toggle("green", fresh);
+        $("connection").textContent = labels[data.broker];
+        $("selected").textContent = serverMode
+          ? data.printer == null
+            ? "—"
+            : "M5 · Index " + data.printer
+          : "Simulated M5";
+        $("liveNozzle").textContent = o.nozzle_c?.toFixed(1) ?? "—";
+        $("liveBed").textContent = o.bed_c?.toFixed(1) ?? "—";
+        $("liveProgress").textContent =
+          o.reported_progress_pct == null
+            ? "—"
+            : Number(o.reported_progress_pct.toFixed(2));
+        $("liveBar").style.width = (o.reported_progress_pct || 0) + "%";
+        $("liveLayer").textContent = o.layer ?? "—";
+        $("recent").textContent =
+          age == null
+            ? "—"
+            : age < 2
+              ? "Just now"
+              : age < 60
+                ? age + "s ago"
+                : Math.floor(age / 60) + "m ago";
+        $("historyNote").textContent = serverMode
+          ? "Readings expire individually after 60 seconds. History stays in memory for up to one hour."
+          : "Simulated temperature history · Updates every second";
+        $("explain").textContent = !serverMode
+          ? "This preview uses generated readings. No printer or broker is connected."
+          : {
+              offline:
+                "The local server stopped responding. Check the Terminal window.",
+              disconnected: "Broker disconnected. Retrying every five seconds.",
+              connecting: "Opening a secure session with your local broker.",
+              error:
+                "Reader stopped. Check the local configuration and restart the dashboard.",
+              subscribed: fresh
+                ? "Progress alone cannot confirm whether a print is running."
+                : "Waiting for new readings from the selected printer.",
+            }[data.broker];
+        $("export").disabled = !fresh;
+        drawHistory(data);
+      }
+      async function poll() {
+        if (!monitoring) return;
+        if (!serverMode) {
+          renderMonitor(simulated());
+          tick = setTimeout(poll, 1000);
+          return;
+        }
+        try {
+          const controller = new AbortController(),
+            timeout = setTimeout(() => controller.abort(), 3500);
+          try {
+            const resp = await fetch("/api/monitor", {
+              headers: { "X-Liberator": "1" },
+              cache: "no-store",
+              signal: controller.signal,
+            });
+            if (!resp.ok) throw Error();
+            renderMonitor(await resp.json());
+          } finally {
+            clearTimeout(timeout);
+          }
+        } catch {
+          renderMonitor({
+            broker: "offline",
+            ttl: 60,
+            observed: {},
+            history: {},
+            age: {},
+          });
+        }
+        tick = setTimeout(poll, 1500);
+      }
+      function toggleMonitor(enable) {
+        monitoring = enable;
+        clearTimeout(tick);
+        document.body.classList.remove("full");
+        $("monitor").hidden = !enable;
+        $("overview").hidden = enable;
+        $("import").hidden = enable;
+        $("preview").hidden = serverMode;
+        $("export").hidden = !serverMode;
+        $("preview").textContent = enable ? "Model view" : "Try monitor";
+        if (enable) {
+          $("mode").textContent = serverMode ? "Local MQTT" : "Demo mode";
+          $("subtitle").textContent = serverMode
+            ? "Local telemetry · Read-only connection"
+            : "Simulated telemetry · No printer connected";
+          poll();
+        } else {
+          source(false);
+          update();
+        }
+      }
+      $("preview").onclick = () => toggleMonitor(!monitoring);
+      $("export").onclick = () => {
+        if (!sample || !serverMode || !Object.keys(sample.observed).length)
+          return;
+        const report = {
+          observed: sample.observed,
+          machine_state: "unknown",
+          print_start: "disabled",
+        };
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(report, null, 2)], {
+            type: "application/json",
+          }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Liberator-report.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      Array.from($("intervals").children).forEach(
+        (btn, i) =>
+          (btn.onclick = () => {
+            interval = [300, 900, 3600][i];
+            for (const b of $("intervals").children)
+              b.setAttribute("aria-pressed", b === btn);
+            if (sample) drawHistory(sample);
+          }),
+      );
+      if (serverMode || location.hash === "#monitor") toggleMonitor(true);
+      else update();
     </script>
   </body>
 </html>

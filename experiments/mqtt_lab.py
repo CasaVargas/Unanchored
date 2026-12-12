@@ -1,6 +1,8 @@
 """Run a disposable, loopback-only TLS Mosquitto lab with synthetic M5 data."""
 from contextlib import contextmanager
 from pathlib import Path
+from http.client import HTTPConnection
+import threading
 import json
 import secrets
 import shutil
@@ -16,7 +18,7 @@ from uuid import uuid4
 import paho.mqtt.client as mqtt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import local, telemetry
+from tools import dashboard, local, telemetry
 
 HOST = "127.0.0.1"
 TOPIC = "/phone/maker/LABM5/notice"
@@ -125,6 +127,44 @@ class BrokerLab(unittest.TestCase):
         self.assertEqual(result["print_start"], "disabled")
         self.assertNotIn("LABM5", json.dumps(result))
         print("Simulated M5 readings:", json.dumps(result["observed"], sort_keys=True))
+
+    def test_dashboard_from_broker_to_http(self):
+        feed = dashboard.Monitor(0)
+        stop = threading.Event()
+        reader = threading.Thread(target=dashboard.listen, daemon=True, args=(
+            feed, stop, telemetry.Readings(TOPIC, KEY, codec), HOST, port, context("reader")))
+        with dashboard.server(feed, 0) as http:
+            web = threading.Thread(target=http.serve_forever, daemon=True)
+            web.start()
+            reader.start()
+            try:
+                deadline = time.monotonic() + 5
+                while feed.snapshot()["broker"] != "subscribed":
+                    if time.monotonic() >= deadline:
+                        self.fail("No subscription")
+                    time.sleep(0.05)
+                send(packet([{"commandType": 1003, "currentTemp": 21250},
+                             {"commandType": 1052, "value": 7}]))
+                while not feed.snapshot()["observed"]:
+                    if time.monotonic() >= deadline:
+                        self.fail("No data")
+                    time.sleep(0.05)
+                conn = HTTPConnection(*http.server_address, timeout=2)
+                try:
+                    conn.request("GET", "/api/monitor", headers={"X-Liberator": "1"})
+                    result = json.loads(conn.getresponse().read())
+                finally:
+                    conn.close()
+                self.assertEqual(result["observed"], {"nozzle_c": 212.5, "layer": 7})
+                self.assertEqual(result["history"]["nozzle_c"][-1][1], 212.5)
+                self.assertNotIn("LABM5", json.dumps(result))
+                self.assertEqual(result["print_start"], "disabled")
+            finally:
+                stop.set()
+                http.shutdown()
+                web.join(2)
+                reader.join(2)
+                self.assertFalse(reader.is_alive())
 
     def test_reader_cannot_inject(self):
         result = self.listen(lambda: send(packet({"commandType": 1052, "value": 42}), "reader"))

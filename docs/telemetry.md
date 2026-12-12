@@ -79,6 +79,42 @@ subscription succeeded but no usable fields arrived. Exit 2 means setup or
 connection failed. Never infer that the printer is idle or a job is complete
 from these values. Machine state remains unknown and starts remain disabled.
 
+## Live dashboard
+
+Use the verified snapshot, Python environment, configured private broker
+and reader certificates described above. For the visual preview alone,
+open Liberator.html and select **Try monitor**. Preview values are generated
+inside the page and never mixed into the broker view.
+
+    data/lan/bin/python tools/dashboard.py --printer 0 --broker 127.0.0.1 --port 8883 \
+      --ca /path/to/ca.pem --cert /path/to/reader.pem --key /path/to/reader.key
+
+The command opens the system browser at http://127.0.0.1:4471/ by default.
+Use --http-port to change the browser port, --no-browser to print the URL
+without opening a tab, and --config for an alternate existing profile.
+Use --progress-scale 100 only for whole-percent reports. Stop with Ctrl-C.
+
+The server runs on loopback only. Other local processes on the same machine
+can read this endpoint. Use a trusted host. Only numeric readings, their
+ages, recent temperatures, the selected index and monitor status reach the
+page. The credentials stay on the server. It has no printer command route.
+
+- **Waiting** means the broker accepted the subscription and no recognized
+  measurement has arrived. This does not prove the printer is online.
+- **Receiving** means at least one reading arrived in the last minute.
+  Each metric expires independently after 60 seconds. A dash means no
+  current value. **Stale** means all previously received readings expired.
+- **Reconnecting** clears the previous session and retries every five
+  seconds. **Server offline** means the browser lost the local server.
+- The graph keeps up to one hour in memory, with one point per second
+  per temperature at most. The time axis uses receipt time. A new broker
+  session starts a new graph. **Save report** downloads current numbers
+  for later viewing with **Load report** in the standalone file.
+
+The simulated broker test covers the reader through the HTTP endpoint.
+Real printer operation requires a working source of authorized notices.
+Launching this server does not configure the printer to use a broker.
+
 ## Physical acceptance still needed
 
 With the host and printer isolated from WAN, confirm that the authorized

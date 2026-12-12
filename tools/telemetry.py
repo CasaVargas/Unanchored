@@ -62,6 +62,7 @@ class Readings:
             # Upstream errors can include packet bytes. Never print them.
             self.rejected += 1
             return
+        changes = {}
         for event in content if isinstance(content, list) else [content]:
             if not isinstance(event, dict):
                 continue
@@ -71,15 +72,18 @@ class Readings:
             if cmd in (1003, 1004):
                 raw = event.get("currentTemp", event.get("value"))
                 if type(raw) is int and 0 <= raw <= 50000:
-                    self.values["nozzle_c" if cmd == 1003 else "bed_c"] = raw / 100
+                    changes["nozzle_c" if cmd == 1003 else "bed_c"] = raw / 100
             elif cmd in (1000, 1001):
                 value = event.get("progress")
                 if type(value) in (int, float) and 0 <= value <= self.scale:
-                    self.values["reported_progress_pct"] = round(100 * value / self.scale, 2)
+                    changes["reported_progress_pct"] = round(100 * value / self.scale, 2)
             elif cmd == 1052:
                 layer = event.get("value", event.get("currentLayer", event.get("layer")))
                 if type(layer) is int and 0 <= layer < 1000000:
-                    self.values["layer"] = layer
+                    changes["layer"] = layer
+
+        self.values.update(changes)
+        return changes
 
     def report(self):
         return {"observed": self.values.copy(), "ignored_messages": self.rejected,
@@ -93,7 +97,7 @@ def tls(ca, cert, key):
     return context
 
 
-def observe(readings, address, port, context, seconds, on_ready=None):
+def observe(readings, address, port, context, seconds, on_ready=None, *, stop=None, on_values=None):
     import paho.mqtt.client as mqtt
     address = endpoint(address)
     if not 1 <= port <= 65535 or not 1 <= seconds <= 60:
@@ -136,15 +140,23 @@ def observe(readings, address, port, context, seconds, on_ready=None):
 
     client.on_connect = connected
     client.on_subscribe = ready
-    client.on_message = lambda client, userdata, message: readings.accept(message)
+
+    def received(client, userdata, message):
+        changes = readings.accept(message)
+        if changes and on_values and subscribed:
+            on_values(changes)
+
+    client.on_message = received
     client.connect_timeout = 5
     try:
         client.connect(address, port, keepalive=30)
         deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+        while not (stop and stop.is_set()):
+            if time.monotonic() >= deadline and (stop is None or not subscribed):
+                break
             if client.loop(timeout=0.2) != mqtt.MQTT_ERR_SUCCESS:
                 raise ConnectionError("Local broker disconnected")
-        if not subscribed:
+        if not subscribed and not (stop and stop.is_set()):
             raise ConnectionError("Subscription not confirmed")
         return readings.report()
     finally:

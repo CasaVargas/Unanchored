@@ -21,6 +21,18 @@ Redirect that command's output into `data/report.json` when collecting readings.
 The report replaces the demo with a single read-only snapshot. Keep your
 printer profile and keys private. Nothing is uploaded or sent to a printer.
 
+## Monitor incoming readings
+
+Select **Try monitor** in the standalone dashboard for a changing simulation.
+Use **Model view** to return to the vase. No broker is needed for either preview.
+
+![Simulated monitor with temperature history and data source](Monitor-preview.png)
+
+For an existing local broker receiving M5 notices, follow the
+[live dashboard setup](docs/telemetry.md#live-dashboard). The local server
+displays incoming readings and never starts a print. The printer-to-broker
+connection still needs hardware validation.
+
 ## Phase 0 — Preserve
 
 Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
