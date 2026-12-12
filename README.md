@@ -7,6 +7,45 @@ connection, including after a cold start or replacement of the host computer.
 passed offline recovery checks. Phase 1 diagnostics are available. Hardware
 results are pending. The reference engine still uses vendor MQTT and HTTPS.
 
+## Add an M5 on a Mac
+
+![Liberator printer setup](Setup-preview.png)
+
+Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/).
+In the project folder, double-click **Start-Liberator.command** or run
+
+    bash Start-Liberator.command
+
+The launcher starts Docker Desktop, builds the image and opens
+[local setup](http://127.0.0.1:4471/). The first build needs internet to
+download the Python base image. Once built, run `docker compose up -d --no-build`
+and open that address to start offline. Stop the separate live dashboard first
+if it's using port 4471.
+
+1. **Brand-new printer** walks you through the [official app pairing steps](https://support.eufymake.com/s/article/AnkerMake-App).
+   Liberator cannot provision stock Wi-Fi over Bluetooth yet. The app may require
+   an account. Skip this step if the M5 is already on Wi-Fi.
+2. **Already connected** asks for the M5's private IPv4 address from your router.
+   Liberator sends a discovery request only to that IP on UDP 32108. A compatible
+   reply cannot prove the model. Confirm the address belongs to your M5.
+3. Name the printer and save within two minutes. Liberator checks the identity
+   again. Use **Check now** to retry later. If DHCP changes the IP, add the new
+   address to update the matching entry.
+
+Setup runs locally without a broker. It sends no print commands and makes no
+changes to the printer's own cloud connections. **Preview dashboard** uses demo
+data. Saving an address does not supply the keys needed for live telemetry.
+
+The UI is bound to the Mac's loopback address. The Compose volume stores names,
+addresses, device ID hashes and last successful check times. Use **Forget** to
+remove an entry. `docker compose down` stops the service and keeps the volume.
+
+If there is no reply, wake the M5, check the address, confirm LAN access for
+Docker Desktop in macOS Privacy & Security and check for guest network isolation.
+To compare with a native check, run `docker compose stop` followed by
+`python3 docker/setup_server.py` (Python 3.10+). Open the same URL. This uses
+a separate registry in `data/printer-setup/`. Press Ctrl-C before restarting Docker.
+
 ## Open the dashboard
 
 ![Liberator demo with an interactive spiral vase and simulated M5 readings](Liberator-preview.png)

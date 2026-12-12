@@ -1,0 +1,211 @@
+"""Local registry for previously networked M5 printers. No broker or account needed."""
+import argparse
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import IPv4Address, IPv4Network
+import json
+from pathlib import Path
+import re
+import secrets
+import socket
+import sqlite3
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parent
+LAN = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+# Discovery request and identity reply only. See the pinned libflagship/pppp.py
+# PktLanSearch and PktPunchPkt wire definitions. No session or control commands.
+DISCOVER = bytes.fromhex("f1300000")
+PORT = 32108
+
+
+class SetupError(Exception):
+    pass
+
+
+def address(raw):
+    try:
+        ip = IPv4Address(raw) if isinstance(raw, str) else None
+    except ValueError:
+        ip = None
+    if not ip or not any(ip in network for network in LAN):
+        raise SetupError("Enter the printer’s private IPv4 address, for example 192.168.1.50.")
+    return str(ip)
+
+
+def identity(packet):
+    if len(packet) != 24 or packet[:4] != bytes.fromhex("f1410014"):
+        return None
+    if not re.fullmatch(rb"[A-Za-z0-9]{7}\0.{4}[A-Za-z0-9]{5}\0{3}", packet[4:], re.S):
+        return None
+    return hashlib.sha256(packet[4:]).hexdigest()
+
+
+def probe(host):
+    host = address(host)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _ in range(2):
+            sock.sendto(DISCOVER, (host, PORT))
+            deadline = time.monotonic() + 1.5
+            while (left := deadline - time.monotonic()) > 0:
+                sock.settimeout(left)
+                try:
+                    packet, peer = sock.recvfrom(256)
+                except TimeoutError:
+                    break
+                if peer[0] == host:
+                    result = identity(packet)
+                    if result:
+                        return result
+    raise SetupError("No compatible reply. Check the IP, wake the printer and allow Docker Desktop local network access.")
+
+
+class Registry:
+    def __init__(self, directory, check=probe):
+        directory.mkdir(parents=True, exist_ok=True)
+        self.file = directory / "printers.sqlite3"
+        self.check = check
+        self.lock = threading.Lock()
+        self.pending = {}
+        with sqlite3.connect(self.file) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS printers
+                (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL,
+                 name TEXT NOT NULL, ip TEXT UNIQUE NOT NULL, checked INTEGER NOT NULL)""")
+
+    def listing(self):
+        with sqlite3.connect(self.file) as db:
+            db.row_factory = sqlite3.Row
+            return [dict(r) for r in db.execute(
+                "SELECT id,name,ip,checked FROM printers ORDER BY name COLLATE NOCASE")]
+
+    def action(self, op, body):
+        if not self.lock.acquire(blocking=False):
+            raise SetupError("Another check is running. Try again in a moment.")
+        try:
+            with sqlite3.connect(self.file) as db:
+                if op == "check":
+                    host = address(body.get("ip"))
+                    fingerprint = self.check(host)
+                    # Only the latest confirmation may be used. Never store a raw device ID.
+                    token = secrets.token_urlsafe(24)
+                    self.pending = {token: (host, fingerprint, time.monotonic() + 120)}
+                    exists = db.execute("SELECT name FROM printers WHERE fingerprint=?",
+                                        (fingerprint,)).fetchone()
+                    return {"ticket": token, "existing": exists[0] if exists else None}
+                if op == "save":
+                    value = self.pending.get(str(body.get("ticket")))
+                    if not value or time.monotonic() > value[2]:
+                        raise SetupError("The check expired. Go back and check the address again.")
+                    name = body.get("name")
+                    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 48 or not name.isprintable():
+                        raise SetupError("Choose a printer name with 1 to 48 visible characters.")
+                    host, fingerprint, _ = value
+                    if self.check(host) != fingerprint:
+                        self.pending.clear()
+                        raise SetupError("The device at that address changed. Check the printer again.")
+                    try:
+                        db.execute("""INSERT INTO printers VALUES (?,?,?,?,?)
+                            ON CONFLICT(fingerprint) DO UPDATE SET name=excluded.name,
+                            ip=excluded.ip,checked=excluded.checked""",
+                            (secrets.token_hex(12), fingerprint, name.strip(), host, int(time.time())))
+                    except sqlite3.IntegrityError:
+                        raise SetupError("A different printer is saved at this IP. Verify its address before removing it.")
+                    self.pending.clear()
+                elif op in ("recheck", "forget"):
+                    pid = str(body.get("id"))
+                    row = db.execute("SELECT ip,fingerprint FROM printers WHERE id=?", (pid,)).fetchone()
+                    if not row:
+                        raise SetupError("Printer no longer saved. Reload this page.")
+                    if op == "forget":
+                        db.execute("DELETE FROM printers WHERE id=?", (pid,))
+                    elif self.check(row[0]) != row[1]:
+                        raise SetupError("The device at this IP has changed. Check your router’s device list.")
+                    else:
+                        db.execute("UPDATE printers SET checked=? WHERE id=?", (int(time.time()), pid))
+                else:
+                    raise SetupError("Unknown action.")
+            return {"printers": self.listing()}
+        finally:
+            self.lock.release()
+
+
+def server(registry, bind="127.0.0.1", port=4471):
+    dashboard = ROOT / "Liberator.html"
+    if not dashboard.exists():
+        dashboard = ROOT.parent / "Liberator.html"
+    pages = {"/": (ROOT / "setup.html").read_bytes(), "/preview": dashboard.read_bytes()}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def valid(self, write=False):
+            port = self.server.server_port
+            host = self.headers.get("Host")
+            if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+                return False
+            return not write or (
+                self.headers.get("Origin") == "http://" + host and
+                self.headers.get("X-Liberator") == "setup" and
+                self.headers.get_content_type() == "application/json")
+
+        def reply(self, result, code=200):
+            html = isinstance(result, bytes)
+            data = result if html else json.dumps(result).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; "
+                             "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                             "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if not self.valid():
+                return self.reply({}, 403)
+            if self.path in pages:
+                return self.reply(pages[self.path])
+            if self.path == "/health":
+                return self.reply({"ok": True})
+            if self.path == "/api/printers" and self.headers.get("X-Liberator") == "setup":
+                return self.reply({"printers": registry.listing()})
+            self.reply({}, 404)
+
+        def do_POST(self):
+            if not self.valid(True):
+                return self.reply({}, 403)
+            if self.path not in {"/api/" + op for op in ("check", "save", "recheck", "forget")}:
+                return self.reply({}, 404)
+            try:
+                self.connection.settimeout(8)
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= size <= 2048:
+                    raise ValueError
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError
+                self.reply(registry.action(self.path[5:], body))
+            except SetupError as exc:
+                self.reply({"error": str(exc)}, 400)
+            except (ValueError, RecursionError):
+                self.reply({"error": "Check your input."}, 400)
+            except OSError:
+                self.reply({"error": "LAN unavailable. Check Docker Desktop network permissions."}, 503)
+            except sqlite3.Error:
+                self.reply({"error": "Cannot write the printer registry. Check the volume."}, 503)
+
+    return ThreadingHTTPServer((bind, port), Handler)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state", type=Path, default=ROOT.parent / "data/printer-setup")
+    parser.add_argument("--container", action="store_true")
+    args = parser.parse_args()
+    with server(Registry(args.state), "0.0.0.0" if args.container else "127.0.0.1") as http:
+        print("Liberator setup at http://127.0.0.1:4471/", flush=True)
+        http.serve_forever()

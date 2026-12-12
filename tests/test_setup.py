@@ -1,0 +1,106 @@
+import http.client
+import importlib.util
+import socket
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "setup_server", Path(__file__).resolve().parents[1] / "docker/setup_server.py")
+setup = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(setup)
+REPLY = bytes.fromhex("f141001454455354414243000000007b4142434445000000")
+
+
+class PrinterSetup(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name)
+        self.device = "first"
+        self.db = setup.Registry(self.path, lambda ip: self.device)
+
+    def check(self, ip="192.168.1.55"):
+        return self.db.action("check", {"ip": ip})["ticket"]
+
+    def save(self, ticket):
+        return self.db.action("save", {"name": "Office", "ticket": ticket})["printers"][0]
+
+    def test_lan_only(self):
+        for host in ("8.8.8.8", "localhost", "::1", "127.0.0.1", "169.254.1.1",
+                     "172.32.0.1", None, 1, "192.168.0.0/24"):
+            with self.assertRaises(setup.SetupError):
+                self.check(host)
+
+    def test_udp_reply(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(("127.0.0.1", 0))
+            udp.settimeout(3)
+            requests = []
+
+            def respond():
+                data, peer = udp.recvfrom(64)
+                requests.append(data)
+                udp.sendto(REPLY[:8], peer)
+                udp.sendto(REPLY, peer)
+
+            worker = threading.Thread(target=respond, daemon=True)
+            worker.start()
+            with patch.object(setup, "address", return_value="127.0.0.1"), \
+                    patch.object(setup, "PORT", udp.getsockname()[1]):
+                self.assertEqual(setup.probe("test"), setup.identity(REPLY))
+            worker.join()
+            self.assertEqual(requests, [bytes.fromhex("f1300000")])
+        for packet in (REPLY[:-1], REPLY + b"!", b"fake" + REPLY[4:], REPLY[:4]+bytes(20)):
+            self.assertIsNone(setup.identity(packet))
+
+    def test_changed_before_save(self):
+        ticket = self.check()
+        self.device = "second"
+        with self.assertRaisesRegex(setup.SetupError, "changed"):
+            self.save(ticket)
+        self.assertFalse(self.db.listing())
+
+    def test_expired(self):
+        ticket = self.check()
+        with patch.object(setup.time, "monotonic", return_value=float("inf")):
+            with self.assertRaisesRegex(setup.SetupError, "expired"):
+                self.save(ticket)
+
+    def test_persistence_and_address_update(self):
+        ticket = self.check()
+        printer = self.save(ticket)
+        with self.assertRaises(setup.SetupError):
+            self.save(ticket)
+        self.assertEqual(setup.Registry(self.path).listing(), [printer])
+        updated = self.save(self.check("10.0.0.2"))
+        self.assertEqual(updated["id"], printer["id"])
+        self.assertEqual(updated["ip"], "10.0.0.2")
+        self.db.action("recheck", updated)
+        self.device = "second"
+        with self.assertRaisesRegex(setup.SetupError, "changed"):
+            self.db.action("recheck", updated)
+        with self.assertRaisesRegex(setup.SetupError, "different printer"):
+            self.save(self.check("10.0.0.2"))
+        self.db.action("forget", updated)
+        self.assertFalse(self.db.listing())
+
+    def test_http_guards(self):
+        httpd = setup.server(self.db, port=0)
+        self.addCleanup(httpd.server_close)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        client = http.client.HTTPConnection(*httpd.server_address, timeout=3)
+        self.addCleanup(client.close)
+        client.request("GET", "/health")
+        self.assertEqual(client.getresponse().status, 200)
+        client.request("GET", "/", headers={"Host": "other.invalid"})
+        self.assertEqual(client.getresponse().status, 403)
+        headers = {"Content-Type": "application/json", "X-Liberator": "setup"}
+        for origin, status in [("https://other.invalid", 403),
+                               (f"http://127.0.0.1:{httpd.server_port}", 200)]:
+            headers["Origin"] = origin
+            client.request("POST", "/api/check", '{"ip":"10.0.0.1"}', headers)
+            self.assertEqual(client.getresponse().status, status)

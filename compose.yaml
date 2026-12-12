@@ -1,0 +1,22 @@
+name: ankermake-liberator
+services:
+  liberator:
+    build: .
+    image: ankermake-liberator:local
+    ports:
+      - "127.0.0.1:4471:4471"
+    volumes:
+      - printers:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:4471/health', timeout=2).close()"]
+      interval: 15s
+      start_period: 5s
+      timeout: 4s
+      retries: 3
+volumes:
+  printers:

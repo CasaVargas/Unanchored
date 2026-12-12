@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!Liberator.html
+!docker/
+docker/**
+!docker/setup_server.py
+!docker/setup.html

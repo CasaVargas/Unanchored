@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Liberator · Printer setup</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0e1013;
+        color: #f5f6f8;
+        font:
+          15px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Arial,
+          sans-serif;
+        --mint: #70e6bb;
+        --muted: #adb4bf;
+        --line: #30343b;
+      }
+      header {
+        border-bottom: 1px solid #282c31;
+        background: #111317;
+      }
+      header > div,
+      main {
+        width: min(1080px, 92%);
+        margin: auto;
+      }
+      header > div,
+      .row,
+      .brand,
+      .actions,
+      .step,
+      .badge {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header > div,
+      .row {
+        justify-content: space-between;
+      }
+      header > div {
+        height: 76px;
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: -0.8px;
+      }
+      .brand svg {
+        width: 30px;
+        color: var(--mint);
+      }
+      a {
+        color: var(--mint);
+        font-size: 14px;
+        font-weight: 550;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      main {
+        padding: 48px 0;
+      }
+      h1,
+      h2,
+      p,
+      h3 {
+        margin: 0;
+      }
+      h1 {
+        font-size: 36px;
+        letter-spacing: -1.4px;
+      }
+      h2 {
+        font-size: 26px;
+        letter-spacing: -0.8px;
+      }
+      h3 {
+        font-size: 17px;
+        letter-spacing: -0.3px;
+      }
+      p,
+      li {
+        color: var(--muted);
+        line-height: 1.58;
+      }
+      p {
+        margin-top: 9px;
+      }
+      .eyebrow {
+        font-size: 12px;
+        color: var(--mint);
+        letter-spacing: 1.4px;
+        font-weight: 650;
+        text-transform: uppercase;
+      }
+      .panel {
+        display: grid;
+        grid-template-columns: 44% 56%;
+        border-radius: 22px;
+        border: 1px solid var(--line);
+        background: #191c21;
+        overflow: hidden;
+        margin-top: 28px;
+      }
+      .art {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        padding: 25px;
+        border-right: 1px solid var(--line);
+        background:
+          radial-gradient(#52596366 0.72px, transparent 0.9px) 0 0/18px 18px,
+          radial-gradient(ellipse at 50% 43%, #303941, #14171c 74%);
+      }
+      .art svg {
+        width: 100%;
+        max-width: 370px;
+        filter: drop-shadow(0 14px 12px #0004);
+      }
+      .art p {
+        font-size: 13px;
+      }
+      .setup {
+        padding: 38px 42px;
+        min-height: 468px;
+      }
+      .step {
+        font-size: 13px;
+        color: #8e96a4;
+        margin-bottom: 36px;
+      }
+      .step i {
+        height: 1px;
+        background: #3c4149;
+        flex: 1;
+      }
+      .step b {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border: 1px solid #4a5058;
+        border-radius: 50%;
+        margin-right: 5px;
+      }
+      .step .on {
+        color: var(--mint);
+      }
+      .step .on b {
+        background: #203a33;
+        border-color: #427963;
+      }
+      button,
+      input {
+        font: inherit;
+        border: 1px solid #3b414a;
+        border-radius: 11px;
+        padding: 13px 16px;
+        color: inherit;
+        background: #24282f;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 550;
+        font-size: 14px;
+      }
+      button:hover {
+        background: #30363e;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .primary {
+        color: #0f271f;
+        background: var(--mint);
+        border-color: transparent;
+      }
+      .primary:hover {
+        background: #95f4d2;
+      }
+      .choice {
+        text-align: left;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: #20242a;
+        padding: 20px;
+        margin-top: 14px;
+      }
+      .choice:first-of-type {
+        margin-top: 24px;
+      }
+      .choice:hover {
+        border-color: var(--mint);
+      }
+      .choice svg {
+        width: 26px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: var(--mint);
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .choice strong {
+        font-size: 16px;
+      }
+      .choice span {
+        display: block;
+        color: var(--muted);
+        font-weight: 400;
+        line-height: 1.4;
+        margin-top: 5px;
+      }
+      .choice em {
+        margin-left: auto;
+        font: 24px Arial;
+        color: var(--muted);
+      }
+      .actions {
+        margin-top: 24px;
+        justify-content: flex-end;
+      }
+      .badge {
+        background: #1d362d;
+        color: var(--mint);
+        padding: 8px 14px;
+        font-size: 13px;
+        border-radius: 25px;
+        gap: 8px;
+      }
+      .badge:before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      label {
+        display: block;
+        margin: 25px 0 9px;
+        font-weight: 550;
+        font-size: 14px;
+      }
+      input {
+        display: block;
+        width: 100%;
+        background: #111418;
+        color: white;
+        font-size: 17px;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--mint);
+        outline-offset: 3px;
+      }
+      small,
+      .small {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .hint {
+        padding: 20px 0;
+        max-width: 740px;
+      }
+      .error {
+        color: #ffb689;
+        margin-top: 12px;
+        line-height: 1.5;
+      }
+      .error:empty {
+        margin: 0;
+      }
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin-bottom: 10px;
+      }
+      #saved {
+        margin-top: 24px;
+      }
+      .device {
+        background: #191c21;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        padding: 20px 24px;
+        margin-top: 12px;
+        overflow-wrap: anywhere;
+      }
+      .device .actions {
+        margin: 0;
+      }
+      .device p {
+        font-size: 14px;
+      }
+      .status {
+        color: var(--mint);
+        font-size: 14px;
+        line-height: 1.5;
+        margin-top: 12px;
+      }
+      .status:empty {
+        margin: 0;
+      }
+      #devices {
+        margin-top: 24px;
+      }
+      #devices .row {
+        flex-wrap: wrap;
+      }
+      .device h3 {
+        max-width: 500px;
+      }
+      .danger {
+        color: #ffb689;
+      }
+      dialog {
+        width: min(430px, 90%);
+        background: #191c21;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        color: white;
+        padding: 24px;
+      }
+      dialog::backdrop {
+        background: #05070abb;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 820px) {
+        .panel {
+          grid-template-columns: 38% 62%;
+        }
+        .setup {
+          padding: 28px 24px;
+        }
+        .art {
+          padding: 12px;
+        }
+        .step {
+          gap: 6px;
+        }
+        .step b {
+          margin-right: 3px;
+        }
+      }
+      @media (max-width: 670px) {
+        main {
+          padding: 26px 0;
+        }
+        .panel {
+          display: block;
+          margin-top: 20px;
+        }
+        .art {
+          flex-direction: row;
+          border-right: none;
+          border-bottom: 1px solid var(--line);
+          gap: 20px;
+          padding: 8px;
+        }
+        .art svg {
+          width: 95px;
+        }
+        .art h3 {
+          font-size: 18px;
+        }
+        .art p {
+          margin-top: 4px;
+        }
+        .setup {
+          padding: 22px 18px;
+          min-height: 0;
+        }
+        .step {
+          margin-bottom: 24px;
+          font-size: 12px;
+        }
+        .step b {
+          width: 20px;
+          height: 20px;
+        }
+        h1 {
+          font-size: 28px;
+        }
+        h2 {
+          font-size: 22px;
+        }
+        .choice {
+          padding: 15px 12px;
+          gap: 10px;
+        }
+        .badge {
+          font-size: 11px;
+          padding: 7px 10px;
+        }
+        .device {
+          padding: 16px;
+        }
+        header > div {
+          height: 64px;
+        }
+        .brand {
+          font-size: 19px;
+        }
+        .brand svg {
+          width: 24px;
+        }
+        .actions {
+          gap: 8px;
+        }
+        .choice strong {
+          font-size: 15px;
+        }
+        button {
+          padding: 12px;
+        }
+        .row {
+          gap: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="brand">
+          <svg viewBox="0 0 34 37">
+            <path fill="currentColor" d="M17 1 33 9 17 17 1 9Z" />
+            <path
+              fill="currentColor"
+              opacity=".78"
+              d="M1 14 17 22 33 14V20L17 28 1 20Z"
+            />
+            <path
+              fill="currentColor"
+              opacity=".48"
+              d="M1 24 17 32 33 24V29L17 37 1 29Z"
+            /></svg
+          >Liberator
+        </div>
+        <a href="/preview" target="_blank" rel="noopener"
+          >Preview dashboard</a
+        >
+      </div>
+    </header>
+    <main>
+      <div class="row">
+        <h1 id="title">Add a printer</h1>
+        <div class="badge">Local setup</div>
+      </div>
+      <section id="devices" hidden>
+        <div class="row">
+          <p>
+            Saved on this Mac. Check a printer to confirm it still responds.
+          </p>
+          <button class="primary" id="add">+ Add printer</button>
+        </div>
+        <div id="saved"></div>
+      </section>
+      <section class="panel" id="wizard">
+        <div class="art">
+          <svg
+            viewBox="0 0 380 338"
+            role="img"
+            aria-label="Illustration of an AnkerMake M5 with a vase on its build plate"
+          >
+            <defs>
+              <linearGradient id="al">
+                <stop stop-color="#505c65" />
+                <stop offset=".16" stop-color="#7e8991" />
+                <stop offset=".3" stop-color="#b2babe" />
+                <stop offset="1" stop-color="#75818a" />
+              </linearGradient>
+              <linearGradient id="black" x2="0" y2="1">
+                <stop stop-color="#48535b" />
+                <stop offset="1" stop-color="#171e24" />
+              </linearGradient>
+              <linearGradient id="v">
+                <stop stop-color="#a44115" />
+                <stop offset=".27" stop-color="#ffb261" />
+                <stop offset=".54" stop-color="#ff883a" />
+                <stop offset=".86" stop-color="#d45518" />
+                <stop offset="1" stop-color="#8f320f" />
+              </linearGradient>
+              <pattern
+                id="grid"
+                width="16"
+                height="16"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M16 0H0V16"
+                  stroke="#73808c"
+                  stroke-width=".8"
+                  fill="none"
+                />
+              </pattern>
+            </defs>
+            <ellipse
+              cx="191"
+              cy="297"
+              rx="151"
+              ry="16"
+              fill="#080c11"
+              opacity=".56"
+            />
+            <path
+              d="M47 220L318 220 349 277H19Z"
+              fill="#1c2227"
+              stroke="#616b73"
+            />
+            <path
+              d="M19 277H349V293Q349 299 341 299H27Q19 299 19 293Z"
+              fill="url(#al)"
+            />
+            <rect x="36" y="299" width="38" height="6" rx="3" fill="#11171e" />
+            <rect x="290" y="299" width="38" height="6" rx="3" fill="#11171e" />
+            <path
+              d="M49 234V55Q49 41 63 41H302Q317 41 317 55V234"
+              stroke="#151b20"
+              stroke-width="37"
+              fill="none"
+            />
+            <path
+              d="M47 233V52Q47 36 63 36H302Q318 36 318 52V233"
+              stroke="url(#al)"
+              stroke-width="26"
+              fill="none"
+            />
+            <path d="M55 62V229M310 62V229" stroke="#232b31" stroke-width="6" />
+            <path
+              d="M50 62V229M315 62V229"
+              stroke="#c7ced3"
+              stroke-width="1.2"
+            />
+            <rect x="152" y="31" width="62" height="9" rx="4" fill="#707b83" />
+            <text
+              x="183"
+              y="38"
+              fill="#fff"
+              font-family="Arial"
+              font-size="7"
+              text-anchor="middle"
+            >
+              AnkerMake
+            </text>
+            <path d="M46 129H319" stroke="#13191e" stroke-width="25" />
+            <path d="M49 127H318" stroke="#606972" stroke-width="4" />
+            <path
+              d="M47 114Q76 55 122 75T184 103"
+              fill="none"
+              stroke="#141a1e"
+              stroke-width="7"
+            />
+            <rect
+              x="30"
+              y="107"
+              width="39"
+              height="49"
+              rx="8"
+              fill="url(#black)"
+            />
+            <rect
+              x="294"
+              y="107"
+              width="40"
+              height="49"
+              rx="8"
+              fill="url(#black)"
+            />
+            <path
+              d="M120 225V267M247 225V267"
+              stroke="#090d10"
+              stroke-width="14"
+            />
+            <path
+              d="M91 217H276L307 266H61Z"
+              fill="#0c1216"
+              stroke="#68737a"
+              stroke-width="1.5"
+            />
+            <g transform="matrix(1 0 0 .25 0 207)">
+              <path d="M91 40H276L307 227H61Z" fill="url(#grid)" />
+            </g>
+            <path d="M61 266H307" stroke="#89959b" stroke-width="4" />
+            <path d="M68 267h44" stroke="#70e6bb" stroke-width="3" />
+            <path
+              d="M163 239Q140 208 163 193Q178 181 169 168H201Q193 183 209 195Q230 213 207 239Q187 246 163 239Z"
+              fill="url(#v)"
+            />
+            <g stroke="#ffb064" stroke-width="2" opacity=".55" fill="none">
+              <path
+                d="M175 169C190 189 145 202 169 240M183 170C203 195 156 210 179 241M191 170C213 199 169 212 191 242M199 170C217 202 186 218 201 240"
+              />
+            </g>
+            <ellipse
+              cx="185"
+              cy="168"
+              rx="16"
+              ry="4"
+              fill="#8a340f"
+              stroke="#ffb267"
+              stroke-width="2"
+            />
+            <path d="M179 150H192L188 164H182Z" fill="#d8a162" />
+            <rect
+              x="154"
+              y="94"
+              width="62"
+              height="60"
+              rx="12"
+              fill="url(#black)"
+              stroke="#7b878e"
+            />
+            <circle
+              cx="185"
+              cy="120"
+              r="19"
+              fill="#13191e"
+              stroke="#70e6bb"
+              stroke-width="3"
+            />
+            <circle
+              cx="185"
+              cy="120"
+              r="11"
+              fill="none"
+              stroke="#44515b"
+              stroke-width="6"
+              stroke-dasharray="3 3"
+            />
+            <rect
+              x="294"
+              y="176"
+              width="64"
+              height="51"
+              rx="8"
+              fill="#0b1218"
+              stroke="#566270"
+              stroke-width="2"
+            />
+            <circle
+              cx="317"
+              cy="201"
+              r="12"
+              fill="none"
+              stroke="#70e6bb"
+              stroke-width="3"
+              stroke-dasharray="55 19"
+            />
+            <path
+              d="M336 196h13m-13 6h10m-10 6h7"
+              stroke="#687785"
+              stroke-width="2"
+            />
+            <path
+              d="M42 288H73"
+              stroke="#1a2227"
+              stroke-width="4"
+              stroke-linecap="round"
+            />
+            <circle cx="328" cy="288" r="3" fill="#70e6bb" />
+          </svg>
+          <div>
+            <h3>AnkerMake M5</h3>
+            <p>Stock firmware · V8111</p>
+          </div>
+        </div>
+        <div class="setup">
+          <div class="step">
+            <span class="on"><b>1</b> Wi-Fi</span><i></i
+            ><span><b>2</b> Check IP</span><i></i><span><b>3</b> Save</span>
+          </div>
+          <div id="choose">
+            <h2>Is your M5 on Wi-Fi?</h2>
+            <p>Connect your Mac and printer to the same local network.</p>
+            <button class="choice" id="online">
+              <svg viewBox="0 0 24 24">
+                <path d="M2 8q10-8 20 0M5 12q7-6 14 0M8 16q4-3 8 0" />
+                <circle cx="12" cy="20" r="1" />
+              </svg>
+              <div>
+                <strong>Already connected</strong
+                ><span>I have the printer’s IP address.</span>
+              </div>
+              <em>›</em>
+            </button>
+            <button class="choice" id="new">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 6h16v14H4zM8 6V3h8v3M12 10v6m-3-3h6" />
+              </svg>
+              <div>
+                <strong>Brand-new printer</strong
+                ><span>Show me how to join Wi-Fi first.</span>
+              </div>
+              <em>›</em>
+            </button>
+          </div>
+          <div id="fresh" hidden>
+            <h2>Join your Wi-Fi network</h2>
+            <p>
+              First-time wireless pairing still needs the official mobile app
+              and may require a vendor account.
+            </p>
+            <ol>
+              <li>
+                Turn on the M5. Enable Bluetooth on your phone and stand near
+                the printer.
+              </li>
+              <li>
+                In the official app, add the M5 and enter the PIN from its
+                touchscreen.
+              </li>
+              <li>
+                Choose your 2.4 GHz Wi-Fi network. Find the printer’s IP in your
+                router’s device list.
+              </li>
+            </ol>
+            <a
+              href="https://support.eufymake.com/s/article/AnkerMake-App"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Official pairing guide</a
+            >
+            <div class="actions">
+              <button data-back="choose">Back</button
+              ><button class="primary" id="paired">I’m connected</button>
+            </div>
+          </div>
+          <form id="ip" hidden>
+            <h2>Find your M5</h2>
+            <p>
+              Enter the address from your router’s device list. Liberator checks
+              only this address.
+            </p>
+            <label for="host">Printer IPv4 address</label
+            ><input
+              id="host"
+              autocomplete="off"
+              inputmode="decimal"
+              placeholder="192.168.1.50"
+              required
+              maxlength="15"
+            />
+            <p class="small">
+              This checks for a compatible LAN reply. It won’t start a print or
+              change the printer’s settings.
+            </p>
+            <div class="actions">
+              <button data-back="choose" type="button">Back</button
+              ><button class="primary">Check connection</button>
+            </div>
+          </form>
+          <form id="save" hidden>
+            <h2>Confirm your printer</h2>
+            <p id="found"></p>
+            <label for="name">Printer name</label
+            ><input id="name" maxlength="48" required autocomplete="off" />
+            <p class="small">
+              Saving checks the identity again. A compatible reply alone cannot
+              verify the exact model.
+            </p>
+            <div class="actions">
+              <button data-back="ip" type="button">Back</button
+              ><button class="primary" id="submit">Save printer</button>
+            </div>
+          </form>
+          <div id="error" class="error" role="alert"></div>
+          <button hidden id="cancel" style="margin-top: 18px">Cancel</button>
+        </div>
+      </section>
+      <div id="feedback" class="status" role="status"></div>
+      <p class="hint small">
+        Local registry only. Saving an M5 does not enable live MQTT readings or
+        remote controls. No Anker login or Wi-Fi password is stored here.
+      </p>
+    </main>
+    <dialog id="ask">
+      <h2>Forget this printer?</h2>
+      <p>
+        This removes the saved entry from Liberator. Your M5 stays paired and
+        connected to Wi-Fi.
+      </p>
+      <div class="actions">
+        <button id="keep">Cancel</button
+        ><button class="danger" id="remove">Forget printer</button>
+      </div>
+    </dialog>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let ticket,
+        items = [],
+        target;
+      function show(panel) {
+        $("feedback").textContent = $("error").textContent = "";
+        $("devices").hidden = panel !== "devices";
+        $("wizard").hidden = panel === "devices";
+        $("cancel").hidden = !items.length;
+        $("title").textContent =
+          panel === "devices" ? "My printers" : "Add a printer";
+        for (const id of ["choose", "fresh", "ip", "save"])
+          $(id).hidden = panel !== id;
+        document
+          .querySelectorAll(".step span")
+          .forEach((el, i) =>
+            el.classList.toggle("on", i <= ({ ip: 1, save: 2 }[panel] || 0)),
+          );
+        if (panel === "ip") $("host").focus();
+        if (panel === "save") $("name").focus();
+      }
+      async function api(op, data) {
+        const r = await fetch("/api/" + op, {
+          method: data ? "POST" : "GET",
+          headers: {
+            "X-Liberator": "setup",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(data),
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await r.json();
+        if (!r.ok)
+          throw Error(
+            result.error || "Open this page from http://127.0.0.1:4471.",
+          );
+        return result;
+      }
+      async function task(work) {
+        const buttons = document.querySelectorAll("button,input");
+        buttons.forEach((b) => (b.disabled = true));
+        $("feedback").textContent = $("error").textContent = "";
+        try {
+          await work();
+        } catch (e) {
+          const box = $("wizard").hidden ? $("feedback") : $("error");
+          box.textContent = e.message || "Check the server and try again.";
+          box.style.color = "#ffb689";
+        } finally {
+          buttons.forEach((b) => (b.disabled = false));
+        }
+      }
+      function list(rows, msg = "") {
+        items = rows;
+        $("saved").replaceChildren();
+        for (const p of items) {
+          let row = document.createElement("article");
+          row.className = "device row";
+          row.innerHTML =
+            '<div><h3></h3><p></p></div><div class="actions"><button>Check now</button><button class="danger">Forget</button></div>';
+          row.querySelector("h3").textContent = p.name;
+          row.querySelector("p").textContent =
+            p.ip +
+            " · Last reply " +
+            new Date(p.checked * 1000).toLocaleString();
+          const [check, forget] = row.querySelectorAll("button");
+          check.onclick = () =>
+            task(async () => {
+              check.textContent = "Checking…";
+              try {
+                list(
+                  (await api("recheck", { id: p.id })).printers,
+                  "Printer identity matched.",
+                );
+              } finally {
+                check.textContent = "Check now";
+              }
+            });
+          forget.onclick = () => {
+            target = p.id;
+            $("ask").showModal();
+          };
+          $("saved").append(row);
+        }
+        show(items.length ? "devices" : "choose");
+        $("feedback").style.color = "";
+        $("feedback").textContent = msg;
+      }
+      $("keep").onclick = () => $("ask").close();
+      $("remove").onclick = () => {
+        $("ask").close();
+        task(async () =>
+          list(
+            (await api("forget", { id: target })).printers,
+            "Printer removed from Liberator.",
+          ),
+        );
+      };
+      $("add").onclick = () => {
+        $("host").value = "";
+        show("choose");
+      };
+      $("cancel").onclick = () => show("devices");
+      $("new").onclick = () => show("fresh");
+      $("online").onclick = $("paired").onclick = () => show("ip");
+      document
+        .querySelectorAll("[data-back]")
+        .forEach((b) => (b.onclick = () => show(b.dataset.back)));
+      $("ip").onsubmit = (e) => {
+        e.preventDefault();
+        const ip = $("host").value.trim();
+        task(async () => {
+          const btn = e.submitter || $("ip").querySelector(".primary");
+          btn.textContent = "Checking…";
+          try {
+            const data = await api("check", { ip });
+            ticket = data.ticket;
+            $("found").textContent =
+              "A compatible device replied at " +
+              ip +
+              ". " +
+              (data.existing
+                ? "This matches a saved printer."
+                : "Confirm this address belongs to your M5.");
+            $("name").value = data.existing || "AnkerMake M5";
+            $("submit").textContent = data.existing
+              ? "Update printer"
+              : "Save printer";
+            show("save");
+          } finally {
+            btn.textContent = "Check connection";
+          }
+        });
+      };
+      $("save").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("name").value.trim();
+        task(async () => {
+          $("submit").textContent = "Verifying…";
+          try {
+            list(
+              (await api("save", { ticket, name })).printers,
+              "Saved on this Mac.",
+            );
+          } finally {
+            $("submit").textContent = "Save printer";
+          }
+        });
+      };
+      task(async () => list((await api("printers")).printers));
+    </script>
+  </body>
+</html>
