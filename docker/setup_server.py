@@ -75,6 +75,99 @@ def probe(host):
     raise NoReply(f"No UDP reply from {host} after two requests to port {PORT}.")
 
 
+BRIDGE = ("127.0.0.1", 4472)
+
+
+def check_via_mac(host, endpoint=BRIDGE):
+    """Use the running Mac helper when available. Never mix probe paths mid-request."""
+    host = address(host)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
+        client.settimeout(6)
+        try:
+            client.connect(endpoint)
+        except ConnectionRefusedError:
+            return probe(host)
+        try:
+            client.sendall((host + "\n").encode())
+            with client.makefile("rb") as stream:
+                reply = stream.readline(512)
+        except OSError as error:
+            raise SetupError("Mac helper disconnected. Restart Start-Mac-LAN.command.") from error
+    if not reply.endswith(b"\n"):
+        raise SetupError("Mac helper stopped. Restart Start-Mac-LAN.command.")
+    result = json.loads(reply)
+    if "error" in result:
+        raise SetupError(result["error"])
+    if not re.fullmatch("[0-9a-f]{64}", result.get("fingerprint", "")):
+        raise SetupError("Invalid identity from Mac helper.")
+    return result["fingerprint"]
+
+
+def relay(endpoint=BRIDGE):
+    """Container side. The registry already serializes checks."""
+    import errno
+    import select
+    import sys
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(endpoint)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                raise SystemExit("A Mac helper is already running.") from exc
+            raise
+        listener.listen(1)
+        print("READY", listener.getsockname()[1], flush=True)
+        while True:
+            ready, _, _ = select.select([listener, sys.stdin], [], [])
+            if sys.stdin in ready:
+                return
+            client, _ = listener.accept()
+            with client:
+                client.settimeout(2)
+                try:
+                    with client.makefile("rb") as request:
+                        host = address(request.readline(32).decode("ascii").strip())
+                except (SetupError, UnicodeError, OSError):
+                    continue
+                print(host, flush=True)
+                if not select.select([sys.stdin], [], [], 5)[0]:
+                    return
+                answer = sys.stdin.buffer.readline(512)
+                if not answer:
+                    return
+                try:
+                    client.sendall(answer)
+                except OSError:
+                    continue
+
+
+def mac_helper():
+    """Mac side. Only the fixed discovery request to a private IPv4 address is supported."""
+    import subprocess
+    import webbrowser
+    cmd = ["docker", "compose", "exec", "-T", "liberator",
+           "python", "/app/setup_server.py", "--relay"]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+        try:
+            if proc.stdout.readline() != f"READY {BRIDGE[1]}\n":
+                raise SystemExit("Could not start the Mac helper. Check the Docker messages above.")
+            print("Mac LAN active. Leave this window open. Press Ctrl-C to stop.", flush=True)
+            webbrowser.open("http://127.0.0.1:4471/")
+            for line in proc.stdout:
+                try:
+                    result = {"fingerprint": probe(address(line.strip()))}
+                    print("Mac received a compatible identity.", flush=True)
+                except (SetupError, OSError) as error:
+                    result = {"error": f"Mac check failed. {error}"}
+                print(json.dumps(result), file=proc.stdin, flush=True)
+            raise SystemExit("Mac connection closed. Restart Start-Mac-LAN.command to reconnect.")
+        except KeyboardInterrupt:
+            print("Mac helper stopped.")
+        finally:
+            proc.stdin.close()
+
+
 class Registry:
     def __init__(self, directory, check=probe):
         directory.mkdir(parents=True, exist_ok=True)
@@ -205,7 +298,7 @@ def server(registry, bind="127.0.0.1", port=4471):
                 self.reply(registry.action(self.path[5:], body))
             except NoReply as exc:
                 self.reply({"error": f"{exc} Verify the IP and compare Mac and Docker "
-                            f"using Check-Printer.command in the project folder."}, 400)
+                            f"using Check-Printer.command. If only the Mac succeeds, run Start-Mac-LAN.command."}, 400)
             except SetupError as exc:
                 self.reply({"error": str(exc)}, 400)
             except (ValueError, RecursionError):
@@ -223,7 +316,15 @@ if __name__ == "__main__":
     parser.add_argument("--state", type=Path, default=ROOT.parent / "data/printer-setup")
     parser.add_argument("--container", action="store_true")
     parser.add_argument("--check", metavar="IP", help="Check one printer without saving it")
+    parser.add_argument("--relay", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--mac-helper", action="store_true")
     args = parser.parse_args()
+    if args.relay:
+        relay()
+        raise SystemExit(0)
+    if args.mac_helper:
+        mac_helper()
+        raise SystemExit(0)
     if args.check is not None:
         try:
             probe(args.check)
@@ -231,6 +332,7 @@ if __name__ == "__main__":
             raise SystemExit(str(error))
         print("Compatible printer identity received.")
         raise SystemExit(0)
-    with server(Registry(args.state), "0.0.0.0" if args.container else "127.0.0.1") as http:
+    check = check_via_mac if args.container else probe
+    with server(Registry(args.state, check), "0.0.0.0" if args.container else "127.0.0.1") as http:
         print("Liberator setup at http://127.0.0.1:4471/", flush=True)
         http.serve_forever()

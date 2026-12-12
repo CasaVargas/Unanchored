@@ -16,7 +16,7 @@ container=$?
 if [[ $mac -eq 0 && $container -eq 0 ]]; then
     echo "Both checks passed. Rebuild with bash Start-Liberator.command and retry."
 elif [[ $mac -eq 0 ]]; then
-    echo "The Mac reached the printer. Check that Docker is running and has local network access."
+    echo "The Mac reached the printer. Run bash Start-Mac-LAN.command to use the Mac for LAN checks."
 elif [[ $container -eq 0 ]]; then
     echo "Docker reached the printer. Retry setup with the latest image."
 else

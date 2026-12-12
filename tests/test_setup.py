@@ -121,3 +121,39 @@ class PrinterSetup(unittest.TestCase):
                                          socket.timeout(), socket.timeout()]
             with self.assertRaisesRegex(setup.SetupError, "7 bytes"):
                 setup.probe("10.1.1.1")
+
+    def test_mac_relay(self):
+        import json
+        import subprocess
+        import sys
+        from concurrent.futures import ThreadPoolExecutor
+
+        code = "import setup_server as s; s.relay(('127.0.0.1', 0))"
+        with subprocess.Popen([sys.executable, "-c", code], cwd=setup.ROOT,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True) as proc, ThreadPoolExecutor(1) as pool:
+            try:
+                ready, port = proc.stdout.readline().split()
+                self.assertEqual(ready, "READY")
+                endpoint = ("127.0.0.1", int(port))
+                db = setup.Registry(self.path, lambda ip: setup.check_via_mac(ip, endpoint))
+
+                def run(action, body, result):
+                    job = pool.submit(db.action, action, body)
+                    self.assertEqual(proc.stdout.readline(), "192.168.1.115\n")
+                    print(json.dumps(result), file=proc.stdin, flush=True)
+                    return job.result(timeout=7)
+
+                reply = {"fingerprint": "a" * 64}
+                ticket = run("check", {"ip": "192.168.1.115"}, reply)["ticket"]
+                row = run("save", {"ticket": ticket, "name": "Office"}, reply)["printers"][0]
+                run("recheck", row, reply)
+                with self.assertRaisesRegex(setup.SetupError, "changed"):
+                    run("recheck", row, {"fingerprint": "b" * 64})
+                with self.assertRaisesRegex(setup.SetupError, "No UDP"):
+                    run("recheck", row, {"error": "No UDP reply"})
+            finally:
+                proc.stdin.close()
+                proc.wait(timeout=4)
+        with patch.object(setup, "probe", return_value="direct"):
+            self.assertEqual(setup.check_via_mac("10.1.1.1", endpoint), "direct")

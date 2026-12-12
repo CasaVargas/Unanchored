@@ -19,4 +19,7 @@ case "${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host
     *) echo "Select your local Docker Desktop context before starting Liberator."; exit 1 ;;
 esac
 docker compose up -d --build --wait
+if [[ "${LIBERATOR_MAC_LAN:-}" = 1 ]]; then
+    exec python3 docker/setup_server.py --mac-helper
+fi
 open http://127.0.0.1:4471/

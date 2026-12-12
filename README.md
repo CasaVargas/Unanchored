@@ -47,6 +47,24 @@ With the container running, use `bash Check-Printer.command 192.168.1.50`
 Docker. This needs Python 3 on the Mac. Neither check saves the printer or
 prints the device ID. A timeout means no response arrived from the expected IP.
 
+### When the Mac gets a reply and Docker times out
+
+From the project folder run
+
+    bash Start-Mac-LAN.command
+
+Keep Terminal open while using the browser. Wait for **Mac LAN active**, then
+select **Already connected**, enter the printer IP and save. This mode uses
+Python 3 on the Mac for discovery, confirmation and **Check now**. The helper
+passes the device identity hash or error through Docker Compose's local command
+stream. The relay listens only on loopback inside the container. Docker publishes no extra port. The UI and registry stay in the
+same container service and volume. The direct Docker diagnostic in
+`Check-Printer.command` still bypasses the helper.
+
+Press Ctrl-C to disconnect the helper. Docker stays up and returns to direct
+checks. Run the Mac launcher above again after a container restart or whenever
+you need the helper.
+
 To compare with a native check, run `docker compose stop` followed by
 `python3 docker/setup_server.py` (Python 3.10+). Open the same URL. This uses
 a separate registry in `data/printer-setup/`. Press Ctrl-C before restarting Docker.
