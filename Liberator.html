@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+    />
+    <title>Liberator · M5 monitor</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f5f6f8;
+        background: #0e1013;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Arial,
+          sans-serif;
+        --line: #2d3036;
+        --muted: #a3aab4;
+        --mint: #70e6bb;
+        --orange: #ff955c;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      header > div {
+        max-width: 1260px;
+        margin: auto;
+        padding: 0 42px;
+      }
+      header {
+        border-bottom: 1px solid #26292e;
+        background: #111317;
+      }
+      header > div,
+      .row,
+      .group,
+      button,
+      .tag,
+      .key {
+        display: flex;
+        align-items: center;
+      }
+      header > div,
+      .row {
+        justify-content: space-between;
+      }
+      header > div {
+        height: 76px;
+      }
+      .group {
+        gap: 12px;
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: -0.9px;
+        gap: 10px;
+      }
+      .brand svg {
+        color: var(--mint);
+        width: 32px;
+        height: 35px;
+      }
+      .muted,
+      small {
+        color: var(--muted);
+      }
+      .tag {
+        border-radius: 30px;
+        background: #292e35;
+        color: #c3c9d1;
+        padding: 7px 12px;
+        font-size: 12px;
+        gap: 7px;
+        font-weight: 500;
+      }
+      .tag:before,
+      .dot {
+        content: "";
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .green {
+        background: #1d362d;
+        color: var(--mint);
+      }
+      button {
+        background: #22262c;
+        border: 1px solid #383c44;
+        color: inherit;
+        cursor: pointer;
+        border-radius: 10px;
+        gap: 8px;
+        justify-content: center;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 550;
+        padding: 10px 15px;
+        min-height: 36px;
+        transition: 0.15s;
+      }
+      button:hover {
+        background: #343941;
+      }
+      button:focus-visible,
+      canvas:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--mint);
+      }
+      button svg,
+      .icon {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -1.45px;
+        font-weight: 620;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: -0.45px;
+        font-weight: 600;
+      }
+      h3 {
+        font-size: 23px;
+        letter-spacing: -0.65px;
+      }
+      p {
+        line-height: 1.55;
+      }
+      .intro {
+        margin: 32px 0 24px;
+      }
+      .intro p {
+        margin-top: 6px;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.32fr 1fr;
+        gap: 20px;
+      }
+      .card {
+        background: #181b20;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .right {
+        display: grid;
+        gap: 20px;
+        grid-template-rows: auto 1fr;
+        min-width: 0;
+      }
+      .pad {
+        padding: 24px 26px;
+      }
+      .view {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        background: radial-gradient(
+          ellipse at 49% 52%,
+          #282d34 0%,
+          #191c22 55%,
+          #15181d 100%
+        );
+      }
+      .view:before {
+        position: absolute;
+        inset: 0;
+        content: "";
+        background: radial-gradient(#424750 0.7px, transparent 0.9px);
+        background-size: 17px 17px;
+        opacity: 0.42;
+        pointer-events: none;
+      }
+      .view > * {
+        position: relative;
+      }
+      .viewtop {
+        padding: 24px 25px 0;
+        align-items: flex-start;
+        z-index: 1;
+      }
+      .mini {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .viewtop .mini {
+        margin-top: 7px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .swatch {
+        width: 11px;
+        height: 11px;
+        background: var(--orange);
+        border-radius: 50%;
+      }
+      .square {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        background: #21252c;
+      }
+      .scene {
+        position: relative;
+        min-height: 392px;
+        flex: 1;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+        cursor: grab;
+        touch-action: pan-y;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      .controls {
+        position: absolute;
+        right: 24px;
+        bottom: 16px;
+        display: grid;
+        gap: 7px;
+      }
+      .hint {
+        position: absolute;
+        left: 26px;
+        bottom: 19px;
+        font-size: 12px;
+        color: #b0b6c0;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        pointer-events: none;
+      }
+      .scrub {
+        background: #191c21;
+        border-top: 1px solid var(--line);
+        padding: 19px 25px 20px;
+      }
+      .scrub .row {
+        margin-bottom: 10px;
+      }
+      .scrub b {
+        font-size: 13px;
+        font-weight: 550;
+      }
+      .scrub output {
+        font-size: 13px;
+        color: var(--mint);
+      }
+      input[type="range"] {
+        appearance: none;
+        width: 100%;
+        margin: 4px 0;
+        height: 5px;
+        border-radius: 10px;
+        cursor: pointer;
+        background: linear-gradient(
+          90deg,
+          var(--mint) var(--p),
+          #3a4049 var(--p)
+        );
+      }
+      input::-webkit-slider-thumb {
+        appearance: none;
+        border-radius: 50%;
+        width: 15px;
+        height: 15px;
+        background: #edfff8;
+        border: 2px solid #63ddb2;
+      }
+      input::-moz-range-thumb {
+        border-radius: 50%;
+        width: 12px;
+        height: 12px;
+        background: white;
+        border: 2px solid #63ddb2;
+      }
+      .big {
+        font-size: 56px;
+        letter-spacing: -3px;
+        font-weight: 550;
+        margin: 14px 0 13px;
+        line-height: 1.05;
+      }
+      .percent {
+        font-size: 0.58em;
+        color: var(--mint);
+        margin-left: 3px;
+        letter-spacing: -1px;
+      }
+      .track {
+        height: 7px;
+        background: #30343b;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .track i {
+        display: block;
+        background: var(--mint);
+        height: 100%;
+        border-radius: 10px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        margin-top: 22px;
+      }
+      .stats > div + div {
+        padding-left: 20px;
+        border-left: 1px solid #343840;
+      }
+      .stats span,
+      .metric span {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 7px;
+      }
+      .stats b {
+        font-size: 16px;
+        font-weight: 550;
+        letter-spacing: -0.3px;
+      }
+      .temps {
+        display: flex;
+        flex-direction: column;
+      }
+      .metric {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        margin: 22px 0 12px;
+      }
+      .metric strong {
+        font-size: 29px;
+        font-weight: 550;
+        letter-spacing: -1px;
+      }
+      .metric span {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .metric small {
+        font-size: 16px;
+        margin-left: 3px;
+      }
+      .tempchart {
+        width: 100%;
+        flex: 1;
+        min-height: 115px;
+        display: block;
+        overflow: visible;
+      }
+      .tabs {
+        padding: 3px;
+        display: flex;
+        background: #101216;
+        border-radius: 9px;
+      }
+      .tabs button {
+        border: 0;
+        padding: 6px 11px;
+        background: transparent;
+        color: var(--muted);
+        min-height: 27px;
+        font-size: 12px;
+        border-radius: 6px;
+      }
+      .tabs button[aria-pressed="true"] {
+        background: #333840;
+        color: white;
+      }
+      .foot {
+        margin: 20px 0 28px;
+        color: var(--muted);
+        font-size: 13px;
+        gap: 14px;
+      }
+      .foot .group {
+        gap: 8px;
+      }
+      .link {
+        padding: 3px;
+        background: none;
+        border: 0;
+        color: var(--mint);
+        white-space: nowrap;
+      }
+      .link:hover {
+        background: none;
+        text-decoration: underline;
+      }
+      dialog {
+        color: inherit;
+        background: #1d2026;
+        border: 1px solid #383c44;
+        border-radius: 18px;
+        width: min(440px, 92vw);
+        padding: 26px;
+      }
+      dialog::backdrop {
+        background: #030407bb;
+      }
+      dialog p {
+        color: #c0c6cd;
+        margin: 14px 0 18px;
+      }
+      .primary {
+        background: var(--mint);
+        color: #0f271f;
+        border: none;
+      }
+      .primary:hover {
+        background: #9aefce;
+      }
+      #error {
+        color: #ffac8a;
+        margin: 10px 0;
+      }
+      code {
+        font-size: 12px;
+        color: #c8eedf;
+        overflow-wrap: anywhere;
+      }
+      #snapshot {
+        flex: 1;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        text-align: center;
+        gap: 15px;
+        padding: 36px;
+      }
+      #snapshot svg {
+        width: 78px;
+        height: 78px;
+        color: var(--mint);
+        stroke-width: 1;
+      }
+      #snapshot p {
+        max-width: 320px;
+        color: var(--muted);
+      }
+      #sampleNote {
+        color: var(--muted);
+        padding: 24px 0 0;
+        border-top: 1px solid var(--line);
+        margin-top: 12px;
+      }
+      .view:fullscreen {
+        border: none;
+        border-radius: 0;
+      }
+      body.full .grid {
+        grid-template-columns: 1fr;
+      }
+      body.full .right {
+        display: none;
+      }
+      body.full .scene {
+        height: 65vh;
+        flex: auto;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 970px) {
+        main,
+        header > div {
+          padding: 0 20px;
+        }
+        .grid {
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+        }
+        .pad {
+          padding: 20px;
+        }
+        .stats > div + div {
+          padding-left: 10px;
+        }
+        .stats b {
+          font-size: 14px;
+        }
+        .right {
+          gap: 14px;
+        }
+        .scene {
+          min-height: 332px;
+        }
+      }
+      @media (max-width: 780px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .intro {
+          margin: 22px 0 18px;
+        }
+        h1 {
+          font-size: 28px;
+        }
+        header > div {
+          height: 66px;
+        }
+        .brand {
+          font-size: 19px;
+        }
+        .brand svg {
+          width: 26px;
+        }
+        .group {
+          gap: 8px;
+        }
+        .tag {
+          font-size: 11px;
+          padding: 6px 9px;
+        }
+        .viewtop,
+        .scrub {
+          padding: 17px 19px;
+        }
+        .viewtop {
+          padding-bottom: 0;
+        }
+        .scene {
+          min-height: clamp(315px, 79vw, 460px);
+        }
+        .controls {
+          right: 13px;
+          bottom: 12px;
+        }
+        .hint {
+          left: 18px;
+          bottom: 12px;
+        }
+        .foot {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+        .intro p {
+          font-size: 13px;
+        }
+        .card {
+          border-radius: 16px;
+        }
+        .big {
+          font-size: 48px;
+        }
+        .foot .group {
+          line-height: 1.4;
+        }
+        .tempchart {
+          max-height: 170px;
+        }
+        .brand {
+          gap: 5px;
+        }
+        .import {
+          padding: 8px 11px;
+          font-size: 12px;
+        }
+        .stats b {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 480px) {
+        main,
+        header > div {
+          padding: 0 13px;
+        }
+        .import .long {
+          display: none;
+        }
+        .brand {
+          font-size: 18px;
+        }
+        .brand svg {
+          width: 24px;
+        }
+        .tag {
+          padding: 6px 8px;
+        }
+        .group {
+          gap: 6px;
+        }
+        .mini {
+          font-size: 12px;
+        }
+        h3 {
+          font-size: 20px;
+        }
+        .pad {
+          padding: 18px;
+        }
+        .metric strong {
+          font-size: 26px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="group brand">
+          <svg viewBox="0 0 34 36" fill="none">
+            <path d="M17 1 33 9 17 17 1 9Z" fill="currentColor" />
+            <path
+              d="M1 14 17 22 33 14V20L17 28 1 20Z"
+              fill="currentColor"
+              opacity=".78"
+            />
+            <path
+              d="M1 24 17 32 33 24V29L17 37 1 29Z"
+              fill="currentColor"
+              opacity=".48"
+            /></svg
+          >Liberator
+        </div>
+        <div class="group">
+          <span id="mode" class="tag">Demo mode</span
+          ><button class="import" id="import">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M12 16V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"
+              /></svg
+            ><span>Load<span class="long"> report</span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>AnkerMake M5</h1>
+        <p id="subtitle">Simulated print · No printer connected</p>
+      </div>
+      <div class="grid">
+        <section class="card view" id="view">
+          <div class="row viewtop" id="viewtop">
+            <div>
+              <h3>Spiral vase</h3>
+              <div class="mini">
+                <i class="swatch"></i>Sunset orange PLA &nbsp;·&nbsp; 0.20 mm
+                layers
+              </div>
+            </div>
+            <button id="expand" aria-label="Expand model view" class="square">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6" />
+              </svg>
+            </button>
+          </div>
+          <div class="scene" id="scene">
+            <canvas
+              tabindex="0"
+              aria-label="Spiral vase on the print bed. Drag or use left and right arrows to rotate."
+            ></canvas>
+            <div class="hint">
+              <svg class="icon" viewBox="0 0 24 24">
+                <path
+                  d="M5 9C-2 12 3 17 12 17s14-5 7-8M9 14l3 3-3 3M12 4v7"
+                /></svg
+              >Drag to rotate
+            </div>
+            <div class="controls">
+              <button id="plus" aria-label="Zoom in" class="square">
+                <svg viewBox="0 0 24 24">
+                  <path d="M5 12h14M12 5v14" />
+                </svg></button
+              ><button id="minus" aria-label="Zoom out" class="square">
+                <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg></button
+              ><button id="reset" aria-label="Reset view" class="square">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 11a8 8 0 1 1 2 7M4 5v6h6" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="scrub" id="scrub">
+            <div class="row">
+              <b>Layer preview</b><output id="layer" for="slider"></output>
+            </div>
+            <input
+              id="slider"
+              type="range"
+              min="1"
+              max="780"
+              value="533"
+              aria-label="Simulated layer"
+            />
+          </div>
+          <div hidden id="snapshot">
+            <svg class="icon" viewBox="0 0 24 24">
+              <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 14h2l1-3 2 6 1-3h2" />
+            </svg>
+            <h3>Saved telemetry</h3>
+            <p>
+              Only readings in this file are shown. The report contains no model
+              geometry or live printer state.
+            </p>
+            <button id="demo" class="primary">Return to demo</button>
+          </div>
+        </section>
+        <div class="right">
+          <section class="card pad">
+            <div class="row">
+              <h2>Print progress</h2>
+              <span class="tag green" id="state">Printing</span>
+            </div>
+            <div class="big">
+              <span id="progress"></span><span class="percent">%</span>
+            </div>
+            <div class="track"><i id="bar"></i></div>
+            <div class="stats">
+              <div><span>Elapsed</span><b id="elapsed"></b></div>
+              <div><span>Remaining</span><b id="remaining"></b></div>
+              <div><span>Layer</span><b id="current"></b></div>
+            </div>
+          </section>
+          <section class="card pad temps">
+            <div class="row">
+              <h2>Temperatures</h2>
+              <div class="tabs" id="tabs">
+                <button aria-pressed="true">15m</button
+                ><button aria-pressed="false">1h</button
+                ><button aria-pressed="false">All</button>
+              </div>
+            </div>
+            <div class="metric">
+              <div>
+                <span
+                  ><i class="dot" style="color: var(--orange)"></i>Nozzle</span
+                ><strong id="nozzle"></strong><small>°C</small>
+              </div>
+              <div>
+                <span><i class="dot" style="color: var(--mint)"></i>Bed</span
+                ><strong id="bed"></strong><small>°C</small>
+              </div>
+            </div>
+            <svg
+              class="tempchart"
+              id="chart"
+              viewBox="0 0 430 136"
+              role="img"
+              aria-label="Simulated temperature history"
+            ></svg>
+            <p id="sampleNote" hidden>
+              This file is a single observation window. Temperature history is
+              unavailable.
+            </p>
+          </section>
+        </div>
+      </div>
+      <div class="row foot">
+        <div class="group">
+          <svg class="icon" viewBox="0 0 24 24">
+            <path
+              d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM8 12l3 3 5-6"
+            /></svg
+          >Local only · Read-only monitor
+        </div>
+        <button class="link" id="about">About the data</button>
+      </div>
+    </main>
+    <dialog id="info">
+      <div class="row">
+        <h2 id="dialogTitle">Load report</h2>
+        <button id="close" class="square" aria-label="Close dialog">✕</button>
+      </div>
+      <p id="message"></p>
+      <div id="error" role="alert"></div>
+      <button id="pick" class="primary">Choose JSON file</button
+      ><input id="file" hidden type="file" accept=".json,application/json" />
+    </dialog>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        canvas = document.querySelector("canvas"),
+        ctx = canvas.getContext("2d");
+      let angle = 0.55,
+        zoom = 1,
+        range = 0,
+        imported = false,
+        pending = false;
+      function request() {
+        if (!pending) {
+          pending = true;
+          requestAnimationFrame(() => {
+            pending = false;
+            draw();
+          });
+        }
+      }
+      function draw() {
+        if (imported) return;
+        const W = canvas.clientWidth,
+          H = canvas.clientHeight,
+          d = Math.min(2, window.devicePixelRatio || 1);
+        if (!W || !H) return;
+        canvas.width = W * d;
+        canvas.height = H * d;
+        let scale =
+          Math.min(
+            W / 585,
+            H / Math.max(407, ((+$("slider").value / 780) * 283 + 48) / 0.61),
+          ) *
+          d *
+          zoom;
+        ctx.setTransform(scale, 0, 0, scale, W * d * 0.5, H * d * 0.61);
+        const c = Math.cos(angle),
+          s = Math.sin(angle);
+        function pt(x, y, z = 0) {
+          return [x * c - y * s, (x * s + y * c) * 0.375 - z * 0.927];
+        }
+        function path(a, color, fill = false, width = 1) {
+          ctx.beginPath();
+          a.forEach((p) => ctx.lineTo(...p));
+          if (fill) {
+            ctx.fillStyle = color;
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.stroke();
+          }
+        }
+        const plate = (z) =>
+          [
+            [-181, -187],
+            [181, -187],
+            [187, -181],
+            [187, 181],
+            [181, 187],
+            [-181, 187],
+            [-187, 181],
+            [-187, -181],
+            [-181, -187],
+          ].map(([x, y]) => pt(x, y, z));
+        ctx.shadowColor = "#000b";
+        ctx.shadowBlur = 30 * scale;
+        ctx.shadowOffsetY = 15 * scale;
+        path(plate(-12), "#090c10", true);
+        ctx.shadowColor = "transparent";
+        for (let i = 11; i > 0; i--)
+          path(plate(-i), i === 9 ? "#515964" : "#11151a", false, 1.5);
+        let plateFill = ctx.createLinearGradient(0, -110, 0, 110);
+        plateFill.addColorStop(0, "#20262c");
+        plateFill.addColorStop(1, "#363c42");
+        path(plate(0), plateFill, true);
+        for (let i = -180; i <= 180; i += 15)
+          for (let axis = 0; axis < 2; axis++)
+            path(
+              axis ? [pt(-186, i), pt(186, i)] : [pt(i, -186), pt(i, 186)],
+              i % 60 ? "#ffffff1e" : "#ffffff36",
+              false,
+              0.72,
+            );
+        path(plate(0), "#6a727b");
+        path([pt(-166, 186, 1), pt(-100, 186, 1)], "#70e6bb", false, 3);
+        ctx.save();
+        ctx.transform(c, s * 0.375, -s, c * 0.375, 0, 0);
+        ctx.font = "bold 16px Arial";
+        ctx.fillStyle = "#ffffff85";
+        ctx.fillText("M5", 141, 175);
+        ctx.restore();
+        let shadow = ctx.createRadialGradient(0, 0, 5, 0, 0, 122);
+        shadow.addColorStop(0, "#070503ee");
+        shadow.addColorStop(0.55, "#120905b0");
+        shadow.addColorStop(1, "#0000");
+        ctx.save();
+        ctx.scale(1, 0.4);
+        ctx.fillStyle = shadow;
+        ctx.fillRect(-125, -125, 250, 250);
+        ctx.restore();
+        vase(+$("slider").value / 780);
+      }
+      function vase(end) {
+        const slices = Math.max(1, Math.round(260 * end)),
+          N = 280,
+          tau = 2 * Math.PI;
+        const rings = [];
+        for (let i = 0; i <= slices; i++) {
+          const t = (i / slices) * end,
+            z = t * 305,
+            base =
+              65 +
+              31 * Math.sin(t * Math.PI * 1.88) -
+              15 * Math.sin(t * Math.PI * 3.22) +
+              15 * t;
+          const ring = [];
+          for (let j = 0; j <= N; j++) {
+            const a = (j / N) * tau,
+              phase = (a - angle - t * 1.63) * 14;
+            const r =
+              base *
+              (1 + 0.084 * Math.cos(phase) + 0.018 * Math.cos(phase * 2));
+            ring.push([r * Math.cos(a), r * Math.sin(a) * 0.375 - z * 0.927]);
+          }
+          rings.push(ring);
+        }
+        const top = rings[slices];
+        // Painter's order, back wall before front. A narrow highlight separates printed layers.
+        for (let i = 1; i <= slices; i++) {
+          const ring = rings[i],
+            prev = rings[i - 1],
+            t = i / slices;
+          ctx.beginPath();
+          for (let p of ring) ctx.lineTo(...p);
+          ctx.fillStyle = "#8c320d";
+          ctx.fill();
+          for (let j = 0; j < N / 2; j++) {
+            const a = ring[j],
+              b = ring[j + 1],
+              u = prev[j],
+              v = prev[j + 1];
+            const dx = b[0] - a[0],
+              dy = (b[1] - a[1]) / 0.375,
+              len = Math.hypot(dx, dy);
+            const light = Math.max(0, (-dy * 0.65 - dx * 0.76) / len);
+            const gloss = Math.pow(
+              Math.max(0, (-dy * 0.32 - dx * 0.947) / len),
+              14,
+            );
+            const rim = Math.max(0, dy / len) ** 5;
+            const l = (0.42 + 0.58 * light + 0.23 * rim) * (0.8 + 0.2 * t);
+            ctx.fillStyle =
+              "rgb(" +
+              Math.round(305 * l + 28 * gloss) +
+              "," +
+              Math.round(115 * l + 42 * gloss + 22 * rim) +
+              "," +
+              Math.round(39 * l + 34 * gloss + 8 * rim) +
+              ")";
+            ctx.beginPath();
+            ctx.moveTo(a[0] + 0.3, a[1] - 0.45);
+            ctx.lineTo(b[0] - 0.3, b[1] - 0.45);
+            ctx.lineTo(v[0] - 0.3, v[1] + 0.6);
+            ctx.lineTo(u[0] + 0.3, u[1] + 0.6);
+            ctx.fill();
+          }
+          if (i % 2 === 0) {
+            ctx.beginPath();
+            for (let j = 0; j <= N / 2; j++) ctx.lineTo(...ring[j]);
+            ctx.lineWidth = 0.48;
+            ctx.strokeStyle = "#ffdfa42a";
+            ctx.stroke();
+          }
+        }
+        let g = ctx.createLinearGradient(0, top[0][1] - 40, 0, top[0][1] + 28);
+        g.addColorStop(0, "#b44c1a");
+        g.addColorStop(0.48, "#602207");
+        g.addColorStop(1, "#2b1007");
+        ctx.beginPath();
+        for (let p of top) ctx.lineTo(...p);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "#ffa766";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+      function chart() {
+        let span = Math.min(
+            (+$("slider").value / 780) * 274,
+            [15, 60, 274][range],
+          ),
+          total = (+$("slider").value / 780) * 274;
+        let html = '<g fill="#a0a8b3" font-size="11">';
+        for (let y of [0, 100, 200]) {
+          let h = 111 - y * 0.45;
+          html +=
+            '<text x="0" y="' +
+            (h + 4) +
+            '">' +
+            y +
+            '°</text><path d="M36 ' +
+            h +
+            'H428" stroke="#363b43" stroke-dasharray="3 4"/>';
+        }
+        for (let j = 0; j <= 3; j++)
+          html +=
+            '<text text-anchor="' +
+            (j === 0 ? "start" : j === 3 ? "end" : "middle") +
+            '" x="' +
+            (36 + 130 * j) +
+            '" y="134">' +
+            (j === 3 ? "Now" : "−" + Math.round((span * (3 - j)) / 3) + "m") +
+            "</text>";
+        for (let k = 0; k < 2; k++) {
+          let points = [],
+            color = k ? "#70e6bb" : "#ff955c";
+          for (let i = 0; i <= 160; i++) {
+            let t = total - span * (1 - i / 160),
+              v =
+                (k ? 60.1 : 212.5) +
+                (k ? 1.5 : 3.5) * Math.sin(t * 2.6) +
+                1.4 * Math.sin(t * 14) +
+                Math.sin(t * 7);
+            v = 23 + (v - 23) * Math.min(1, t / (k ? 6 : 4));
+            if (i === 160) $(k ? "bed" : "nozzle").textContent = v.toFixed(1);
+            points.push(
+              (36 + i * 2.44).toFixed(1) + "," + (111 - v * 0.45).toFixed(1),
+            );
+          }
+          html +=
+            '<polyline points="' +
+            points.join(" ") +
+            '" fill="none" stroke="' +
+            color +
+            '" stroke-linecap="round" stroke-width="2"/><circle cx="426.4" cy="' +
+            points[160].split(",")[1] +
+            '" r="3.3" fill="' +
+            color +
+            '"/>';
+        }
+        $("chart").innerHTML = html + "</g>";
+      }
+      function duration(m) {
+        return (
+          Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"
+        );
+      }
+      function progress(n) {
+        $("progress").textContent = n == null ? "—" : Number(n.toFixed(1));
+        $("bar").style.width = (n || 0) + "%";
+      }
+      function update() {
+        if (imported) return;
+        let i = +$("slider").value,
+          r = i / 780;
+        $("slider").style.setProperty("--p", 100 * r + "%");
+        $("layer").textContent = i + " / 780";
+        $("current").textContent = i + " / 780";
+        $("state").textContent = i === 780 ? "Complete" : "Printing";
+        progress(r * 100);
+        $("elapsed").textContent = duration(Math.round(274 * r));
+        $("remaining").textContent = duration(274 - Math.round(274 * r));
+        chart();
+        request();
+      }
+      $("slider").oninput = update;
+      $("tabs")
+        .querySelectorAll("button")
+        .forEach(
+          (btn, i) =>
+            (btn.onclick = () => {
+              range = i;
+              for (let b of $("tabs").children)
+                b.setAttribute("aria-pressed", b === btn);
+              chart();
+            }),
+        );
+      let start = null;
+      canvas.onpointerdown = (e) => {
+        start = [e.clientX, angle];
+        canvas.setPointerCapture(e.pointerId);
+      };
+      canvas.onpointermove = (e) => {
+        if (start) {
+          angle = start[1] + (e.clientX - start[0]) * 0.012;
+          request();
+        }
+      };
+      canvas.onlostpointercapture = () => (start = null);
+      canvas.onkeydown = (e) => {
+        if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+          e.preventDefault();
+          angle += e.key === "ArrowLeft" ? -0.17 : 0.17;
+          request();
+        }
+      };
+      $("plus").onclick = () => {
+        zoom = Math.min(1.7, zoom + 0.15);
+        request();
+      };
+      $("minus").onclick = () => {
+        zoom = Math.max(0.6, zoom - 0.15);
+        request();
+      };
+      $("reset").onclick = () => {
+        zoom = 1;
+        angle = 0.55;
+        request();
+      };
+      $("expand").onclick = () => {
+        document.body.classList.toggle("full");
+        request();
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") document.body.classList.remove("full");
+      });
+      function dialog(about) {
+        $("error").textContent = "";
+        $("dialogTitle").textContent = about
+          ? "About the data"
+          : "Load telemetry report";
+        $("message").textContent = about
+          ? "Demo mode uses a generated model and simulated temperatures. Loading a saved report replaces the demo with your recorded readings. This dashboard works offline and cannot control the printer."
+          : "Choose a JSON report saved from tools/telemetry.py. It stays on this device. Never select your default.json printer profile or credentials.";
+        $("pick").hidden = about;
+        $("info").showModal();
+      }
+      $("import").onclick = () => dialog(false);
+      $("about").onclick = () => dialog(true);
+      $("close").onclick = () => $("info").close();
+      $("pick").onclick = () => $("file").click();
+      function source(snapshot) {
+        imported = snapshot;
+        document.body.classList.remove("full");
+        for (let id of ["viewtop", "scene", "scrub", "chart", "tabs"])
+          $(id).hidden = snapshot;
+        $("chart").style.display = snapshot ? "none" : "block";
+        $("snapshot").hidden = $("sampleNote").hidden = !snapshot;
+        $("mode").textContent = snapshot ? "Saved report" : "Demo mode";
+        $("state").classList.toggle("green", !snapshot);
+        $("subtitle").textContent = snapshot
+          ? "Saved readings · No live connection"
+          : "Simulated print · No printer connected";
+      }
+      $("demo").onclick = () => {
+        source(false);
+        update();
+      };
+      $("file").onchange = async (e) => {
+        const f = e.target.files[0];
+        e.target.value = "";
+        if (!f) return;
+        try {
+          if (f.size > 65536 || f.name.toLowerCase() === "default.json")
+            throw Error();
+          const report = JSON.parse(await f.text()),
+            o = report.observed;
+          if (
+            !o ||
+            report.printers ||
+            report.account ||
+            report.print_start !== "disabled" ||
+            report.machine_state !== "unknown"
+          )
+            throw Error();
+          const fields = {
+            nozzle_c: 500,
+            bed_c: 500,
+            reported_progress_pct: 100,
+            layer: 999999,
+          };
+          for (let [name, v] of Object.entries(o))
+            if (
+              !Object.hasOwn(fields, name) ||
+              !Number.isFinite(v) ||
+              v < 0 ||
+              v > fields[name] ||
+              (name === "layer" && !Number.isInteger(v))
+            )
+              throw Error();
+          source(true);
+          $("state").textContent = "Unknown";
+          progress(o.reported_progress_pct);
+          $("nozzle").textContent = o.nozzle_c?.toFixed(1) ?? "—";
+          $("bed").textContent = o.bed_c?.toFixed(1) ?? "—";
+          $("current").textContent = o.layer ?? "—";
+          $("elapsed").textContent = $("remaining").textContent = "—";
+          $("sampleNote").textContent = Object.keys(o).length
+            ? "Single observation window · No temperature history in this report."
+            : "No usable readings were received during this window.";
+          $("info").close();
+        } catch {
+          $("error").textContent =
+            "Choose a valid Liberator telemetry report up to 64 KB.";
+        }
+      };
+      new ResizeObserver(request).observe(canvas);
+      update();
+    </script>
+  </body>
+</html>

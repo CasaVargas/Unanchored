@@ -7,6 +7,20 @@ connection, including after a cold start or replacement of the host computer.
 passed offline recovery checks. Phase 1 diagnostics are available. Hardware
 results are pending. The reference engine still uses vendor MQTT and HTTPS.
 
+## Open the dashboard
+
+![Liberator demo with an interactive spiral vase and simulated M5 readings](Liberator-preview.png)
+
+Double-click [Liberator.html](Liberator.html) in your checkout or run
+`open Liberator.html` from Terminal on a Mac. It works offline with no server
+or Python installation. Rotate the demo vase, scrub layers, or change the
+temperature chart interval. Demo geometry and temperatures are simulated.
+
+**Load report** opens a saved JSON result from the [telemetry reader](docs/telemetry.md).
+Redirect that command's output into `data/report.json` when collecting readings.
+The report replaces the demo with a single read-only snapshot. Keep your
+printer profile and keys private. Nothing is uploaded or sent to a printer.
+
 ## Phase 0 — Preserve
 
 Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
