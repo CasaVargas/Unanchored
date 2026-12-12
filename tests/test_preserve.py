@@ -1,0 +1,39 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import preserve as p
+
+
+class Preservation(unittest.TestCase):
+    def test_resume_seal_restore_and_reject_damage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "example"
+            p.git("init", "-q", src)
+            p.git("-C", src, "-c", "user.name=test", "-c", "user.email=test@localhost",
+                  "commit", "-qm", "test", "--allow-empty")
+            lock = {"sources": {"a/b": p.git("-C", src, "rev-parse", "HEAD")},
+                    "assets": {"a/b/v1/file": p.hashlib.sha256(b"ok").hexdigest()}}
+            spec = root / "lock"
+            spec.write_text(json.dumps(lock))
+            out = root / "snapshot"
+            bundle = p.bundle_path(out, "a/b")
+            bundle.parent.mkdir(parents=True)
+            p.git("-C", src, "bundle", "create", bundle, "--all")
+            asset = out / "releases/a/b/v1/file"
+            asset.parent.mkdir(parents=True)
+            asset.write_bytes(b"ok")
+            with patch.object(p, "LOCK", spec), patch.object(p.urllib.request, "urlopen") as net:
+                p.fetch(out, lock)
+                p.fetch(out, lock)
+                net.assert_not_called()
+                asset.write_bytes(b"bad")
+                with self.assertRaises(ValueError):
+                    p.verify(out, lock)
+                asset.write_bytes(b"ok")
+                lock["sources"]["a/b"] = "0" * 40
+                with self.assertRaises(ValueError):
+                    p.verify(out, lock)

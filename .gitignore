@@ -15,3 +15,6 @@ mirror/releases/
 # Python
 __pycache__/
 *.pyc
+
+# Local recovery media
+AnkerMake-Recovery-*.zip

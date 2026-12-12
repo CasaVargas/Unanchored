@@ -1,0 +1,54 @@
+# Recovery snapshot
+
+Use Python 3.10+ and Git from the repository root. The lock lists exact source
+revisions and SHA-256 values for selected releases. Keep this checkout and the
+snapshot on separate offline media. No vendor login or printer configuration is
+part of the snapshot.
+
+## Acquire once, online
+
+    python3 tools/preserve.py fetch
+
+This uses public GitHub HTTPS, keeps Git history and tags advertised at capture
+time, and pins each chosen commit in the bundle. Owners are part of the path so
+forks never collide. A rerun resumes incomplete downloads and verifies a sealed
+snapshot without updating it. For a new capture, review the lock changes and
+use a new directory, for example `python3 tools/preserve.py fetch data/next`.
+If a file is corrupt, retain that copy and use a new directory or restore from a
+known good backup. Never regenerate checksums to silence a failure.
+
+## Verify or restore without a network
+
+Extract the recovery ZIP into data/ so data/snapshot/SHA256SUMS exists. Run
+
+    python3 tools/preserve.py verify
+
+An alternate directory can follow verify. The verifier clones each bundle into
+an empty mirror using only local files, runs git fsck, checks the pinned commit,
+and compares release hashes and the snapshot manifest. SHA256SUMS detects
+accidental changes. Keep a trusted copy separately to detect substitution.
+
+To recover the reference Python source including its submodule, use an empty
+destination and the following commands from the project root.
+
+    archive="$PWD/data/snapshot/repos"
+    git clone "$archive/Django1982/ankermake-m5-protocol.bundle" data/reference
+    git -C data/reference checkout --detach cc800e28e151cde71f13fd66c5be525b52310fa0
+    git -C data/reference -c protocol.file.allow=always \
+      -c submodule.transwarp.url="$archive/chrivers/transwarp.bundle" \
+      submodule update --init transwarp
+
+## Coverage
+
+The snapshot includes both Python forks, the Go remake, ankerctl-ng, research,
+hardware documentation, Marlin source, Cura and PrusaSlicer profiles, and
+transwarp. It includes selected releases for Apple Silicon, some Linux ARM64
+builds, firmware archives and profiles. The Go RC is for comparison only.
+Retain the original licenses. No flashing is needed.
+
+This is a source and release archive. It does not preserve GitHub issues,
+external links, Git LFS object storage, every platform binary, Python package
+indexes, FFmpeg, or a complete firmware build environment. The bundled macOS
+Python executable includes its own runtime. Launching that build and validating
+its camera dependencies still require a Mac. The vendor Marlin tree alone
+cannot replace the complete printer software.
