@@ -17,7 +17,19 @@ Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
 See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.
 
-## Phase 1 — Test on an isolated LAN
+## Phase 1B — Direct local client
+
+[Prepare the local environment and test a stock M5](docs/local.md). This
+client runs independently of the reference web server. Start with the
+simulator and the identity-only command on an isolated trusted LAN.
+
+    data/lan/bin/python experiments/lan_lab.py
+    data/lan/bin/python tools/local.py identify --printer 0
+
+Do not run the reference server alongside it. Status remains unknown and
+print execution is disabled.
+
+## Phase 1 — Reference comparison on an isolated LAN
 
 Read [the test procedure](docs/offline.md) first. Block WAN on **both** the Mac
 and the printer, preserve their LAN connection and cold start both. Use an idle

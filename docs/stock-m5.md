@@ -8,7 +8,9 @@ reference web server as part of the eventual local runtime. Its register_service
 creates MQTT services for supported printers. The MQTT settings screen configures
 the Home Assistant bridge. Changing that broker does not reconfigure the printer.
 
-The stock firmware's ability to use a user-selected broker is unverified.
+An upstream author reports success with a local broker on one paired M5.
+See the [direct client and updated evidence](local.md). A native printer
+setting for selecting a broker remains unverified.
 The [Go client](https://github.com/Django1982/ankerctl_go_remake/blob/a65c91b4d5c59ec9cf51e82c610d53f4f5f5e97b/internal/service/mqttqueue.go)
 and [Python client](https://github.com/Django1982/ankermake-m5-protocol/blob/cc800e28e151cde71f13fd66c5be525b52310fa0/cli/mqtt.py)
 both select vendor hosts. Running a local MQTT broker alone cannot replace
