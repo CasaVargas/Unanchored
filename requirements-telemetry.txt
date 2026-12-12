@@ -1,0 +1,2 @@
+-r requirements-local.txt
+paho-mqtt==2.2.0

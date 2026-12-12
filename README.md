@@ -17,6 +17,16 @@ Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
 See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.
 
+## Local MQTT telemetry — current experiment
+
+Start with the [MQTT test guide](docs/telemetry.md). You can check an
+existing Mac profile without network access or the recovery ZIP.
+
+    python3 tools/telemetry.py --check-profile --printer 0
+
+A separate lab runs a real local Mosquitto broker and a simulated M5.
+Live hardware telemetry still needs a verified local source of notices.
+
 ## Phase 1B — Direct local client
 
 [Prepare the local environment and test a stock M5](docs/local.md). This
