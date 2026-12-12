@@ -1,3 +1,8 @@
+> Historical draft. The [current plan](README.md) and [offline tests](docs/offline.md)
+> supersede the original numbering and assumptions below. The reference engine
+> contacts vendor services even after onboarding. Full independence includes
+> setup and recovery with no vendor account.
+
 # SPEC — m5-liberation
 
 A fully local, cloud-free management stack for an **AnkerMake M5** 3D printer, plus a

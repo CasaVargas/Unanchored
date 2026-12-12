@@ -2,47 +2,25 @@
 
 ankerctl exposes an **OctoPrint-compatible** print-host API on port **4470**. Any slicer
 that can "upload to an OctoPrint host" can therefore send jobs to your AnkerMake/eufyMake
-M5 through ankerctl — no cloud, no AnkerMake Studio.
+M5 through ankerctl. The pinned reference still uses cloud MQTT for status.
 
 Verified on this setup: `GET http://127.0.0.1:4470/api/version` returns
 `{"api":"0.1","server":"1.9.0","text":"OctoPrint 1.9.0"}` — that response is what a
 slicer's **Test** button checks, so the connection tests green.
 
-## The one rule that applies to every slicer
+## Target selection in the pinned Python build
 
-In the slicer's **physical printer / print-host** settings:
+Use OctoPrint with `127.0.0.1:4470`. Set the slicer API key if the server
+requires one. When multiple printers are configured, start ankerctl with
+`PRINTER_INDEX` set to the intended zero-based index. Confirm its identity
+before every transfer, especially after configuration changes. A missing or
+invalid request index can fall back to the active printer. Separate ports
+alone do not guarantee routing.
 
-| Field | Value |
-|---|---|
-| Host Type | **OctoPrint** |
-| Hostname / IP / URL | `127.0.0.1:4470` (same machine) — or `THIS-MAC-LAN-IP:4470` (see below) |
-| API key | **leave blank** (unless you set one via `ankerctl.py config set-password`) |
-
-Then **Test** → should go green → slice → **Upload and Print** (a.k.a. "Send and Print").
-
-### Two hard limitations (not bugs — how the protocol works)
-- **Print-immediately only.** There is no on-printer job queue. "Upload and Print" starts
-  the print now; plain "Upload" (store only) is not supported for a later start from the
-  slicer. To print files already on a USB drive, use ankerctl's own **GCode** tab.
-- **One printer at a time.** You have two printers on the account (Casey's Old AnkerMake at
-  `192.168.1.185`, AnkerMake M5 at `192.168.1.115`). A slicer upload goes to whichever
-  printer is **selected in the ankerctl navbar** (top-left dropdown). Switch it there
-  before sending, and confirm on the **Home** tab that the right printer picked up the job.
-
-## Local machine vs. slicing from another computer
-
-- **Slicer runs on this Mac** (where ankerctl runs): use `127.0.0.1:4470`. Works as-is.
-- **Slicer runs on another computer on your LAN:** ankerctl currently binds to
-  `127.0.0.1` (localhost only), so a remote slicer can't reach it. Start it bound to all
-  interfaces and point the slicer at this Mac's LAN IP:
-
-  ```sh
-  FLASK_HOST=0.0.0.0 ./run.sh
-  ```
-  Then in the slicer use `THIS-MAC-LAN-IP:4470` (e.g. `192.168.1.x:4470`). Only do this on
-  a trusted LAN — it exposes the control UI to your whole network. Optionally protect it
-  with `./vendor/ankerctl/.venv/bin/python vendor/ankerctl/ankerctl.py config set-password`
-  and put that same key in the slicer's API-key field.
+Upload without printing is supported by the v1.13.0 endpoint. Verify the file
+on the device. Immediate printing can be refused when MQTT status is
+unavailable. The version check only tests the local HTTP server. See the
+[offline assessment](offline.md) before attempting a job.
 
 ## Per-slicer notes
 
@@ -82,15 +60,6 @@ Use a real M5 profile rather than inventing bed size / start-gcode:
   eufyMake's own `eufymake/eufyMakePrusaSlicer-settings`.
 - **Cura:** `Ankermgmt/cura-ankermake-ce-profiles`.
 
-(These repos are part of the Phase-1 mirror set, so you'll have local copies.)
-
-## Verify / troubleshoot
-
-- Quick check without a slicer: `curl -s http://127.0.0.1:4470/api/version` → should return
-  the OctoPrint JSON above.
-- **Test fails / connection refused:** is `./run.sh` running? Right host — `127.0.0.1`
-  locally, LAN IP + `FLASK_HOST=0.0.0.0` remotely? Firewall on the Mac blocking 4470?
-- **Test passes but print doesn't start:** wrong printer selected in the ankerctl navbar,
-  or the printer is asleep/offline (check the Home tab — PPPP badge must be green).
-- **"Upload" without printing does nothing useful:** expected — only Upload-and-Print is
-  supported (see limitations above).
+The Phase 0 backup includes the two Ankermgmt profile repositories.
+For diagnostics run the [offline checks](offline.md). HTTP 409 on the
+printer status endpoint means the reference lacks a recent MQTT update.

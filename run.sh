@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Legacy online path. For isolated testing see README.md.
 # Run ankerctl's web UI natively on this Mac.
 #
 # Fork choice: the stock Ankermgmt/ankermake-m5-protocol requires a login.json that
@@ -23,13 +24,18 @@ PY="${PYTHON:-python3.11}"
 HOST="${FLASK_HOST:-127.0.0.1}"
 PORT="${FLASK_PORT:-4470}"
 
+echo "Legacy reference launcher may use vendor services. See README.md for isolation." >&2
 # 1. Source (gitignored working tree)
 if [ ! -d "$SRC/.git" ]; then
   echo "[*] Cloning ankerctl into vendor/ ..."
-  git clone --depth 1 "$REPO_URL" "$SRC"
+  git clone --branch v1.13.0 --depth 1 "$REPO_URL" "$SRC"
 fi
 
-# 2. venv + pinned deps
+if [ "$(git -C "$SRC" rev-parse HEAD)" != "cc800e28e151cde71f13fd66c5be525b52310fa0" ]; then
+  echo "Existing ankerctl differs from the audit baseline. Leaving your checkout untouched." >&2
+fi
+
+# 2. venv + upstream deps
 if [ ! -x "$SRC/.venv/bin/python" ]; then
   echo "[*] Creating venv ($PY) and installing requirements ..."
   "$PY" -m venv "$SRC/.venv"
