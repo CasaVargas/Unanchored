@@ -37,13 +37,21 @@ def address(raw):
 def identity(packet):
     if len(packet) != 24 or packet[:4] != bytes.fromhex("f1410014"):
         return None
-    if not re.fullmatch(rb"[A-Za-z0-9]{7}\0.{4}[A-Za-z0-9]{5}\0{3}", packet[4:], re.S):
+    # The reference String.pack pads shorter fields with NUL bytes.
+    if not (re.fullmatch(rb"[A-Za-z0-9]+\x00+", packet[4:12])
+            and re.fullmatch(rb"[A-Za-z0-9]+\x00+", packet[16:22])
+            and packet[22:] == bytes(2)):
         return None
     return hashlib.sha256(packet[4:]).hexdigest()
 
 
+class NoReply(SetupError):
+    pass
+
+
 def probe(host):
     host = address(host)
+    replies = 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         for _ in range(2):
             sock.sendto(DISCOVER, (host, PORT))
@@ -51,14 +59,20 @@ def probe(host):
             while (left := deadline - time.monotonic()) > 0:
                 sock.settimeout(left)
                 try:
-                    packet, peer = sock.recvfrom(256)
-                except TimeoutError:
+                    packet, peer = sock.recvfrom(65535)
+                except socket.timeout:
                     break
                 if peer[0] == host:
+                    replies += 1
+                    last_size = len(packet)
                     result = identity(packet)
                     if result:
                         return result
-    raise SetupError("No compatible reply. Check the IP, wake the printer and allow Docker Desktop local network access.")
+    if replies:
+        raise SetupError(f"Received {replies} UDP reply packet(s) from {host}. "
+                         f"The last was {last_size} bytes. No recognized printer identity. "
+                         "Confirm the address belongs to your M5.")
+    raise NoReply(f"No UDP reply from {host} after two requests to port {PORT}.")
 
 
 class Registry:
@@ -189,6 +203,9 @@ def server(registry, bind="127.0.0.1", port=4471):
                 if not isinstance(body, dict):
                     raise ValueError
                 self.reply(registry.action(self.path[5:], body))
+            except NoReply as exc:
+                self.reply({"error": f"{exc} Verify the IP and compare Mac and Docker "
+                            f"using Check-Printer.command in the project folder."}, 400)
             except SetupError as exc:
                 self.reply({"error": str(exc)}, 400)
             except (ValueError, RecursionError):
@@ -205,7 +222,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=ROOT.parent / "data/printer-setup")
     parser.add_argument("--container", action="store_true")
+    parser.add_argument("--check", metavar="IP", help="Check one printer without saving it")
     args = parser.parse_args()
+    if args.check is not None:
+        try:
+            probe(args.check)
+        except (SetupError, OSError) as error:
+            raise SystemExit(str(error))
+        print("Compatible printer identity received.")
+        raise SystemExit(0)
     with server(Registry(args.state), "0.0.0.0" if args.container else "127.0.0.1") as http:
         print("Liberator setup at http://127.0.0.1:4471/", flush=True)
         http.serve_forever()

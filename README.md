@@ -42,6 +42,11 @@ remove an entry. `docker compose down` stops the service and keeps the volume.
 
 If there is no reply, wake the M5, check the address, confirm LAN access for
 Docker Desktop in macOS Privacy & Security and check for guest network isolation.
+With the container running, use `bash Check-Printer.command 192.168.1.50`
+(substitute your printer IP) to compare the same UDP check on macOS and inside
+Docker. This needs Python 3 on the Mac. Neither check saves the printer or
+prints the device ID. A timeout means no response arrived from the expected IP.
+
 To compare with a native check, run `docker compose stop` followed by
 `python3 docker/setup_server.py` (Python 3.10+). Open the same URL. This uses
 a separate registry in `data/printer-setup/`. Press Ctrl-C before restarting Docker.

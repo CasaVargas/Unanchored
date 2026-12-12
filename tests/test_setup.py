@@ -104,3 +104,20 @@ class PrinterSetup(unittest.TestCase):
             headers["Origin"] = origin
             client.request("POST", "/api/check", '{"ip":"10.0.0.1"}', headers)
             self.assertEqual(client.getresponse().status, status)
+
+    def test_null_padding(self):
+        padded = REPLY[:4] + b"TEST" + bytes(4) + REPLY[12:16] + b"AB" + bytes(6)
+        self.assertTrue(setup.identity(padded))
+        self.assertIsNone(setup.identity(padded[:6] + bytes(1) + padded[7:]))
+
+    def test_silence_vs_unknown_reply(self):
+        with patch.object(setup.socket, "socket") as make:
+            sock = make.return_value.__enter__.return_value
+            sock.recvfrom.side_effect = socket.timeout()
+            with self.assertRaises(setup.NoReply):
+                setup.probe("10.1.1.1")
+            self.assertEqual(sock.sendto.call_count, 2)
+            sock.recvfrom.side_effect = [(b"unknown", ("10.1.1.1", 1234)),
+                                         socket.timeout(), socket.timeout()]
+            with self.assertRaisesRegex(setup.SetupError, "7 bytes"):
+                setup.probe("10.1.1.1")
