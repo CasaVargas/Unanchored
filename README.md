@@ -32,8 +32,19 @@ if it's using port 4471.
    again. Use **Check now** to retry later. If DHCP changes the IP, add the new
    address to update the matching entry.
 
+### LAN connections
+
+Saving opens the connection dashboard. Previously saved printers appear here
+when you reopen the app. Select **Start monitor** for an immediate identity
+check and a new check every 15 seconds. Only one printer per tab is monitored.
+The monitor stops on a failed check or when the tab becomes hidden. Each bar
+represents one of the last 24 checks in this view. Duration includes the full
+browser request. Only the last successful match time persists across reloads.
+
+![LAN connection monitor with a simulated M5 during testing](LAN-preview.png)
+
 Setup runs locally without a broker. It sends no print commands and makes no
-changes to the printer's own cloud connections. **Preview dashboard** uses demo
+changes to the printer's own cloud connections. **Demo dashboard** uses simulated
 data. Saving an address does not supply the keys needed for live telemetry.
 
 The UI is bound to the Mac's loopback address. The Compose volume stores names,

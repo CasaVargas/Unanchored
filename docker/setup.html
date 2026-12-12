@@ -324,6 +324,55 @@
         flex-wrap: wrap;
       }
       .device h3 {
+        font-size: 23px;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1.25fr;
+        gap: 20px;
+        border-top: 1px solid var(--line);
+        margin: 22px 0;
+        padding-top: 22px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .metrics strong {
+        display: block;
+        margin-top: 7px;
+        font-size: 18px;
+        color: white;
+        font-variant-numeric: tabular-nums;
+      }
+      .trail {
+        display: flex;
+        gap: 4px;
+        margin: 24px 0 16px;
+      }
+      .trail i {
+        flex: 1;
+        height: 13px;
+        border-radius: 3px;
+        background: #30363e;
+      }
+      .device .actions {
+        flex-wrap: wrap;
+      }
+      @media (max-width: 670px) {
+        .metrics {
+          grid-template-columns: 1fr 1fr;
+          gap: 15px;
+        }
+        .metrics div:last-child {
+          grid-column: span 2;
+        }
+        .metrics strong {
+          font-size: 15px;
+        }
+        .device .actions {
+          margin-top: 8px;
+        }
+      }
+      .device h3 {
         max-width: 500px;
       }
       .danger {
@@ -455,9 +504,7 @@
             /></svg
           >Liberator
         </div>
-        <a href="/preview" target="_blank" rel="noopener"
-          >Preview dashboard</a
-        >
+        <a href="/preview" target="_blank" rel="noopener">Demo dashboard</a>
       </div>
     </header>
     <main>
@@ -465,10 +512,39 @@
         <h1 id="title">Add a printer</h1>
         <div class="badge">Local setup</div>
       </div>
+      <template id="card">
+        <article class="device">
+          <div class="row">
+            <div>
+              <h3></h3>
+              <p class="addr"></p>
+            </div>
+            <button class="danger">Forget</button>
+          </div>
+          <div class="metrics">
+            <div>
+              Last check<strong class="result" role="status">Saved</strong>
+            </div>
+            <div>Check duration<strong class="duration">—</strong></div>
+            <div>Last identity match<strong class="matched"></strong></div>
+          </div>
+          <div class="trail" aria-hidden="true"></div>
+          <div class="row">
+            <span class="counts small"></span>
+            <div class="actions">
+              <button class="once">Check now</button>
+              <button class="primary watch">Start monitor</button>
+            </div>
+          </div>
+          <div class="error" role="alert"></div>
+        </article>
+      </template>
+      <div id="feedback" class="status" role="status"></div>
       <section id="devices" hidden>
         <div class="row">
           <p>
-            Saved on this Mac. Check a printer to confirm it still responds.
+            Monitor one saved printer every 15 seconds while this tab is
+            visible.
           </p>
           <button class="primary" id="add">+ Add printer</button>
         </div>
@@ -786,10 +862,11 @@
           <button hidden id="cancel" style="margin-top: 18px">Cancel</button>
         </div>
       </section>
-      <div id="feedback" class="status" role="status"></div>
       <p class="hint small">
-        Local registry only. Saving an M5 does not enable live MQTT readings or
-        remote controls. No Anker login or Wi-Fi password is stored here.
+        Checks measure the full request from this browser, including the Mac
+        helper when active. The monitor stops on an error or when you leave this
+        tab. Print progress and temperatures are unavailable. The demo uses
+        simulated readings.
       </p>
     </main>
     <dialog id="ask">
@@ -814,7 +891,7 @@
         $("wizard").hidden = panel === "devices";
         $("cancel").hidden = !items.length;
         $("title").textContent =
-          panel === "devices" ? "My printers" : "Add a printer";
+          panel === "devices" ? "LAN connections" : "Add a printer";
         for (const id of ["choose", "fresh", "ip", "save"])
           $(id).hidden = panel !== id;
         document
@@ -857,41 +934,136 @@
           buttons.forEach((b) => (b.disabled = false));
         }
       }
-      function list(rows, msg = "") {
+      let timer,
+        watching,
+        busy = false;
+      function stop() {
+        clearInterval(timer);
+        if (watching) watching.textContent = "Start monitor";
+        watching = null;
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stop();
+      });
+      window.addEventListener("pagehide", stop);
+
+      function list(rows, msg = "", savedIP, duration) {
+        stop();
         items = rows;
         $("saved").replaceChildren();
         for (const p of items) {
-          let row = document.createElement("article");
-          row.className = "device row";
-          row.innerHTML =
-            '<div><h3></h3><p></p></div><div class="actions"><button>Check now</button><button class="danger">Forget</button></div>';
-          row.querySelector("h3").textContent = p.name;
-          row.querySelector("p").textContent =
-            p.ip +
-            " · Last reply " +
-            new Date(p.checked * 1000).toLocaleString();
-          const [check, forget] = row.querySelectorAll("button");
-          check.onclick = () =>
-            task(async () => {
-              check.textContent = "Checking…";
-              try {
-                list(
-                  (await api("recheck", { id: p.id })).printers,
-                  "Printer identity matched.",
-                );
-              } finally {
-                check.textContent = "Check now";
+          const row = $("card").content.firstElementChild.cloneNode(true);
+          const el = (selector) => row.querySelector(selector);
+          el("h3").textContent = p.name;
+          el(".addr").textContent = p.ip + " · UDP 32108";
+          el(".matched").textContent = new Date(
+            p.checked * 1000,
+          ).toLocaleString();
+          const once = el(".once"),
+            watch = el(".watch");
+          const samples = [];
+          function render() {
+            const latest = samples.at(-1);
+            if (latest) {
+              el(".result").textContent = latest.ok
+                ? "Identity matched"
+                : "Check failed";
+              el(".result").style.color = latest.ok ? "var(--mint)" : "#ffb689";
+              el(".duration").textContent = latest.ms + " ms";
+            }
+            el(".counts").textContent = samples.length
+              ? samples.filter((s) => s.ok).length +
+                " of " +
+                samples.length +
+                " recent checks matched"
+              : "Run a check to verify the saved printer.";
+            el(".trail").replaceChildren();
+            for (let i = 0; i < 24; i++) {
+              const bar = document.createElement("i");
+              if (samples[i]) {
+                const s = samples[i];
+                bar.style.background = s.ok ? "var(--mint)" : "#ffb689";
+                bar.title =
+                  s.time +
+                  " · " +
+                  (s.ok ? "Matched" : "Failed") +
+                  " · " +
+                  s.ms +
+                  " ms";
               }
+              el(".trail").append(bar);
+            }
+          }
+          function record(ok, ms) {
+            samples.push({
+              ok,
+              ms: Math.round(ms),
+              time: new Date().toLocaleTimeString(),
             });
-          forget.onclick = () => {
+            if (samples.length > 24) samples.shift();
+            render();
+          }
+          async function verify() {
+            if (
+              busy ||
+              !row.isConnected ||
+              $("devices").hidden ||
+              $("ask").open
+            )
+              return;
+            busy = true;
+            const start = performance.now();
+            try {
+              await task(async () => {
+                once.textContent = "Checking…";
+                el(".error").textContent = "";
+                try {
+                  const data = await api("recheck", { id: p.id });
+                  const fresh = data.printers.find((item) => item.id === p.id);
+                  if (!fresh || fresh.ip !== p.ip)
+                    throw Error("Printer list changed. Reload this page.");
+                  el(".matched").textContent = new Date(
+                    fresh.checked * 1000,
+                  ).toLocaleString();
+                  record(true, performance.now() - start);
+                } catch (e) {
+                  record(false, performance.now() - start);
+                  el(".error").textContent = e.message;
+                  stop();
+                }
+              });
+            } finally {
+              once.textContent = "Check now";
+              busy = false;
+            }
+          }
+          once.onclick = verify;
+          watch.onclick = () => {
+            const active = watching === watch;
+            stop();
+            if (active) return;
+            watching = watch;
+            watch.textContent = "Stop monitor";
+            timer = setInterval(verify, 15000);
+            verify();
+          };
+          el(".danger").onclick = () => {
+            stop();
             target = p.id;
             $("ask").showModal();
           };
-          $("saved").append(row);
+          if (p.ip === savedIP) {
+            record(true, duration);
+            $("saved").prepend(row);
+          } else {
+            render();
+            $("saved").append(row);
+          }
         }
         show(items.length ? "devices" : "choose");
         $("feedback").style.color = "";
         $("feedback").textContent = msg;
+        if (savedIP) window.scrollTo(0, 0);
       }
       $("keep").onclick = () => $("ask").close();
       $("remove").onclick = () => {
@@ -904,6 +1076,7 @@
         );
       };
       $("add").onclick = () => {
+        stop();
         $("host").value = "";
         show("choose");
       };
@@ -945,9 +1118,14 @@
         task(async () => {
           $("submit").textContent = "Verifying…";
           try {
+            const start = performance.now();
+            const data = await api("save", { ticket, name });
             list(
-              (await api("save", { ticket, name })).printers,
-              "Saved on this Mac.",
+              data.printers,
+              name +
+                " saved. Identity confirmed. Select Start monitor to keep checking.",
+              $("host").value.trim(),
+              performance.now() - start,
             );
           } finally {
             $("submit").textContent = "Save printer";
