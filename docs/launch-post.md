@@ -8,7 +8,9 @@ it against that table again before posting.
 Two things to do first:
 
 - Make the repository public. It is MIT licensed but still private.
-- Add two screenshots: the Print page and the G-code viewer, dark theme.
+- Attach the two screenshots in `docs/img`: `print-dark.png` and
+  `viewer-dark.png`. Both show the simulated M5 from the lab, not a real
+  printer. Say so in the post or retake them on your M5.
 
 ## Where
 

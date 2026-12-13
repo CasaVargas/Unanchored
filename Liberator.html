@@ -844,6 +844,11 @@
       @media (max-width: 980px) { body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,1fr); } }
       body[data-slicer] #lanPanel { background:transparent; padding:0; overflow:visible; border-radius:0; border:0; }
       body:not([data-slicer]) #fileTools { padding:14px 25px 14px; }
+      body:not([data-slicer]) #moreBox { display:none; }
+      #moreList { list-style:none; margin:12px 0 0; padding:0; display:grid; gap:10px; }
+      #moreList li { display:grid; grid-template-columns:96px minmax(0,1fr); gap:12px; align-items:baseline; }
+      #moreList a { color:var(--ink); font-weight:600; }
+      #moreList span { color:var(--muted); font-size:13.5px; }
       /* One layout for every served page. docs/design.md, "Grid and forms". */
       body[data-slicer] main { max-width:1200px; margin:0; padding:0 40px 56px; }
       body[data-slicer] .intro { margin:36px 0 20px; }
@@ -1327,6 +1332,14 @@
               <button id="haRemove">Remove the sensors</button>
             </div>
             <p id="haNote" class="mini" role="status"></p>
+          </div>
+          <div id="moreBox" data-page="settings">
+            <div class="row"><h3>More from Casa Vargas</h3></div>
+            <p class="mini">Unanchored is free and stays free. These are our other apps. The links open their websites. Nothing loads until you click.</p>
+            <ul id="moreList">
+              <li><a href="https://casavargas.app/nimbus/" target="_blank" rel="noopener">Nimbus</a><span>A Mac app to browse, mount and sync more than 50 cloud storage providers. Open source.</span></li>
+              <li><a href="https://beltr.app" target="_blank" rel="noopener">Beltr</a><span>Karaoke for your desktop, with AI.</span></li>
+            </ul>
           </div>
           <div id="spoolBox" hidden data-page="filament">
             <div class="row"><h3>Filament spools</h3><span class="tag">Estimates</span></div>

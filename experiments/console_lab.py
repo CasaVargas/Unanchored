@@ -178,6 +178,8 @@ if __name__ == "__main__":
             server.feed.level_rate = 4
             if "--printing" in sys.argv:
                 server.feed.sim.start_job()         # so pause, resume and stop can be tried
+                for part, heat in (("nozzle", 210), ("bed", 60)):       # a printing printer is hot
+                    server.feed.sim.temps[part][:] = [float(heat), heat]
             print("Dashboard lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
             try:
                 server.serve_forever()

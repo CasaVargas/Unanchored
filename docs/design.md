@@ -65,7 +65,7 @@ browser's local storage under `liberator-theme`. Nothing is sent anywhere.
 | Filament | Spools and the print plan |
 | Slicer profiles | Profile studio, calibration kit |
 | History | Print history, notifications |
-| Settings | Local broker, firmware settings, Home Assistant |
+| Settings | Local broker, firmware settings, Home Assistant, More from Casa Vargas |
 
 ## The Print page
 
@@ -87,6 +87,13 @@ Time left is an estimate: the slicer's time for a library file scaled by
 progress, else the pace so far when Unanchored saw the print start. With
 neither, nothing is shown. The file name is only known for a print that
 Unanchored started.
+
+## Other Casa Vargas apps
+
+One card at the bottom of Settings, "More from Casa Vargas", and one section
+at the end of the README. Text links only. No images, no badges, no requests
+until the owner clicks, and nothing on the Print page. It is not shown when
+the page is opened from disk.
 
 ## Grid and forms
 
