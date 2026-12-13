@@ -228,6 +228,11 @@ class Handler(BaseHTTPRequestHandler):
                                            body.get("form", "nested"), body.get("cooldown") is True)
             else:
                 result = feed.request(target, action)
+                tracker = getattr(self.server, "tracker", None)
+                running = tracker.current() if action == "read" and tracker and result.get("active") else None
+                if running:                 # the Print page's title and time left. Nothing here names the printer.
+                    result["print"] = {"name": running["name"], "started": running["started"],
+                                       "time_left_s": homeassistant.state(result["values"], running)["time_left"]}
                 if (action == "read" and result["active"] and result["status"] == "Subscribed"
                         and "print_state" not in result["values"]
                         and time.monotonic() - getattr(self.server, "asked", 0) > 20):

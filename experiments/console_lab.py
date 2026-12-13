@@ -55,7 +55,9 @@ class SimFeed(live.Feed):
                                   **({"print_state": state} if state != getattr(self, "told", None) else {})})
             self.told = state
         return {"nozzle_c": round(nozzle[0], 1), "nozzle_target_c": nozzle[1],
-                "bed_c": round(bed[0], 1), "bed_target_c": bed[1], **self.extra, **self.levelling(now)}
+                "bed_c": round(bed[0], 1), "bed_target_c": bed[1],
+                **({"reported_progress_pct": round(getattr(self, "pct", 0.0), 1)} if self.sim.job else {}),
+                **self.extra, **self.levelling(now)}
 
     extra = {}
     level_rate = None           # points per second. None reports all 50 at once
