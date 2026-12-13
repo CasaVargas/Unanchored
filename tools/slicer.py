@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
+from tools import broker, calibration, console, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -155,7 +155,8 @@ class Handler(BaseHTTPRequestHandler):
         return state
 
     def printer(self, size):
-        if not 1 <= size <= (262144 if self.path == "/printer/profiles" else 2048):
+        if not 1 <= size <= (262144 if self.path == "/printer/profiles" else
+                             8192 if self.path == "/printer/calibration" else 2048):
             raise ValueError("Invalid printer request.")
         body = json.loads(self.rfile.read(size))
         if not isinstance(body, dict):
@@ -311,6 +312,28 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path == "/printer/calibration":
+            action, model = body.get("action"), body.get("model") or "m5"
+            if action == "make":
+                result = calibration.make(body.get("test"), body.get("params"), model, tower=body.get("tower"))
+            elif action == "apply":
+                info = body.get("info")
+                if (not isinstance(info, dict) or info.get("test") not in calibration.TESTS
+                        or not isinstance(info.get("values"), list) or not 2 <= len(info["values"]) <= 30
+                        or not all(type(v) in (int, float) for v in info["values"])
+                        or type(info.get("band", 1)) not in (int, float)):
+                    raise ValueError("Generate the test first.")
+                value = calibration.value_for(info, body.get("measure"))
+                chosen = next((s for s in profiles.sources() if s["id"] == body.get("source")), None)
+                family = body.get("family")
+                if not chosen or body.get("name") not in profile_edit.owned("filament").get(family, []):
+                    raise ValueError("Choose one of your own filament presets. Make one in the profile studio first.")
+                lib = profile_edit.library(chosen["paths"])
+                profile_edit.save(lib, family, "filament", body["name"], None,
+                                  calibration.changes(family, info, value), model)
+                result = {"value": value, "saved": body["name"]}
+            else:
+                raise ValueError("Unknown calibration action.")
         elif self.path == "/printer/profiles":
             action = body.get("action") or "sources"
             found = profiles.sources()
@@ -413,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles")
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")

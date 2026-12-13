@@ -101,7 +101,7 @@ milestones on GitHub.
       presets only, not on real slicer profiles.
 - [x] 15 (#23) Profile studio: edit and export. No slicer has imported an
       export yet.
-- [ ] 16 (#24) Calibration kit.
+- [x] 16 (#24) Calibration kit. No generated file has been printed.
 - [ ] 17 (#25) Notifications and history.
 - [ ] 18 (#26) Timelapse.
 - [ ] 19 (#27) Spool ledger and print plan.

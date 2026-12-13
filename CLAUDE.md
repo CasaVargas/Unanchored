@@ -35,6 +35,9 @@ feature works.
   - `stored.py` lists files on the printer (MQTT 1009) and starts one (1010,
     wait for 1044, then 1008 value 1). No delete.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
+  - `calibration.py` generates calibration G-code into `data/uploads` and
+    maps a result to preset settings. Never contacts a printer. Change it
+    and `docs/calibration.md` together.
   - `uploads.py` OctoPrint-shaped upload host for slicers. Stores and checks
     files under `data/uploads`. Never contacts a printer.
   - `watch.py` failure detection against a local Obico ML API
