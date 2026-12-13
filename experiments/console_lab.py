@@ -28,6 +28,7 @@ class SimFeed(live.Feed):
 
     def start(self, target, modules=None, source="local"):
         self.target, self.source, self.status = target, source or "local", "Subscribed"
+        self.model = self.sim.model
         self.topic, self.key = f"/phone/maker/{SERIAL}/notice", bytes(16)
         self.packet = Mock()
         self.thread = Mock()
@@ -122,6 +123,8 @@ class SimCamera(live.Camera):
         import threading
         if self.running():
             raise ValueError("Close the current camera first.")
+        if "--m5c" in sys.argv:
+            raise ValueError("The M5C has no camera.")
         self.owner, self.until, self.status = target, time.monotonic() + 8, "Live"
 
         def run():
@@ -155,7 +158,7 @@ if __name__ == "__main__":
             server.modules, server.camera = True, SimCamera()
             server.timelapse = timelapse.Timelapse()
             server.camera.sink = server.timelapse.frame
-            server.feed = SimFeed(Sim(shipped=True))
+            server.feed = SimFeed(Sim("m5c" if "--m5c" in sys.argv else "m5", shipped=True))
             server.notifier = notify.Notifier()
             server.ledger, server.plan = spools.Ledger(), plan.Plan()
 

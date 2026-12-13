@@ -271,11 +271,15 @@ class Guarded(unittest.TestCase):
         with self.assertRaises(ValueError):
             transport.Link(sim, "ender3", "f" * 64)
 
-    def test_m5c_halts_on_m112_and_reports_unknown(self):
+    def test_m5c_never_gets_m112_and_a_halted_one_reports_unknown(self):
         sim, link = self.link("m5c")
         link.unlocked = True
-        with self.assertRaises(transport.Unknown):
+        with self.assertRaises(transport.Blocked):       # even unlocked: it would need a power cycle
             link.gcode("M112", confirmed=True)
+        self.assertEqual(sim.received, [])
+        link.gcode("M105")                               # the link still works
+        with self.assertRaises(Exception):
+            sim.gcode("M112")                            # sent some other way, the printer halts
         with self.assertRaises(transport.Unknown):
             link.gcode("M105")
 

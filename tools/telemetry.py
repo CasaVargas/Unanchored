@@ -22,13 +22,13 @@ def endpoint(value):
     return str(address)
 
 
-def profile(config, index):
+def profile(config, index, models=("V8111",)):
     printers = config["printers"]
     if not isinstance(printers, list) or not 0 <= index < len(printers):
         raise ValueError("Invalid index")
     item = printers[index]
     serial = item["sn"]
-    if item["model"] != "V8111" or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", serial):
+    if item["model"] not in models or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", serial):
         raise ValueError("Invalid M5 profile")
     if sum(p["sn"] == serial for p in printers) != 1:
         raise ValueError("Ambiguous M5 profile")
@@ -40,7 +40,9 @@ def profile(config, index):
 
 class Readings:
     """Only emit observed numbers. Never infer idle, completion or permission to print."""
-    def __init__(self, topic, key, codec, scale=10000):
+    def __init__(self, topic, key, codec, scale=10000, formats=(2,)):
+        self.formats = formats                          # header formats this printer model may send
+        self.least = 41 if 1 in formats else 81         # header, one cipher block, checksum
         self.topic = topic
         self.key = key
         self.codec = codec
@@ -50,12 +52,12 @@ class Readings:
 
     def accept(self, message):
         if (message.topic != self.topic or message.retain or message.dup
-                or not 81 <= len(message.payload) <= 65535):
+                or not self.least <= len(message.payload) <= 65535):
             self.rejected += 1
             return
         try:
             packet, tail = self.codec.MqttMsg.parse(message.payload, key=self.key)
-            if tail or packet.m5 != 2 or packet.packet_type != self.codec.MqttPktType.Single:
+            if tail or packet.m5 not in self.formats or packet.packet_type != self.codec.MqttPktType.Single:
                 raise ValueError
             content = json.loads(packet.data)
         except Exception:

@@ -109,4 +109,5 @@ milestones on GitHub.
       sync is a later step.
 - [x] 20 (#28) Home Assistant, read-only. Stand-in broker only. No Home
       Assistant has read it.
-- [ ] 21 (#29) M5C transport. Needs a tester.
+- [x] 21 (#29) M5C transport. Simulation only. Needs an M5C tester. LAN send
+      and start still accept the M5 only.
