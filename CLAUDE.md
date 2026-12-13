@@ -14,6 +14,8 @@ feature works.
   - `slicer.py` Mac slicer and send UI on 127.0.0.1:4472 (needs Cura on a Mac)
   - `live.py`, `telemetry.py`, `dashboard.py`, `broker.py` camera and MQTT
   - `gcode_check.py`, `filament_preset.py`, `preset_lint.py` print-quality helpers
+  - `profiles.py` resolves OrcaSlicer and PrusaSlicer presets through their
+    parents and compares two. Read-only.
   - `safety.py` the one table that allows, confirms or refuses a printer
     command. `transport.py` one guarded, never-retried command path. Every
     new control goes through both. `docs/safety.md` describes the rules.
