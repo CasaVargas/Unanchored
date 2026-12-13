@@ -18,6 +18,22 @@ ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
 
 
+def acls(serial):
+    """Topic rules for the app listener and the printer listener, for one M5.
+
+    The printer may answer a command on its notice topic or on a reply topic.
+    Which one a stock M5 uses for G-code replies is unverified, so both are open.
+    """
+    phone, device = f"/phone/maker/{serial}/", f"/device/maker/{serial}/"
+    heard = ("notice", "command/reply", "query/reply")
+    sent = ("command", "query")
+    app = "user liberator\n" + "".join(f"topic read {phone}{t}\n" for t in heard) \
+        + "".join(f"topic write {device}{t}\n" for t in sent)
+    printer = "".join(f"topic write {phone}{t}\n" for t in heard) \
+        + "".join(f"topic read {device}{t}\n" for t in sent)
+    return app, printer
+
+
 def provision(serial, domain, printer_ip, host):
     if live.BROKER.exists() or HOME.exists():
         raise ValueError("Existing broker settings preserved. Check the selected M5.")
@@ -43,10 +59,9 @@ def provision(serial, domain, printer_ip, host):
             openssl("x509", "-req", "-in", "request.csr", "-CA", "server/ca.pem",
                     "-CAkey", "ca.key", "-CAcreateserial", "-days", "825", "-extfile",
                     "extensions", "-out", name + ".pem")
-        (server / "app.acl").write_text(f"user liberator\ntopic read /phone/maker/{serial}/notice\n"
-                                        f"topic write /device/maker/{serial}/command\n")
-        (server / "printer.acl").write_text(f"topic write /phone/maker/{serial}/notice\n"
-                                            f"topic read /device/maker/{serial}/command\n")
+        app, printer = acls(serial)
+        (server / "app.acl").write_text(app)
+        (server / "printer.acl").write_text(printer)
         (server / "mosquitto.conf").write_text("""per_listener_settings true
 persistence false
 log_type error
@@ -160,7 +175,15 @@ class Manager:
                 f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text().splitlines()):
             raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
         if op == "start":
+            # Brokers set up before the console existed lack the reply topics.
+            wanted = dict(zip(("app.acl", "printer.acl"), acls(serial)))
+            stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text() != text]
+            for name in stale:
+                (HOME / "server" / name).write_text(wanted[name])
+                (HOME / "server" / name).chmod(0o600)
             compose("up", "-d")
+            if stale:
+                compose("restart")
             for _ in range(20):
                 try:
                     if check_tls(opts):

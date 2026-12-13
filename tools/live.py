@@ -161,6 +161,8 @@ class Feed:
         self.values = {}
         self.client = None
         self.status = "Disconnected"
+        self.heard = threading.Condition()
+        self.replies = []
 
     def start(self, target, modules, source):
         import ssl
@@ -197,17 +199,35 @@ class Feed:
         self.until = time.monotonic() + 15
         readings = telemetry.Readings(topic, key, codec)
 
+        # A stock M5 may answer G-code on its notice topic or a reply topic. Unverified.
+        extra = [topic.replace("/notice", "/command/reply"), topic.replace("/notice", "/query/reply")]
+        required = []
+
         def connected(c, userdata, flags, reason, properties):
-            if reason.is_failure or c.subscribe(topic)[0]:
+            rc, mid = c.subscribe(topic)
+            if reason.is_failure or rc:
                 raise ConnectionError
+            required.append(mid)
+            for name in extra:
+                c.subscribe(name)       # optional: an older local broker setup refuses these
 
         def subscribed(c, userdata, mid, reasons, properties):
+            if mid not in required:
+                return
             if not reasons or any(reason.is_failure for reason in reasons):
                 raise ConnectionError
             self.status = "Subscribed"
             self.client = c
 
         def receive(c, userdata, msg):
+            if (msg.topic in [topic] + extra and not msg.retain
+                    and 81 <= len(msg.payload) <= 65535):
+                try:
+                    packet, tail = codec.MqttMsg.parse(msg.payload, key=key)
+                    content = json.loads(packet.data)
+                    self.hear(content if isinstance(content, list) else [content])
+                except Exception:
+                    pass                # never print packet bytes
             changes = readings.accept(msg)
             if changes:
                 with self.lock:
@@ -232,6 +252,49 @@ class Feed:
         client.on_connect, client.on_subscribe, client.on_message = connected, subscribed, receive
         self.thread = threading.Thread(target=run, daemon=True)
         self.thread.start()
+
+    def hear(self, events):
+        """Keep G-code reply text from decoded printer messages."""
+        found = [event["resData"] for event in events
+                 if isinstance(event, dict) and event.get("commandType") == 1043
+                 and isinstance(event.get("resData"), str)]
+        if found:
+            with self.heard:
+                self.replies.extend(found[:16])
+                del self.replies[:-64]
+                self.heard.notify_all()
+
+    settle = 1.0     # seconds of quiet that end a reply. A guess until tested on an M5
+
+    def gcode(self, target, line, timeout=10, settle=None):
+        """Send one G-code line as MQTT 1043 and return the reply text.
+
+        The caller decides whether the line may be sent (tools/transport.py).
+        Waits for the first reply, then until the printer has been quiet for
+        `settle` seconds. Raises TimeoutError when nothing comes back. Never
+        sends twice.
+        """
+        settle = self.settle if settle is None else settle
+        with self.lock:
+            active = self.thread and self.thread.is_alive() and self.until > time.monotonic()
+            if self.target != target or not active or not self.client:
+                raise ValueError("Start the monitor for this M5 first.")
+            self.until = time.monotonic() + timeout + settle + 15
+            body = json.dumps({"commandType": 1043, "cmdData": line, "cmdLen": len(line)}).encode()
+            packet = self.packet(str(uuid.uuid4()), body).pack(key=self.key)
+            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
+            with self.heard:
+                self.replies.clear()
+            if self.client.publish(topic, packet, qos=0, retain=False).rc:
+                raise ValueError("Command not sent. Check the monitor.")
+        end = time.monotonic() + timeout
+        with self.heard:
+            while not self.replies:
+                if not self.heard.wait(max(0, end - time.monotonic())) and not self.replies:
+                    raise TimeoutError
+            while self.heard.wait(settle) and time.monotonic() < end + settle:
+                pass
+            return "".join(self.replies)
 
     def current(self):
         now = time.monotonic()

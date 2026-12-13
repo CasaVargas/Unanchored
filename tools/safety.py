@@ -38,6 +38,8 @@ HEAD = re.compile(r"^([GM])(\d+)(?:\s|$|(?=[A-Z]))")
 
 # Reads that change nothing.
 READS = {"M31", "M89", "M105", "M113", "M114", "M115", "M116", "M119", "M122", "M503", "M504"}
+# With no parameters these only report a value.
+BARE_READS = {"M851", "M900", "M4900", "M420", "M4899", "M201", "M203", "M204", "M205", "M220", "M221"}
 # Modes and housekeeping with no motion, heat or stored state.
 PLAIN = {"G90", "G91", "M82", "M83", "M400", "M107", "M155"}
 # The firmware runs these at once during a print. Everything else queues behind moves.
@@ -167,6 +169,9 @@ def classify(raw, model="m5", state=None, unlocked=False):
         return verdict(NEVER, NEVER_CODES[code])
     if code[0] == "M" and (2000 <= number <= 3999 or number in (2201, 2202, 2203, 2204)):
         return verdict(NEVER, "Anker factory and calibration commands are not sent")
+
+    if not p and code in BARE_READS:
+        return verdict(ALLOW)
 
     # State gate. Unknown print state counts as printing for anything that is not a read.
     busy = state.printing is not False

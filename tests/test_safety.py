@@ -53,7 +53,7 @@ class Table(unittest.TestCase):
 
     def test_reads_are_allowed_in_any_state(self):
         for state in (IDLE, State(printing=True), State()):
-            for line in ("M105", "M114", "M115", "M119", "M503", "M116"):
+            for line in ("M105", "M114", "M115", "M119", "M503", "M116", "M851", "M900", "M420", "M4899"):
                 self.assertEqual(action(line, state=state), ALLOW)
 
     def test_temperature_limits_per_model(self):

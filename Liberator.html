@@ -444,7 +444,11 @@
       #brokerNote { font-size:14px; color:#c9d2dc; line-height:1.5; }
       #brokerRoute { overflow-wrap:anywhere; line-height:1.6; }
       #lanPanel { margin-bottom: 18px; }
-      #printers, #broker, #confirmWord, #pair input {
+      #consoleLog { margin:14px 0 0; padding:12px; min-height:96px; max-height:300px; overflow:auto;
+        background:#0d1013; border:1px solid var(--line); border-radius:10px; white-space:pre-wrap;
+        overflow-wrap:anywhere; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; }
+      #consoleLine { flex:1 1 150px; min-width:0; }
+      #printers, #broker, #confirmWord, #pair input, #consoleLine {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -805,6 +809,20 @@
               <button disabled id="stop">Stop print</button>
             </div>
             <p id="actionMessage" class="mini" role="status"></p>
+          </div>
+          <div id="consoleBox" hidden>
+            <div class="row"><h3>Console</h3><span class="tag">Read-only</span></div>
+            <p class="mini">Sends M115, M114, M105, M851 and M119 only. They report values and change nothing. Untested on a real M5.</p>
+            <div id="consoleReads" class="group" style="flex-wrap:wrap"></div>
+            <form id="consoleForm" class="group" style="margin-top:10px">
+              <input id="consoleLine" maxlength="63" autocomplete="off" spellcheck="false" placeholder="M105" aria-label="G-code read command">
+              <button id="consoleSend">Send</button>
+            </form>
+            <pre id="consoleLog" role="log" aria-label="Console replies"></pre>
+            <div class="group" style="flex-wrap:wrap;margin-top:12px">
+              <button id="consoleProbe">Run probe and save report</button>
+            </div>
+            <p id="consoleNote" class="mini" role="status"></p>
           </div>
         </div>
       </section>
@@ -1218,7 +1236,7 @@
       const printers = $("printers");
       async function printerAPI(action, body = {}) {
         const res = await fetch("/printer/" + action, {
-          signal: AbortSignal.timeout(["broker", "start", "transfer"].includes(action) ? 195000 :
+          signal: AbortSignal.timeout(["broker", "start", "transfer", "probe"].includes(action) ? 195000 :
             ["frame", "read"].includes(action) ? 4000 : 30000),
           method: "POST", headers: { "X-Liberator": "slice" }, body: JSON.stringify(body)
         });
@@ -1301,6 +1319,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
+          $("consoleBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1334,6 +1353,7 @@
               $("mqttState").textContent = data.source + " · " + data.status;
               if (data.status === "Subscribed" && !Object.keys(data.values).length)
                 $("mqttState").textContent = data.source + " · Waiting for M5 notices";
+              $("consoleBox").hidden = data.status !== "Subscribed";
               renderReadings(data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
@@ -1359,6 +1379,53 @@
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
       }
+      const consoleReads = {M115:"Firmware", M114:"Position", M105:"Temperatures", M851:"Z offset", M119:"Endstops"};
+      let consoleBusy = false;
+      function consoleShow(row) {
+        let text = "> " + row.line + "\n";
+        if (row.refused) text += "Not sent. " + row.refused + "\n";
+        else text += (row.reply || "(no reply)") + "\n" +
+          (row.note ? "! " + row.note + "\n" : "") + "  " + row.seconds + " s\n";
+        const log = $("consoleLog");
+        log.textContent = (log.textContent + text + "\n").slice(-20000);
+        log.scrollTop = log.scrollHeight;
+      }
+      async function consoleRun(action, body) {
+        if (!feed || consoleBusy) return;
+        consoleBusy = true;
+        for (const b of $("consoleBox").querySelectorAll("button")) b.disabled = true;
+        $("consoleNote").textContent = action === "probe" ? "Asking five read commands…" : "";
+        try {
+          const result = await printerAPI(action, {id:feed.id, ...body});
+          if (action === "probe") {
+            result.commands.forEach(consoleShow);
+            $("consoleNote").textContent = result.answered + " of " + result.asked + " answered on " +
+              result.broker + " MQTT, " + result.complete + " complete. Saved to " + result.file +
+              ". Read it before sharing.";
+          } else consoleShow(result);
+        } catch (e) { $("consoleNote").textContent = e.message; }
+        consoleBusy = false;
+        for (const b of $("consoleBox").querySelectorAll("button")) b.disabled = false;
+      }
+      for (const [line, label] of Object.entries(consoleReads)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.title = line;
+        button.onclick = () => consoleRun("console", {line});
+        $("consoleReads").append(button);
+      }
+      $("consoleForm").onsubmit = event => {
+        event.preventDefault();
+        const line = $("consoleLine").value.trim();
+        if (!line) return;
+        $("consoleLine").value = "";
+        consoleRun("console", {line});
+      };
+      $("consoleProbe").onclick = () => {
+        if (confirm("Send M115, M114, M105, M851 and M119 to " + printers.selectedOptions[0].text +
+            " and save the replies to data/reports?")) consoleRun("probe", {confirm:"probe"});
+      };
       function resetConnection() {
         clearTimeout(connectionExpiry);
         connected = null;

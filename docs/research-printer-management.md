@@ -472,6 +472,8 @@ queue start (breaks the rule that every start is confirmed).
 
 ### Manual test checklist for slice 2
 
+The console now exists. Use the fuller list in [console.md](console.md#manual-checks-on-a-real-m5).
+
 Run on an idle, cold M5 with a clear bed and a hand near the power switch.
 Send nothing else between steps. Do not send `M112`, `M500` or `M502`.
 

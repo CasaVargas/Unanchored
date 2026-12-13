@@ -1,4 +1,8 @@
-"""Local Mac STL slicer. Only the bundled dashboard can submit jobs."""
+"""Local Mac STL slicer. Only the bundled dashboard can submit jobs.
+
+Also serves the printer routes for that dashboard, including a read-only
+G-code console (tools/console.py).
+"""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -8,7 +12,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, live
+from tools import broker, console, live, transport
 import os
 import re
 import subprocess
@@ -140,6 +144,28 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
+        elif self.path in ("/printer/console", "/printer/probe"):
+            target = link.target(db, pid)
+            feed = self.server.feed
+            state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
+            if not state["active"] or state["status"] != "Subscribed":
+                raise ValueError("Start Monitor for this M5 first.")
+            held = getattr(self.server, "console", None)
+            if not held or held[0] != (target, state["source"]):
+                serial = feed.topic.split("/")[3]
+                wire = transport.Link(console.Backend(feed, target), "m5", target[1])
+                held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
+                self.server.console = held
+            printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
+            if self.path == "/printer/probe":
+                if body.get("confirm") != "probe":
+                    raise ValueError("Confirm the probe.")
+                result = held[1].probe(printing)
+            else:
+                line = body.get("line")
+                if not isinstance(line, str) or len(line) > 80:
+                    raise ValueError("Enter one short command.")
+                result = held[1].ask(line, printing)
         elif self.path == "/printer/list":
             result = {"printers": db.listing()}
         elif self.path in ("/printer/check", "/printer/save", "/printer/forget"):
@@ -183,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, b"Invalid settings")
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
                        "/printer/pause", "/printer/resume", "/printer/stop",
-                       "/printer/auto-pause", "/printer/auto-stop")
+                       "/printer/auto-pause", "/printer/auto-stop",
+                       "/printer/console", "/printer/probe")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")

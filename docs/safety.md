@@ -23,7 +23,7 @@ firmware may differ. Tests run against the simulator in
 
 | Class | Examples | Why |
 |---|---|---|
-| allow | `M105`, `M114`, `M115`, `M119`, `M503`, `M106`, `M107`, `M220`, `M221`, `M104 S0`, `M140 S0` | Reads, the fan, clamped overrides and cooling |
+| allow | `M105`, `M114`, `M115`, `M119`, `M503`, bare `M851`, `M106`, `M107`, `M220`, `M221`, `M104 S0`, `M140 S0` | Reads, the fan, clamped overrides and cooling |
 | confirm | `M104`, `M140`, `G28`, `G0`, `G1`, `M290`, `M84`, `M500`, `M501`, `M420 V`, `M851 Z`, `M900 K`, `M4899 T3` | Heats, moves, saves, or may save |
 | unlock | `M502`, `M303`, `M92`, `M906`, `M211 S0`, `M302`, `M421`, `G29`, `G36`, `M112`, `M201`, any command not in the table | Changes calibration, disables a safety, or is unknown |
 | never | `M2030`, `M3013`, `M3031`, `M2004`, `M997`, `M575`, `M4204`, every `M2000` to `M3999`, MQTT 1008 value 0, 1011, 1029, 1034 | Firmware bug, factory state, reboot, or restarts a job |
@@ -97,5 +97,5 @@ versus saved settings, hidden saves, cut and lost replies, and print control.
 
 ## Manual checks for a real M5
 
-Nothing in this slice talks to a printer, so there is nothing to run yet. The
-first hardware checklist comes with the read-only console.
+The table itself sends nothing. The first hardware checklist is in
+[console.md](console.md#manual-checks-on-a-real-m5).

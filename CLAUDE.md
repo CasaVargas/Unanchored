@@ -18,6 +18,7 @@ feature works.
     command. `transport.py` one guarded, never-retried command path. Every
     new control goes through both. `docs/safety.md` describes the rules.
     Change the table and the doc together.
+  - `console.py` read-only G-code console and probe report. Five reads only.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by
@@ -26,6 +27,7 @@ feature works.
   file, must keep working when opened from disk.
 - `experiments/` — loopback-only labs with simulated printers.
   `printer_sim.py` is the in-memory M5 and M5C that control tests run against.
+  `console_lab.py` serves the dashboard on 127.0.0.1:4473 with that simulator.
 - `profiles/` — OrcaSlicer and PrusaSlicer presets that only add the upload host.
 - `docs/` — one topic per file. `pain-points.md` tracks coverage and open gaps.
 - `*.command` — macOS double-click launchers. `run.sh` is a legacy online
