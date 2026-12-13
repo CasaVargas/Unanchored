@@ -7,7 +7,7 @@ it against that table again before posting.
 
 Two things to do first:
 
-- Add a LICENSE file. The repo has none, so it is not open source yet.
+- Make the repository public. It is MIT licensed but still private.
 - Add two screenshots: the Print page and the G-code viewer, dark theme.
 
 ## Where
