@@ -1,12 +1,217 @@
 # AnkerMake Liberator
 
-Keep a stock M5 usable without vendor servers, accounts, or an internet
-connection, including after a cold start or replacement of the host computer.
+Liberator is for people who own an AnkerMake (now eufyMake) **M5 or M5C** and
+want to keep printing after the vendor's servers, apps and downloads are gone.
+Anker paused the line in 2025. The goal is a stock printer that works with no
+vendor account and no internet connection, including after a cold start or a
+replacement of the host computer.
+
+It does three jobs:
+
+- **Preserves** the firmware, slicer profiles, protocol research and open
+  source tools the printer depends on, pinned by commit and SHA-256 so the
+  copy can be verified offline.
+- **Helps you print well** with a G-code check, a filament preset generator, a
+  print-quality guide and local failure detection. None of these need an
+  account, and the first two need only Python.
+- **Connects to the printer over your LAN** for setup, camera, monitoring and
+  sending jobs. This part is experimental and Mac-first.
+
+Nothing here flashes or modifies firmware. The printer stays stock.
 
 **Current status** — Ten upstream source histories and 30 release assets have
 passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
 frames and temperatures via optional vendor MQTT. Print start and control
 have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
+The connection tools have not been run against an M5C. The G-code check,
+presets and guides cover both models.
+
+## Contents
+
+- [What works today](#what-works-today)
+- [Quick start](#quick-start)
+- [The `M4899 T3` speed mode](#the-m4899-t3-speed-mode)
+- [What is preserved](#what-is-preserved)
+- [Tools](#tools)
+- [Guides](#guides)
+- Step by step: [slice, watch and print](#connect-watch-and-print-on-a-mac),
+  [add an M5](#add-an-m5-on-a-mac), [dashboard](#open-the-dashboard),
+  [monitor](#monitor-incoming-readings),
+  [print quality](#print-quality-and-slicer-profiles),
+  [preserve](#phase-0--preserve)
+- [Development](#development) and [license](#license)
+
+## What works today
+
+| Without the vendor cloud | State |
+|---|---|
+| Offline archive of sources, firmware images and slicer profiles | Works. Verified offline |
+| Check a sliced file against M5 or M5C firmware limits | Works. Not yet run on real slicer output from each slicer |
+| Filament presets from your own calibration, for OrcaSlicer and PrusaSlicer | Works. Slicer import dialogs untested |
+| Send from any slicer through the ankerctl OctoPrint-compatible API | Works, but the pinned ankerctl still uses vendor MQTT for status |
+| Find a printer on the LAN and keep a local registry | Works on a stock M5 |
+| Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys |
+| Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
+| Upload and start a print directly | Simulation only |
+| Print-failure alerts from the camera | Model runs locally. Not yet tested with an M5 camera. Alerts only, no auto-pause |
+| Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once |
+| Full firmware update offline | Not possible. Only motion controller images are published |
+| Klipper conversion, firmware changes | Out of scope |
+
+[Pain points](docs/pain-points.md) has the full survey of owner problems, the
+open source answer for each and what is still open.
+
+## Quick start
+
+You need Python 3.10 or newer and Git. The first three steps need no printer,
+no Docker and no Python packages.
+
+1. **Get the code.**
+
+       git clone https://github.com/prjoni99/AnkerMake-Liberator.git
+       cd AnkerMake-Liberator
+
+2. **Make your offline archive while the downloads still exist.** This needs
+   internet once, then verifies with none.
+
+       python3 tools/preserve.py fetch
+       python3 tools/preserve.py verify
+
+   Copy `data/` to separate offline media. See [What is preserved](#what-is-preserved).
+
+3. **Check a sliced file before you print it.**
+
+       python3 tools/gcode_check.py part.gcode --model m5     # or m5c
+
+4. **Pick a slicer.** OrcaSlicer has M5 and M5C profiles built in and is the
+   recommended choice. Follow [print quality](docs/print-quality.md) to
+   calibrate, then import a host preset from [profiles](profiles/README.md).
+
+5. **Connect the printer** (Mac). With the printer already on Wi-Fi,
+   double-click **Start-Liberator.command** to [add it](#add-an-m5-on-a-mac),
+   then **Start-Slicer.command** to [slice, watch and send](#connect-watch-and-print-on-a-mac).
+   On other systems, [Liberator.html](Liberator.html) opens straight from disk
+   as an offline G-code viewer.
+
+An M5 also prints from a USB-C flash drive with no network at all. Steps are
+in [firmware and Wi-Fi](docs/firmware-and-wifi.md#printing-with-no-network-at-all).
+The M5C has no screen, so that route is M5 only.
+
+## The `M4899 T3` speed mode
+
+This is the most useful thing we found in the published firmware source, and
+it is easy to miss.
+
+In the published M5 firmware source, the printer boots into a slow legacy
+motion mode: 250 mm/s and 2500 mm/s² limits
+and the older pressure advance. The Anker command `M4899 T3` switches it to
+600 mm/s and 6000 mm/s², S-curve acceleration and the newer pressure advance.
+**The setting is not saved. It resets at every boot**, so it has to be sent at
+the start of each print.
+
+| Slicer profile | Sends `M4899 T3` |
+|---|---|
+| OrcaSlicer built-in Anker profiles | Yes |
+| Ankermgmt PrusaSlicer community profiles (AMCE) | Yes |
+| Cura built-in AnkerMake M5 and M5C definitions | No |
+| Ankermgmt Cura community profile | No |
+| eufyMake's own PrusaSlicer bundle (0.1.1) | No |
+
+If your profile is in a "No" row, add this as the first line of the printer's
+start G-code:
+
+    M4899 T3
+
+`tools/gcode_check.py` warns when a file starts printing without it. Calibrate
+pressure advance after the command has run, because the firmware uses a
+different algorithm in that mode. This comes from reading
+`eufymake/eufyMake-Marlin`, and shipped firmware may differ from that source,
+so confirm on your printer. Details are in
+[print quality](docs/print-quality.md#machine-facts-that-slicers-get-wrong).
+
+Related firmware facts: the M5 bed is 235 × 235 mm and the M5C bed is
+220 × 220 mm, both 250 mm tall. The firmware refuses nozzle targets above
+260 °C (M5) or 310 °C (M5C) and bed targets above 100 °C or 115 °C. Input
+shaping is not built in, so `M593` is ignored.
+
+## What is preserved
+
+Each lock file pins exact commits and SHA-256 values and seals its own
+directory, so adding one never invalidates another.
+
+| Lock file | Fetch with | Contents |
+|---|---|---|
+| `sources.lock.json` | `python3 tools/preserve.py fetch` | Full Git history of ten repositories: both ankerctl Python forks, the Go remake, ankerctl-ng, the Ankermgmt protocol research and hardware documentation, eufyMake Marlin (M5 firmware source), the Ankermgmt PrusaSlicer and Cura profiles, and transwarp. Plus 30 release assets, including six Marlin firmware archives (v2.0.44 to v3.0.46) and the AMCE profile releases |
+| `extras.lock.json` | `python3 tools/preserve.py fetch --lock extras.lock.json` | M5C Marlin source, eufyMake's PrusaSlicer vendor profiles, the AnkerMake Studio source and OrcaSlicer's Anker profiles (about 170 MB) |
+| `slicers.lock.json` | Open in [PR #4](https://github.com/prjoni99/AnkerMake-Liberator/pull/4), not merged yet | OrcaSlicer 2.5.3 installers for macOS and Linux with the matching Anker profiles (about 570 MB). No Windows installer |
+
+Run the same command with `verify` in place of `fetch` to check a snapshot
+with no network. Never regenerate checksums to silence a failure.
+
+Know the limits. The firmware archives hold only the motion controller image.
+The printer's Linux system board is updated by a vendor over-the-air package
+that is not published, so there is no full offline firmware update. GitHub
+issues, Windows builds, Python package indexes and FFmpeg are not in the
+snapshot. [Recovery instructions](docs/preservation.md) list the exact scope
+and how to restore the reference source.
+
+## Tools
+
+Each tool is one Python file that runs with `python3 tools/<name>.py --help`.
+
+**G-code check**, `tools/gcode_check.py`. Reads one local file and never
+contacts the printer. It exits with 1 when the printer would refuse or crash
+on the file: extrusion outside the bed, a Z move above 250 mm, a slicer bed
+size that doesn't match the model (an M5 file on an M5C), or a temperature
+above the firmware limit. It warns on a missing `M4899 T3`, `M593`, a
+non-Marlin flavor and extrusion before heating. Add `--json` for the full
+report.
+
+**Filament presets**, `tools/filament_preset.py`. Turns your calibration
+results into an OrcaSlicer preset and, where a community base exists, a
+PrusaSlicer preset in `data/presets/`. Each one inherits the stock filament
+profile and changes only the values you give. Values outside the firmware
+limits are refused. No pre-tuned values are shipped.
+
+    python3 tools/filament_preset.py "Brand PLA Black (M5)" --material pla \
+      --nozzle-temp 215 --bed-temp 60 --flow-ratio 0.97 \
+      --pressure-advance 0.035 --retraction-length 1.2 --max-volumetric-speed 14
+
+**Failed-print watcher**, `tools/watch.py`. Scores camera snapshots with the
+open source Obico model running in Docker on your own computer, and alerts you
+when a print looks like spaghetti. It can run a command of your choice, such
+as a desktop notification. It cannot pause the print.
+
+    docker compose -f compose.watch.yaml up -d --build
+    python3 tools/watch.py --image-url "http://host.docker.internal:4470/api/snapshot?printer_index=0"
+
+The first build downloads about 200 MB of model weights, then runs offline.
+Setup is in [failure detection](docs/failure-detection.md).
+
+**Slicer host presets**, [profiles](profiles/README.md). OrcaSlicer and
+PrusaSlicer presets that add the local upload host on top of each slicer's own
+M5 or M5C profile. They contain no tuned print settings.
+
+**Everything else.** `tools/preserve.py` builds and verifies the archive.
+`tools/slicer.py`, `tools/local.py`, `tools/printer_link.py`, `tools/live.py`,
+`tools/telemetry.py`, `tools/broker.py` and `tools/dashboard.py` are the LAN,
+camera and monitoring pieces behind the Mac launchers described below.
+
+## Guides
+
+| Guide | Read it for |
+|---|---|
+| [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
+| [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
+| [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
+| [Failure detection](docs/failure-detection.md) | Running the watcher |
+| [Firmware and Wi-Fi](docs/firmware-and-wifi.md) | What can't be done offline yet, what to do now, USB-drive printing |
+| [Preservation](docs/preservation.md) | Snapshot scope, verification and restore |
+| [Local transport](docs/local.md), [stock M5](docs/stock-m5.md) | The direct LAN client and how the stock printer talks |
+| [Telemetry](docs/telemetry.md) | Local MQTT, broker options and the live dashboard |
+| [Offline test procedure](docs/offline.md) | Comparing the reference on an isolated LAN |
+
+The sections below are the step-by-step instructions for each part.
 
 ## Connect, watch and print on a Mac
 
@@ -261,7 +466,34 @@ and use vendor services. Keep it out of isolated testing.
     python3 -m unittest discover -s tests -v
     node --test tests/gcode.test.cjs
 
+The Python tests need Python 3.10+ and Git and no extra packages. The Node
+test covers the G-code parser in `Liberator.html` and needs Node 18 or newer.
+One slicer test is skipped unless Cura is installed on a Mac. To run one file,
+use `python3 -m unittest tests.test_gcode_check -v`.
+
 The tests use temporary local repositories and a loopback HTTP fixture. The
 [original draft](SPEC.md) and kickoff prompt are historical. Further work will
 compare engines and replace remaining online requirements. Slicer setup is
 covered [here](docs/slicer-setup.md).
+
+Reports from real hardware are the most useful contribution right now. The
+list of what still needs a printer is at the end of
+[pain points](docs/pain-points.md#left-for-later-in-priority-order). If you
+work on this repository with Claude, a `CLAUDE.md` with the layout, safety
+conventions and firmware facts is in
+[PR #5](https://github.com/prjoni99/AnkerMake-Liberator/pull/5). It will be at
+the repository root once that merges.
+
+## License
+
+This repository has no license file yet. Until one is added, no license is
+granted for the code and documents here. Open an issue if you need to reuse
+something.
+
+The upstream projects that the snapshot preserves, and that the watcher
+builds, keep their own licenses. OrcaSlicer, the Ankermgmt PrusaSlicer
+profiles, the eufyMake PrusaSlicer sources and Obico are AGPL-3.0. Cura is
+LGPL-3.0. The eufyMake Marlin source is published under the GPL. Keep those
+license files with any copy you make.
+
+Liberator is not affiliated with Anker, AnkerMake or eufyMake.
