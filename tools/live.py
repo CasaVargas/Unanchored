@@ -237,6 +237,24 @@ class Feed:
         now = time.monotonic()
         return {k: v for k, (t, v) in self.values.items() if now - t < 60}
 
+    def job(self):
+        """Print state for the failure watcher, kept alive by progress notices.
+
+        The M5 reports its state only when it changes, so a state event is
+        older than 60 seconds for most of a print. A progress notice strictly
+        between 0 and 100 percent in the last 60 seconds shows a job is still
+        running. It keeps the last state event current, or stands in as
+        "progress" when the monitor started mid-print and saw no state event.
+        """
+        now = time.monotonic()
+        state = self.values.get("print_state")
+        if state and now - state[0] < 60:
+            return state[1]
+        beat = self.values.get("reported_progress_pct")
+        if beat and now - beat[0] < 60 and 0 < beat[1] < 100:
+            return state[1] if state and state[1] in ("printing", "paused") else "progress"
+        return None
+
     def request(self, target, action):
         with self.lock:
             if self.target != target:
@@ -249,9 +267,17 @@ class Feed:
                 self.until = time.monotonic() + 15
             if action == "read":
                 return {"active": active, "status": self.status, "source": self.source,
-                        "values": self.current() if active else {}}
-            state = self.current().get("print_state")
-            allowed = {"printing": ("pause", "stop"), "paused": ("resume", "stop")}
+                        "values": self.current() if active else {},
+                        "job": self.job() if active else None}
+            if action.startswith("auto-"):
+                # Failure watcher only. A pause is recoverable, so running-job
+                # evidence is enough. A stop needs a reported printing state.
+                action = action[5:]
+                state = self.job()
+                allowed = {"printing": ("pause", "stop"), "progress": ("pause",)}
+            else:
+                state = self.current().get("print_state")
+                allowed = {"printing": ("pause", "stop"), "paused": ("resume", "stop")}
             if not active or not self.client or action not in allowed.get(state, ()):
                 raise ValueError("No recent matching print state. Check the M5.")
             value = {"pause": 2, "resume": 3, "stop": 4}[action]

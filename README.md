@@ -396,8 +396,9 @@ bed size and firmware limits before sending it.
     python3 tools/gcode_check.py part.gcode --model m5
 
 Turn calibration results into slicer presets with `tools/filament_preset.py`.
-[Local failure detection](docs/failure-detection.md) scores camera snapshots
-with a pinned open source model and alerts you without the vendor app.
+[Local failure detection](docs/failure-detection.md) scores camera frames with
+a pinned open source model on your computer. **Start-Watch.command** alerts you
+and can pause a failing print through local MQTT, without the vendor app.
 [Firmware and Wi-Fi](docs/firmware-and-wifi.md) covers what can and can't be
 done without vendor servers, including USB-drive printing.
 
@@ -416,6 +417,11 @@ and OrcaSlicer's Anker profiles
 with `python3 tools/preserve.py fetch --lock extras.lock.json`, which writes a
 separate snapshot to `data/extras`. See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.
+
+Keep OrcaSlicer itself with
+`python3 tools/preserve.py fetch --lock slicers.lock.json`. It writes the pinned
+2.5.3 macOS and Linux installers and the matching Anker profiles to
+`data/slicers` (about 570 MB).
 
 ## Local MQTT telemetry — current experiment
 
