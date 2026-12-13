@@ -548,9 +548,13 @@ safety conventions and firmware facts.
 
 ## License
 
-This repository has no license file yet. Until one is added, no license is
-granted for the code and documents here. Open an issue if you need to reuse
-something.
+The code and documents in this repository are under the [MIT license](LICENSE).
+
+Unanchored does not include the printer protocol code. For LAN sessions it
+loads the pinned ankerctl fork (`Django1982/ankermake-m5-protocol`) from your
+own snapshot at run time. That code is GPL-3.0. MIT is compatible with the
+GPL, but if you ship Unanchored together with that code, the combination
+falls under the GPL-3.0. This is a plain reading, not legal advice.
 
 The upstream projects that the snapshot preserves, and that the watcher
 builds, keep their own licenses. OrcaSlicer, the Ankermgmt PrusaSlicer
