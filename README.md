@@ -272,7 +272,7 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
   works independently. Pause, resume and stop require a matching print-state
   event less than 60 seconds old. Verify the result on the M5.
 - **Live tuning** appears once the monitor is subscribed. Speed, flow and Z
-  babystep. It is untested on a real M5. See the
+  babystep. One babystep ran on a real M5, nothing during a print. See the
   [tuning guide](docs/tuning.md).
 - **Move** appears once the monitor is subscribed. Home and jog are refused
   during a print. Home and a Z jog ran on one real M5 from a script. See the

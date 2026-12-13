@@ -6,11 +6,12 @@ button press is one step of at most 0.05 mm. Saving needs a confirmation
 every time and says what else it saves. Nothing is sent twice.
 
 A real M5 does not answer these commands with the value it set, and M851
-cannot be read. The running Z total shown is only what this session sent.
-The printer's own status reply carries a Z value, a speed and a fan value.
-They are shown as reported, and their meaning is unverified.
+cannot be read. The running Z total is only what this session sent. The
+printer's status reply carries a Z value that followed M290 on one real M5,
+in 1/100 mm. The dashboard shows it as the printer's Z offset.
 
-Tested against experiments/printer_sim.py only.
+Tested against experiments/printer_sim.py. See docs/tuning.md for what ran
+on one real M5.
 """
 import threading
 import time

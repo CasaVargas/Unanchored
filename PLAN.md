@@ -81,8 +81,8 @@ milestones on GitHub.
 - [x] 4 (#12) Move and home, with a homed interlock. Position comes from
       `M114`, never from the `G28` reply. Home and a Z jog ran on one real M5.
 - [x] 5 (#13) Live tuning: speed, flow, Z babystep, save. Send only. `M851`
-      cannot be read on a real M5. The status reply's Z value is shown raw.
-      Untested on hardware.
+      cannot be read on a real M5. The status reply's Z value follows `M290` on one real M5
+      and is shown as the Z offset. Nothing tested during a print.
 - [ ] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
       over MQTT on a real M5.
 - [ ] 7 (#15) Console and macros with the denylist on by default.

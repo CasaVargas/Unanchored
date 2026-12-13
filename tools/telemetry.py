@@ -84,7 +84,8 @@ class Readings:
                 if type(value) in (int, float) and 0 <= value <= self.scale:
                     changes["reported_progress_pct"] = round(100 * value / self.scale, 2)
             elif cmd in (1005, 1006, 1021):
-                # From the status reply. Names follow the vendor protocol. Units are unverified.
+                # From the status reply. On one real M5 the Z value followed M290 in 1/100 mm.
+                # The speed and fan values stayed 0 when idle. Their meaning is unverified.
                 raw = event.get("value")
                 if type(raw) is int and -100000 <= raw <= 100000:
                     changes[{1005: "fan_reported", 1006: "speed_reported", 1021: "z_reported"}[cmd]] = raw

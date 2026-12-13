@@ -3,8 +3,25 @@
 The dashboard served by `Slice.command` has a **Live tuning** panel. It
 appears after **Monitor** connects.
 
-**None of these commands has been sent to a real M5.** The panel was tested
-against a simulated printer.
+The dashboard panel has only been run against a simulated printer. The same
+code was run from a script on one real M5 through the local broker, on
+2026-12-13, idle and homed, with the owner at the printer.
+
+## Seen on one real M5, local broker
+
+- `M220 S100` was answered with the queue status only.
+- `M290 Z0.05` was answered with the start of a probe offset message
+  (`echo:Probe `, cut). The printer's reported Z value went from 0 to 5.
+- `M290 Z-0.05` brought the reported Z value back to 0.
+- So the reported Z value is the babystep or probe offset in 1/100 mm, and
+  it can be read back after each step.
+- `M114` showed the same Z and the same stepper count before and after each
+  step. Whether the nozzle physically moved 0.05 mm was not measured.
+- The reported speed and fan values stayed 0 throughout, also after
+  `M220 S100`. Their meaning is unknown, so the panel does not show them.
+
+Not run on hardware: the dashboard panel itself, `M221`, `M500`, any speed
+other than 100 %, and everything during a print.
 
 ## What it sends
 
@@ -35,14 +52,12 @@ says the total may be off by one step.
 the firmware source a babystep also changes the probe Z offset in memory, so
 it is lost at power-off unless saved. That link is not confirmed on hardware.
 
-**Printer reports** shows three raw numbers from the printer's own status
-reply: a Z value, a speed and a fan value. One real M5 sent them when idle
-(Z value 0). Their units and meaning are not confirmed. Liberator asks for
-them again after each command it sends. Whether the Z value follows a
-babystep is the main thing to check on hardware.
+**Printer reports Z offset** comes from the printer's own status reply.
+Liberator asks for it again after each command it sends. On one real M5 it
+followed each babystep. Whether it survives a power cycle without a save,
+and whether it equals the `M851` probe offset, is not confirmed.
 
-`M851` cannot be read on a real M5. Its reply is cut after 10 characters. So
-there is no Z offset read-out.
+`M851` cannot be read on a real M5. Its reply is cut after 10 characters.
 
 ## Saving
 
@@ -61,13 +76,13 @@ Open `http://127.0.0.1:4473/` and choose **Monitor**.
 
 Idle printer first. Stay at the printer.
 
-1. **Monitor**. Note the "Printer reports" line.
+1. **Monitor**. Note the "Printer reports Z offset" line.
 2. **Set speed** to 100. Expect "Sent M220 S100" and no change.
 3. Type 400 in Speed. Expect a refusal and nothing sent.
 4. Home the printer from the Move panel.
 5. **Enable babystep**, confirm. Step 0.05. Press **Nozzle further +** four
-   times. Expect the total to read +0.2 mm and "not saved". Check whether
-   the Z value in "Printer reports" changed, and by how much.
+   times. Expect the total to read +0.2 mm and "not saved", and the
+   printer's reported Z offset to rise by 0.20 mm.
 6. Press **Nozzle closer −** four times. Expect the total to read 0.
 7. Do not press **Save to printer** unless you want to keep the change.
    Press it once and cancel. Expect the warning about the mesh.

@@ -1438,10 +1438,9 @@
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
               if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
-              const told = [["Z value", data.values.z_reported], ["speed", data.values.speed_reported],
-                ["fan", data.values.fan_reported]].filter(([, v]) => v != null).map(([k, v]) => k + " " + v);
-              $("tuneReported").textContent = told.length
-                ? "Printer reports: " + told.join(", ") + ". Raw numbers, meaning unverified." : "";
+              const zr = data.values.z_reported;
+              $("tuneReported").textContent = zr == null ? ""
+                : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
               renderReadings(data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
