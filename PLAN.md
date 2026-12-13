@@ -97,7 +97,8 @@ milestones on GitHub.
       message shapes are unconfirmed for the M5.
 - [x] 12 (#20) Firmware settings: single-value edits, guarded save, local
       log. No reading: `M503` returns 11 useful bytes on a real M5. Simulator only.
-- [ ] 14 (#22) Profile studio: resolve and compare.
+- [x] 14 (#22) Profile studio: resolve and compare. Tested on made-up
+      presets only, not on real slicer profiles.
 - [ ] 15 (#23) Profile studio: edit and export.
 - [ ] 16 (#24) Calibration kit.
 - [ ] 17 (#25) Notifications and history.

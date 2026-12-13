@@ -464,7 +464,7 @@
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -1103,6 +1103,26 @@
             </div>
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
+          <div id="profBox" hidden style="padding:12px 5% 0">
+            <div class="row"><h3>Profile studio</h3><span class="tag">Read-only</span></div>
+            <p class="mini">See where each slicer setting comes from, or compare two presets. Reads presets on this computer. To add your own, copy them into data/profiles.</p>
+            <div class="group" style="flex-wrap:wrap">
+              <select id="profSource" aria-label="Profile source"></select>
+              <select id="profKind" aria-label="Preset type">
+                <option value="filament">Filament</option><option value="process">Process</option><option value="machine">Printer</option>
+              </select>
+            </div>
+            <div class="group" style="flex-wrap:wrap">
+              <select id="profA" aria-label="Preset"></select>
+              <select id="profB" aria-label="Preset to compare with"></select>
+            </div>
+            <div class="group">
+              <button id="profShow">Show values</button>
+              <button id="profDiff">Compare</button>
+            </div>
+            <p id="profNote" class="mini" role="status"></p>
+            <div id="profOut" class="mini" style="max-height:420px;overflow:auto"></div>
+          </div>
           <div id="fileTools" class="group" style="padding:12px 5% 0">
             <button class="primary" id="sliceMenu" hidden>Slice STL</button>
             <button class="primary" id="openJob">Open G-code</button>
@@ -1392,6 +1412,72 @@
           $("message").textContent = error.message;
         }
       };
+      function profTable(head, rows) {
+        const out = $("profOut"), table = document.createElement("table");
+        out.replaceChildren();
+        table.style.cssText = "width:100%;border-collapse:collapse;table-layout:fixed";
+        let group = null;
+        const line = (cells, tag, span) => {
+          const tr = document.createElement("tr");
+          for (const text of cells) {
+            const cell = document.createElement(tag);
+            cell.textContent = text;
+            cell.style.cssText = "text-align:left;vertical-align:top;padding:3px 8px 3px 0;overflow-wrap:anywhere";
+            if (span) cell.colSpan = span;
+            tr.append(cell);
+          }
+          table.append(tr);
+        };
+        line(head, "th");
+        for (const row of rows) {
+          if (row.category !== group) { group = row.category; line([group], "th", head.length); }
+          line(row.cells, "td");
+        }
+        out.append(table);
+      }
+      async function profCall(body) {
+        return printerAPI("profiles", {source:$("profSource").value, kind:$("profKind").value, ...body});
+      }
+      async function profNames() {
+        $("profOut").replaceChildren();
+        $("profA").replaceChildren(); $("profB").replaceChildren();
+        if (!$("profSource").value) return;
+        try {
+          const {names, notes} = await profCall({action:"list"});
+          for (const pick of [$("profA"), $("profB")]) for (const name of names) pick.add(new Option(name, name));
+          if (names.length > 1) $("profB").selectedIndex = 1;
+          $("profNote").textContent = names.length + " preset" + (names.length === 1 ? "" : "s") + "." +
+            (notes.length ? " " + notes.join(" ") : "");
+        } catch (e) { $("profNote").textContent = e.message; }
+      }
+      async function profStart() {
+        try {
+          const {sources} = await printerAPI("profiles", {action:"sources"});
+          for (const s of sources) $("profSource").add(new Option(s.label, s.id));
+          $("profShow").disabled = $("profDiff").disabled = !sources.length;
+          if (!sources.length) $("profNote").textContent = "No presets found. Install OrcaSlicer or PrusaSlicer, or copy preset files into data/profiles, then reload.";
+          else profNames();
+        } catch (e) { $("profNote").textContent = e.message; }
+      }
+      $("profSource").onchange = $("profKind").onchange = profNames;
+      $("profShow").onclick = async () => {
+        try {
+          const r = await profCall({action:"resolve", name:$("profA").value});
+          profTable(["Setting", "Value", "Set by"], r.values.map(v => ({category:v.category, cells:[v.key, v.value, v.source]}))
+            .sort((x, y) => x.category.localeCompare(y.category)));
+          $("profNote").textContent = "Inherits: " + r.chain.join(" ← ") + ". " + r.values.length + " setting" + (r.values.length === 1 ? "" : "s") + ". " +
+            "Settings not listed use the slicer default. " + r.problems.join(" ");
+        } catch (e) { $("profNote").textContent = e.message; }
+      };
+      $("profDiff").onclick = async () => {
+        try {
+          const r = await profCall({action:"diff", a:$("profA").value, b:$("profB").value});
+          profTable(["Setting", $("profA").value, $("profB").value], r.rows.map(v => ({category:v.category,
+            cells:[v.key, v.a + (v.a_source ? " (" + v.a_source + ")" : ""), v.b + (v.b_source ? " (" + v.b_source + ")" : "")]})));
+          $("profNote").textContent = r.rows.length + " setting" + (r.rows.length === 1 ? " differs. " : "s differ. ") +
+            r.same + " are the same. " + r.notes.concat(r.problems).join(" ");
+        } catch (e) { $("profNote").textContent = e.message; }
+      };
       async function uploadsLoad() {
         try {
           const {files} = await printerAPI("uploads", {action:"list"});
@@ -1460,7 +1546,8 @@
         } catch (e) { $("uploadKey").textContent = e.message; }
       };
       if (document.body.dataset.slicer) {
-        $("uploadsBox").hidden = false;
+        $("uploadsBox").hidden = $("profBox").hidden = false;
+        setTimeout(profStart, 0);
         $("uploadHost").textContent = location.host;
         setTimeout(uploadsLoad, 0);
       }

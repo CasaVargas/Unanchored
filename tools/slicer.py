@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, job, levelling, live, macros, motion, settings, stored, transport, tuning, uploads
+from tools import broker, console, control, job, levelling, live, macros, motion, profiles, settings, stored, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -311,6 +311,29 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path == "/printer/profiles":
+            action = body.get("action") or "sources"
+            found = profiles.sources()
+            if action == "sources":
+                result = {"sources": [{"id": s["id"], "label": s["label"]} for s in found]}
+            else:
+                chosen = next((s for s in found if s["id"] == body.get("source")), None)
+                if not chosen or body.get("kind") not in profiles.KINDS:
+                    raise ValueError("Choose a profile source and a preset type.")
+                lib = profiles.load(chosen["paths"])
+                if action == "list":
+                    result = {"names": lib.names()[body["kind"]], "notes": lib.notes[:20]}
+                elif action == "resolve":
+                    result = profiles.resolve(lib, body["kind"], body.get("name"))
+                    result["values"] = [{"key": k, "value": profiles.show(v["value"])[:400], "source": v["source"],
+                                         "category": profiles.category(k)} for k, v in result["values"].items()]
+                elif action == "diff":
+                    result = profiles.diff(profiles.resolve(lib, body["kind"], body.get("a")),
+                                           profiles.resolve(lib, body["kind"], body.get("b")))
+                    for row in result["rows"]:
+                        row["a"], row["b"] = row["a"][:400], row["b"][:400]
+                else:
+                    raise ValueError("Unknown profiles action.")
         elif self.path == "/printer/uploads":
             action = body.get("action") or "list"
             if action == "key":
@@ -370,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings")
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
