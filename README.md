@@ -563,3 +563,11 @@ LGPL-3.0. The eufyMake Marlin source is published under the GPL. Keep those
 license files with any copy you make.
 
 Unanchored is not affiliated with Anker, AnkerMake or eufyMake.
+
+## More from Casa Vargas
+
+Unanchored is free and stays free. Casa Vargas LLC also makes:
+
+- [Nimbus](https://casavargas.app/nimbus/): a Mac app to browse, mount and
+  sync more than 50 cloud storage providers through rclone. Open source.
+- [Beltr](https://beltr.app): karaoke for your desktop, with AI.
