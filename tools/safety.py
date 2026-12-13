@@ -32,6 +32,8 @@ MAX_BABYSTEP = 0.05               # mm per command. Firmware allows 2
 SPEED_PERCENT = (10, 300)         # M220. Firmware has no clamp
 FLOW_PERCENT = (50, 150)          # M221. Firmware has no clamp
 MAX_DWELL = 60.0                  # seconds
+LIMIT_SPEED = (10, 250)           # M203 X and Y, mm/s. The legacy ceiling
+LIMIT_ACCEL = (100, 2500)         # M201 X and Y, mm/s^2. The legacy ceiling
 
 WORD = re.compile(r"([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))?")
 HEAD = re.compile(r"^([GM])(\d+)(?:\s|$|(?=[A-Z]))")
@@ -264,6 +266,10 @@ def classify(raw, model="m5", state=None, unlocked=False):
     if code in ("M201", "M203", "M204", "M205"):
         if not p:
             return verdict(ALLOW)
+        if code in ("M201", "M203") and not set(p) - {"X", "Y"}:
+            low, high = LIMIT_ACCEL if code == "M201" else LIMIT_SPEED
+            if all(v is not None and low <= v <= high for v in p.values()):
+                return verdict(CONFIRM, "changes a motion limit until restart or save")
         return verdict(CONFIRM if unlocked else UNLOCK, "changes motion limits")
 
     if code in ("M18", "M84"):

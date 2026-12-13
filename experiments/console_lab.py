@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, control, live, macros, printer_link as link, slicer, uploads
+from tools import console, control, live, macros, printer_link as link, settings, slicer, uploads
 
 SERIAL = "SIMULATED0000001"
 
@@ -101,6 +101,7 @@ if __name__ == "__main__":
         console.REPORTS = Path(tmp) / "reports"
         control.PRESETS = Path(tmp) / "heat-presets.json"
         macros.STORE = Path(tmp) / "macros.json"
+        settings.LOG = Path(tmp) / "settings-log.jsonl"
         uploads.FOLDER, uploads.KEY = Path(tmp) / "uploads", Path(tmp) / "upload-key"
         print("Upload API key for this run:", uploads.key(), flush=True)
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:

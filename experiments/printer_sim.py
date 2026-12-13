@@ -34,7 +34,7 @@ class Sim:
         self.mesh_format = mesh_format or ("bilinear" if model == "m5" else "bl-grid")
         self.control_form = control_form          # which 1008 payload works: flat, nested, both
         self.ram = {"probe_z": PROBE_OFFSET[model], "k": ADVANCE_K[model], "mesh": self.fresh_mesh(),
-                    "leveling": True}
+                    "leveling": True, "max_speed": {"X": 250.0, "Y": 250.0}, "max_accel": {"X": 2500.0, "Y": 2500.0}}
         self.eeprom = dict(self.ram)
         self.saves = 0
         self.position = {"X": 0.0, "Y": 0.0, "Z": 0.0, "E": 0.0}
@@ -262,6 +262,10 @@ class Sim:
             return "echo:Hardcoded Default Settings Loaded"
         if code == "M503":
             return self.settings_text()
+        if code in ("M201", "M203") and p:
+            key = "max_accel" if code == "M201" else "max_speed"
+            self.ram[key] = dict(self.ram[key], **{a: v for a, v in p.items() if a in "XY" and v is not None})
+            return ""
         if code == "M851":
             if p.get("Z") is not None:
                 self.ram["probe_z"] = p["Z"]

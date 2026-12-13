@@ -95,8 +95,8 @@ milestones on GitHub.
       sample comments, not yet on real slicer exports.
 - [x] 11 (#19) Printer files: list and print stored. Simulator only. The
       message shapes are unconfirmed for the M5.
-- [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
-      No reading: `M503` returns 11 useful bytes on a real M5. Setters only.
+- [x] 12 (#20) Firmware settings: single-value edits, guarded save, local
+      log. No reading: `M503` returns 11 useful bytes on a real M5. Simulator only.
 - [ ] 14 (#22) Profile studio: resolve and compare.
 - [ ] 15 (#23) Profile studio: edit and export.
 - [ ] 16 (#24) Calibration kit.

@@ -460,10 +460,11 @@
       #moveBox .group, #tuneBox .group, #levelBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
       #tuneBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
       #tuneBox input[type="number"] { width:84px; }
+      #setValue { width:96px; }
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -886,6 +887,21 @@
             </div>
             <p class="mini">Levelling replaces the saved mesh. The mesh cannot be shown: a real M5 does not send it.</p>
             <p id="levelNote" class="mini" role="status"></p>
+          </div>
+          <div id="setBox" hidden>
+            <div class="row"><h3>Firmware settings</h3><span class="tag">Untested on a real M5</span></div>
+            <p class="mini">The printer's current values cannot be read. Each change is one command, sent once after you confirm it. It lasts until the printer restarts unless you save.</p>
+            <form id="setForm" class="group" style="flex-wrap:wrap">
+              <select id="setPick" aria-label="Setting"></select>
+              <input id="setValue" type="number" inputmode="decimal" aria-label="New value">
+              <span id="setRange" class="mini"></span>
+              <button>Set…</button>
+            </form>
+            <div class="group">
+              <button id="setSave">Save to printer…</button>
+            </div>
+            <p id="setState" class="mini"></p>
+            <p id="setNote" class="mini" role="status"></p>
           </div>
           <div id="filesBox" hidden>
             <div class="row"><h3>Files on the printer</h3><span class="tag">Untested on a real M5</span></div>
@@ -1536,7 +1552,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1577,6 +1593,7 @@
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
               if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status", refresh:true}); }
               if ($("filesBox").hidden && data.status === "Subscribed") { $("filesBox").hidden = false; filesRun({action:"status"}); }
+              if ($("setBox").hidden && data.status === "Subscribed") { $("setBox").hidden = false; setRun({action:"status"}); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -1649,6 +1666,47 @@
         if (confirm("Only press this after checking the printer has stopped levelling. It unblocks the other controls and sends nothing."))
           levelRun({action:"dismiss"});
       };
+      let setBusy = false, setList = [];
+      function setShow() {
+        const s = setList.find(x => x.name === $("setPick").value);
+        if (!s) return;
+        $("setValue").min = s.low; $("setValue").max = s.high; $("setValue").step = s.step;
+        $("setRange").textContent = s.low + " to " + s.high + (s.unit ? " " + s.unit : "");
+      }
+      function setRender(state) {
+        setList = state.settings;
+        if (!$("setPick").options.length) {
+          for (const s of setList) $("setPick").add(new Option(s.label, s.name));
+          setShow();
+        }
+        const sent = setList.filter(s => s.sent != null).map(s => s.label + " " + s.sent + (s.unit ? " " + s.unit : ""));
+        $("setState").textContent = (sent.length ? "Sent this session: " + sent.join(" · ") + "." : "Nothing sent this session.") +
+          (state.unsaved ? " Not saved." : "");
+      }
+      async function setRun(body) {
+        if (!feed || setBusy) return;
+        setBusy = true;
+        try {
+          let result = await printerAPI("settings", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text))
+              result = await printerAPI("settings", {id:feed.id, ...body, confirm:result.confirm});
+            else result.cancelled = true;
+          }
+          setRender(result);
+          if (body.action !== "status") $("setNote").textContent = result.cancelled ? "" : result.note || "";
+        } catch (e) {
+          $("setNote").textContent = e.message;
+        }
+        setBusy = false;
+      }
+      $("setPick").onchange = setShow;
+      $("setForm").onsubmit = (event) => {
+        event.preventDefault();
+        if ($("setValue").value === "") { $("setNote").textContent = "Enter a value."; return; }
+        setRun({action:"set", name:$("setPick").value, value:Number($("setValue").value)});
+      };
+      $("setSave").onclick = () => setRun({action:"save"});
       let filesBusy = false, filesPath = null;
       function filesChoose(file) {
         filesPath = file ? file.path : null;

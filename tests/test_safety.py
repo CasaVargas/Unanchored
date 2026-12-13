@@ -32,6 +32,15 @@ class Table(unittest.TestCase):
                 self.assertEqual(action(line, unlocked=True), NEVER)
                 self.assertEqual(action(line, "m5c", unlocked=True), NEVER)
 
+    def test_motion_limits_inside_the_legacy_range_need_only_a_confirmation(self):
+        for line in ("M203 X200", "M203 Y10", "M203 X250 Y250", "M201 X100", "M201 Y2500"):
+            with self.subTest(line=line):
+                self.assertEqual(action(line), CONFIRM)
+        for line in ("M203 X251", "M203 X9", "M203 Z20", "M203 E50", "M203 X200 Z20", "M203 X", "M201 X99",
+                     "M201 X2501", "M201 E5000", "M204 P1000", "M205 X10"):
+            with self.subTest(line=line):
+                self.assertEqual(action(line), UNLOCK)
+
     def test_unlock_class(self):
         for line in ("M502", "M303 E0 S200 C8", "M301 P1", "M92 E400", "M906 X900", "M914 X50", "M211 S0",
                      "M302 S0", "M421 I1 J1 Z0.1", "G29", "G36", "G34", "M48", "M112", "M410", "M4201 X9000",
