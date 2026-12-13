@@ -1,13 +1,13 @@
 # Command safety
 
-Liberator decides whether a command may be sent before anything reaches the
+Unanchored decides whether a command may be sent before anything reaches the
 printer. `tools/safety.py` holds the one table. Buttons, macros and the console
 all use it, so there is no second path around it.
 
 **None of this has run on a printer.** The rules follow the published firmware
 source, listed in [the research](research-printer-management.md). Shipped
 firmware may differ. Tests run against the simulator in
-`experiments/printer_sim.py`, which proves Liberator's logic only.
+`experiments/printer_sim.py`, which proves Unanchored's logic only.
 
 ## The five answers
 
@@ -55,7 +55,7 @@ MQTT 1007 always save, and `M420 V` saves when the mesh is invalid.
   See [tuning.md](tuning.md).
 - One extrude command moves at most 100 mm, in relative mode only.
 - Feedrates stay inside the legacy limits: 250 mm/s for X and Y, 50 mm/s for Z.
-- A move needs a known position. Liberator knows the position only after a
+- A move needs a known position. Unanchored knows the position only after a
   home in the same session, read back with `M114`. Motors off or a lost reply
   makes it unknown again. See [motion.md](motion.md).
 
@@ -70,12 +70,12 @@ these lines are refused:
 
 ## Printer state
 
-Liberator keeps a believed state. Unknown counts as printing.
+Unanchored keeps a believed state. Unknown counts as printing.
 
 - While printing, or when the state is unknown, only reads and live tuning are
   sent: `M220`, `M221`, `M290`, `M104`, `M140`, `M106`, `M107`, `M900`.
 - Per the firmware source, most commands sent during a print wait behind
-  queued moves and give no reply until they run. Liberator then reports
+  queued moves and give no reply until they run. Unanchored then reports
   "No reply. Check the printer" and does not send again.
 
 ## One command at a time, never resent
@@ -93,8 +93,8 @@ reply was a 32 or 64 byte window, so only `M114` came back complete. See
 ## There is no emergency stop
 
 In the published M5 firmware `M112` and `M410` do nothing. On an M5C `M112`
-halts the printer until a power cycle, so Liberator never sends it to an
-M5C, even with the console unlocked. Liberator offers no emergency stop
+halts the printer until a power cycle, so Unanchored never sends it to an
+M5C, even with the console unlocked. Unanchored offers no emergency stop
 button. Use the power switch.
 
 ## The print plan never starts anything

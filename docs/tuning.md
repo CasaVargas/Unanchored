@@ -34,16 +34,16 @@ other than 100 %, and everything during a print.
 | Save to printer | `M500` | A confirmation every time. Refused during a print |
 | Reset total | nothing | |
 
-- The firmware source does not limit speed or flow. Liberator does, before
+- The firmware source does not limit speed or flow. Unanchored does, before
   sending.
 - Babysteps are 0.005, 0.01, 0.02 or 0.05 mm. The firmware source allows
-  2 mm in one command. Liberator sends at most 0.05.
+  2 mm in one command. Unanchored sends at most 0.05.
 - Speed, flow and babystep work during a print. That is what they are for.
 - Each line is sent once. A lost reply is reported and nothing is sent again.
 
 ## What the numbers mean
 
-**Z babystep this session** is the sum of the steps Liberator sent and the
+**Z babystep this session** is the sum of the steps Unanchored sent and the
 printer answered. It is not read from the printer. It starts at 0 when the
 dashboard server starts. A step with no reply is not counted, and the panel
 says the total may be off by one step.
@@ -53,7 +53,7 @@ the firmware source a babystep also changes the probe Z offset in memory, so
 it is lost at power-off unless saved. That link is not confirmed on hardware.
 
 **Printer reports Z offset** comes from the printer's own status reply.
-Liberator asks for it again after each command it sends. On one real M5 it
+Unanchored asks for it again after each command it sends. On one real M5 it
 followed each babystep. Whether it survives a power cycle without a save,
 and whether it equals the `M851` probe offset, is not confirmed.
 
@@ -63,7 +63,7 @@ and whether it equals the `M851` probe offset, is not confirmed.
 
 **Save to printer** sends `M500`. It stores every setting now in the
 printer's memory. That includes the bed mesh and probe calibration, not only
-the Z change. The confirmation says so. Nothing else in Liberator sends
+the Z change. The confirmation says so. Nothing else in Unanchored sends
 `M500`.
 
 ## Try it without a printer

@@ -3,7 +3,7 @@
 Every interval, asks the ML API to score a camera frame, smooths the scores
 and reports when a failure looks likely. It logs, can run a command you choose
 and, when you ask for it, pauses or stops the print through the running
-Liberator slicer. Nothing leaves your network unless the URLs you pass point
+Unanchored slicer. Nothing leaves your network unless the URLs you pass point
 elsewhere.
 
 The smoothing follows the published Obico failure-detection approach
@@ -41,7 +41,7 @@ PARAMS = {
     "ESCALATING_FACTOR": 1.75,
 }
 LEVELS = ("ok", "warning", "failing")
-KEEPALIVE = 3.0     # Liberator drops the camera 8 s after the last poll
+KEEPALIVE = 3.0     # Unanchored drops the camera 8 s after the last poll
 RESTART = 15.0      # seconds between attempts to reopen the camera or monitor
 IDLE_RESET = 120.0  # seconds without a job before the next one counts as new
 CONFIRM = 60.0      # seconds to wait for the printer to report the new state
@@ -187,8 +187,8 @@ class FrameServer:
         self.server.server_close()
 
 
-class Liberator:
-    """Camera, print state and print control through the running Liberator slicer.
+class Unanchored:
+    """Camera, print state and print control through the running Unanchored slicer.
 
     Shares the slicer's single camera session and MQTT monitor with its browser
     tab. With a monitor source the camera opens only while a job is running,
@@ -199,7 +199,7 @@ class Liberator:
     def __init__(self, base, frames, source=None, printer=None, clock=time.monotonic):
         parts = urllib.parse.urlsplit(base)
         if parts.scheme != "http" or parts.hostname != "127.0.0.1" or not parts.port:
-            raise WatchError("Liberator runs on this computer. Use http://127.0.0.1:4472.")
+            raise WatchError("Unanchored runs on this computer. Use http://127.0.0.1:4472.")
         self.base = f"http://127.0.0.1:{parts.port}"
         self.frames = frames
         self.source = source
@@ -229,9 +229,9 @@ class Liberator:
         except urllib.error.HTTPError as exc:
             raise WatchError(exc.read(300).decode(errors="replace").strip() or f"HTTP {exc.code}") from None
         except (OSError, ValueError):
-            raise WatchError("Liberator is not answering. Run Start-Slicer.command.") from None
+            raise WatchError("Unanchored is not answering. Run Start-Slicer.command.") from None
         if not isinstance(reply, dict):
-            raise WatchError("Unexpected reply from Liberator.")
+            raise WatchError("Unexpected reply from Unanchored.")
         return reply
 
     def session(self, name, read, start, **fields):
@@ -301,8 +301,8 @@ class FrameServer:
         self.server.server_close()
 
 
-class Liberator:
-    """Camera, print state and print control through the running Liberator slicer.
+class Unanchored:
+    """Camera, print state and print control through the running Unanchored slicer.
 
     Shares the slicer's single camera session and MQTT monitor with its browser
     tab. With a monitor source the camera opens only while a job is running,
@@ -313,7 +313,7 @@ class Liberator:
     def __init__(self, base, frames, source=None, printer=None, clock=time.monotonic):
         parts = urllib.parse.urlsplit(base)
         if parts.scheme != "http" or parts.hostname != "127.0.0.1" or not parts.port:
-            raise WatchError("Liberator runs on this computer. Use http://127.0.0.1:4472.")
+            raise WatchError("Unanchored runs on this computer. Use http://127.0.0.1:4472.")
         self.base = f"http://127.0.0.1:{parts.port}"
         self.frames = frames
         self.source = source
@@ -343,9 +343,9 @@ class Liberator:
         except urllib.error.HTTPError as exc:
             raise WatchError(exc.read(300).decode(errors="replace").strip() or f"HTTP {exc.code}") from None
         except (OSError, ValueError):
-            raise WatchError("Liberator is not answering. Run Start-Slicer.command.") from None
+            raise WatchError("Unanchored is not answering. Run Start-Slicer.command.") from None
         if not isinstance(reply, dict):
-            raise WatchError("Unexpected reply from Liberator.")
+            raise WatchError("Unexpected reply from Unanchored.")
         return reply
 
     def session(self, name, read, start, **fields):
@@ -573,8 +573,8 @@ def run(args, sleep=time.sleep, now=None, out=sys.stdout, source=None):
             source = UrlSource(args.image_url)
         elif source is None:
             frames = FrameServer(args.frame_bind, args.frame_host)
-            source = Liberator(args.liberator_url, frames, args.source, args.printer)
-            print(f"Watching {source.name!r} through Liberator. "
+            source = Unanchored(args.liberator_url, frames, args.source, args.printer)
+            print(f"Watching {source.name!r} through Unanchored. "
                   + {"none": "Alerts only.", "pause": "Will PAUSE a print that looks like it is failing.",
                      "stop": "Will STOP a print that looks like it is failing."}[args.on_failing],
                   file=out, flush=True)
@@ -600,13 +600,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument("--liberator", action="store_true",
-                       help="use the camera of the running Liberator slicer (Start-Slicer.command)")
+                       help="use the camera of the running Unanchored slicer (Start-Slicer.command)")
     where.add_argument("--image-url",
                        help="or any snapshot URL the ML API can fetch, e.g. "
                             "http://host.docker.internal:4470/api/snapshot?camera_token=...")
-    parser.add_argument("--printer", help="saved M5 name or id, when Liberator has more than one")
+    parser.add_argument("--printer", help="saved M5 name or id, when Unanchored has more than one")
     parser.add_argument("--source", choices=("local", "vendor", "none"), default="local",
-                        help="where Liberator reads the print state: your local broker (default), "
+                        help="where Unanchored reads the print state: your local broker (default), "
                              "vendor MQTT over the internet, or none for the camera alone")
     parser.add_argument("--on-failing", choices=("none", "pause", "stop"), default="none",
                         help="what to do to the print at the failing level (default: only alert)")

@@ -16,9 +16,9 @@ One MQTT command (type 1008) each, once, after a confirmation:
 | Resume | 3 | paused |
 | Stop print | 4 | printing or paused |
 
-- Value 0 starts the last job again. Liberator never sends it.
+- Value 0 starts the last job again. Unanchored never sends it.
 - The printer must have reported its print state in the last minute. If it
-  has not, Liberator asks it once and waits up to 1.5 seconds. No answer
+  has not, Unanchored asks it once and waits up to 1.5 seconds. No answer
   means nothing is sent.
 - The printer sends no answer to this command. The panel says "sent once".
   Watch the printer and the print state to see whether it acted.
@@ -39,12 +39,12 @@ panel says so. Check the temperatures on the printer.
 
 ## Print state stays current
 
-An M5 reports its print state only when it changes. Liberator now asks for
+An M5 reports its print state only when it changes. Unanchored now asks for
 it again when it is older than a minute, at most once every 20 seconds while
 a dashboard page is open. This is a read. Without it the buttons went grey a
 minute into a print.
 
-A state Liberator does not recognise shows as "unknown" and all three
+A state Unanchored does not recognise shows as "unknown" and all three
 buttons stay disabled. The heat-up phase before a print may be such a state.
 That is not confirmed.
 
@@ -56,7 +56,7 @@ Two forms of this command are known:
 - flat: `{"commandType": 1008, "value": 4}`
 
 Other tools send both every time, so which one an M5 obeys is not known.
-Liberator sends one. Nested is the default and is what earlier versions
+Unanchored sends one. Nested is the default and is what earlier versions
 sent. **Testing → Command form** in the panel switches to flat for one page
 session, to find out.
 

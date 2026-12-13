@@ -1,6 +1,6 @@
 # Print history and notifications
 
-Liberator can keep a log of your prints and tell you when one starts, ends
+Unanchored can keep a log of your prints and tell you when one starts, ends
 or needs you. Both work with no vendor server.
 
 **Tested against replayed telemetry and a simulated printer only.** No real
@@ -21,12 +21,12 @@ seconds after the dashboard tab closes. So:
   is logged later as "End not seen".
 
 The printer does not say why a print ended. **A failed print and a cancelled
-print cannot be told apart.** Liberator records:
+print cannot be told apart.** Unanchored records:
 
 | Result | Meaning |
 |---|---|
 | Finished | It ended at 99% or more |
-| Stopped from Liberator | It ended within 15 minutes of a stop sent from Liberator, by you or by the failure watcher |
+| Stopped from Unanchored | It ended within 15 minutes of a stop sent from Unanchored, by you or by the failure watcher |
 | Ended early | Anything else. Failed, or cancelled on the printer's screen |
 | End not seen | Monitor was off, or no progress arrived for 15 minutes while watching |
 
@@ -44,7 +44,7 @@ print cannot be told apart.** Liberator records:
 
 One line per print in `data/history.jsonl` on this computer. Each has the
 start and end time, duration, result, last progress, layer count when the
-printer reported one, and the file name when Liberator started the file
+printer reported one, and the file name when Unanchored started the file
 itself from **Files on the printer**.
 
 Filament and time estimates are the slicer's own, copied from the
@@ -100,12 +100,12 @@ To turn everything off, clear the addresses, untick macOS and save.
 3. Start Monitor. Wait a minute. Start a short print.
 4. Note which notices arrive: started, 25, 50, 75%, finished.
 5. When it ends, check **Print history**: result "Finished", a sensible
-   duration, and the file name if you started it from Liberator.
+   duration, and the file name if you started it from Unanchored.
 6. Leave the tab open. Note whether "Bed cooled" arrives, and the bed
    temperature shown at that moment.
 7. Start another print and cancel it on the printer's screen. Expect
    "Ended early".
-8. Start another and stop it from Liberator. Expect "Stopped from
-   Liberator".
+8. Start another and stop it from Unanchored. Expect "Stopped from
+   Unanchored".
 9. Send the three rows of `data/history.jsonl` back with the notes. They
    hold no device ID.

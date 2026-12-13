@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 profile="$HOME/Library/Application Support/ankerctl/default.json"
 if [[ -e "$profile" ]]; then
-    echo "A local profile already exists. Use Camera in Liberator."
+    echo "A local profile already exists. Use Camera in Unanchored."
     exit 0
 fi
 echo "One-time vendor login for your M5 camera and MQTT profile."
@@ -21,4 +21,4 @@ if [[ ! -s "$profile" ]]; then
     echo "No profile created. Check the sign-in result."
     exit 1
 fi
-echo "Profile saved. Select Camera in Liberator."
+echo "Profile saved. Select Camera in Unanchored."

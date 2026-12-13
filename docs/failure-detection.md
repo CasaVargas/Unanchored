@@ -1,7 +1,7 @@
 # Local print-failure detection
 
 The vendor's AI detection depends on its app and often misses failures in
-filament that matches the bed color. Liberator scores camera frames with the
+filament that matches the bed color. Unanchored scores camera frames with the
 open source Obico model on your own computer. It alerts you when a print looks
 like it is failing and, if you ask for it, pauses the print through your local
 MQTT broker. No vendor server is involved in either step.
@@ -72,7 +72,7 @@ the print still looks like it is failing.
 |---|---|
 | `--source vendor` | Read print state from vendor MQTT. Needs internet. The default is `local` |
 | `--source none` | Camera and alerts only. No monitor, no pause |
-| `--printer "Name"` | Pick a saved M5 when Liberator has more than one |
+| `--printer "Name"` | Pick a saved M5 when Unanchored has more than one |
 | `--sensitivity 1.5` | Alert sooner. `0.7` alerts later |
 | `--on-alert 'command'` | Runs with `LIBERATOR_WATCH_EVENT` (`level`, `blind`, `pause-sent`, `paused`, `pause-unconfirmed`, `pause-refused`, and the same for stop), `LIBERATOR_WATCH_LEVEL` and `LIBERATOR_WATCH_SCORE` |
 | `--frame-bind 172.17.0.1` | Docker on Linux. The model container cannot reach `127.0.0.1` there |
@@ -107,7 +107,7 @@ read-only camera URLs only. Never put the API key itself in this URL.
   2. The watcher assumes progress notices arrive at least once a minute during
      a print. If they do not, a mid-print pause is refused and reported.
   3. Pause over a local broker was reported upstream on one M5 in April 2026.
-     Liberator's managed broker still awaits its first notices from a real M5.
+     Unanchored's managed broker still awaits its first notices from a real M5.
 
 ## Limits
 
@@ -116,6 +116,6 @@ read-only camera URLs only. Never put the API key itself in this URL.
 - The watcher and the browser tab share one camera session. Hiding the tab
   closes the camera. The watcher reopens it within 15 seconds.
 - The Mac must stay awake with the slicer, the broker and Docker running.
-- Obico is AGPL-3.0. Liberator builds it from the upstream source and does not
+- Obico is AGPL-3.0. Unanchored builds it from the upstream source and does not
   copy its code. The smoothing in `tools/watch.py` is an independent
   implementation of Obico's published method and parameters.

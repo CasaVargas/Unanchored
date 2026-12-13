@@ -2,7 +2,7 @@
 
 Read-only towards the printer. Nothing here sends a command.
 
-A Tracker is fed the values Liberator's monitor already decodes: print state,
+A Tracker is fed the values Unanchored's monitor already decodes: print state,
 progress, layer and bed temperature. It works out events (started, paused,
 resumed, progress at 25, 50 and 75 percent, finished, stopped, ended early,
 bed cooled) and writes one line per print to data/history.jsonl.
@@ -13,7 +13,7 @@ A print already running when the monitor comes on gets no "started" event.
 
 The printer does not say why a print ended. The result is:
 - finished: it ended at 99 percent or more.
-- stopped: it ended within 15 minutes of a stop sent from Liberator.
+- stopped: it ended within 15 minutes of a stop sent from Unanchored.
 - ended early: anything else. Failed and cancelled cannot be told apart.
 - unknown: the end was not seen.
 
@@ -39,7 +39,7 @@ RESULTS = ("finished", "stopped", "ended_early", "unknown")
 COOL = 35.0                 # °C. Below this the bed counts as cooled
 HOT = 45.0                  # the bed must have been at least this warm for a cooled notice
 QUIET = 900                 # seconds of watching with no progress before a print counts as lost
-STOP_WINDOW = 900           # an end this soon after Liberator's stop counts as stopped
+STOP_WINDOW = 900           # an end this soon after Unanchored's stop counts as stopped
 COOL_WATCH = 3 * 3600
 KEEP = 2000                 # most records read back
 
@@ -114,11 +114,11 @@ class Tracker:
         self.job = None
         self.cooling = None         # (watch until, name) after a print with a warm bed
         self.stop_at = None
-        self.pending = None         # (name, when) for a file Liberator just started
+        self.pending = None         # (name, when) for a file Unanchored just started
         self.last_seen = None
         self.watching = None        # when the monitor was last seen to come on
 
-    # What Liberator itself did. Neither sends anything.
+    # What Unanchored itself did. Neither sends anything.
     def named(self, name):
         with self.lock:
             if isinstance(name, str) and name:

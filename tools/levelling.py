@@ -1,7 +1,7 @@
 """Bed levelling. Sends only MQTT command 1007, once, after a confirmation.
 
 Levelling heats, homes, probes 49 points and always saves the new mesh over
-the old one. Liberator cannot stop it once started. Raw G29 is never sent.
+the old one. Unanchored cannot stop it once started. Raw G29 is never sent.
 
 The printer sends no reply to the command. Progress comes from the printer's
 own 1007 notices, a point count out of 50. The mesh itself cannot be read on
@@ -20,11 +20,11 @@ ASSUME_OVER = 1800          # seconds after which a silent run stops blocking ot
 QUIET = 90
 SUMMARY = ("Level the bed. The printer heats, homes and probes 49 points. This takes several minutes. "
            "The new mesh is saved over the old one and the old one cannot be brought back. "
-           "Liberator cannot stop it. Use the printer's screen or power switch")
+           "Unanchored cannot stop it. Use the printer's screen or power switch")
 
 
 class Backend(console.Backend):
-    """The G-code path plus the MQTT commands Liberator sends: levelling, print control and stored files."""
+    """The G-code path plus the MQTT commands Unanchored sends: levelling, print control and stored files."""
     def command(self, kind, data):
         if kind == 1007:
             self.feed.level(self.target)

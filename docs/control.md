@@ -16,7 +16,7 @@ on 2026-12-13, with the owner at the printer. Results are below.
 - A 300 °C nozzle request was refused before sending.
 - Cooldown: both targets returned to 0 and both temperatures began to fall.
 - `M106 S128` and `M106 S0` were acknowledged. The owner saw the part fan
-  spin and stop. Liberator cannot read the fan itself.
+  spin and stop. Unanchored cannot read the fan itself.
 - Every line was acknowledged with the printer's queue status. `M104` also
   answers `Deal M104`. No line answers with the value it set.
 

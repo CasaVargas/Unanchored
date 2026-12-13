@@ -338,5 +338,5 @@ if __name__ == "__main__":
         raise SystemExit(0)
     check = check_via_mac if args.container else probe
     with server(Registry(args.state, check), "0.0.0.0" if args.container else "127.0.0.1") as http:
-        print("Liberator setup at http://127.0.0.1:4471/", flush=True)
+        print("Unanchored setup at http://127.0.0.1:4471/", flush=True)
         http.serve_forever()

@@ -74,6 +74,6 @@ Mosquitto, including telemetry and pause/resume/stop. This is a useful lead
 for replacing vendor MQTT, independent of this broker-free client. It does
 not demonstrate fresh pairing or applicability to every firmware revision.
 The [example broker configuration](https://github.com/Django1982/ankermake-m5-protocol/blob/cc800e28e151cde71f13fd66c5be525b52310fa0/offline/mosquitto/config/mosquitto.conf)
-allows anonymous access. Liberator neither deploys it nor changes DNS,
+allows anonymous access. Unanchored neither deploys it nor changes DNS,
 certificates, firewall rules or printer firmware. Keep automatic starts
 disabled until an independently verified local status source is available.

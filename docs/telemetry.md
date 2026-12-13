@@ -8,7 +8,7 @@ and reports temperatures and print controls. See the dated T1 results,
 which update earlier uncertainty in the same document. V8111 identifies the
 model in the source. Record your actual firmware revision separately.
 
-This experiment covers the **broker to Liberator** portion. The upstream
+This experiment covers the **broker to Unanchored** portion. The upstream
 example permits anonymous access. Our isolated lab has separate publisher
 and reader identities and requires mutual TLS. A stock M5 has not been
 shown to support those lab client certificates. The lab cannot onboard a
@@ -177,5 +177,5 @@ After DNS changes, power cycle only a confirmed idle M5 if needed.
 To restore cloud routing, remove only the dedicated override from your DNS
 server, verify public resolution and let the M5 reconnect before selecting
 **Stop broker**. Stopping retains certificates and disables auto-start.
-**Start broker** re-enables it. If the Mac sleeps, quits Liberator or changes
+**Start broker** re-enables it. If the Mac sleeps, quits Unanchored or changes
 IP, the relay becomes unavailable. Reopen the launcher after a restart.

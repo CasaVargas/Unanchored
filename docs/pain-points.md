@@ -1,7 +1,7 @@
-# 3D printing pain points and Liberator coverage
+# 3D printing pain points and Unanchored coverage
 
 A survey from December 2026 of the problems M5 and M5C owners hit, what open
-source projects offer for each, and what Liberator covers. Rows are ordered by
+source projects offer for each, and what Unanchored covers. Rows are ordered by
 how often the problem comes up in vendor support articles, reviews and
 community troubleshooting guides.
 
@@ -9,7 +9,7 @@ community troubleshooting guides.
 
 ## Owner and vendor-lifecycle problems
 
-| Pain point | Open source answer | Liberator | Status |
+| Pain point | Open source answer | Unanchored | Status |
 |---|---|---|---|
 | Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles. `slicers.lock.json` pins the OrcaSlicer 2.5.3 installers | ✅ |
 | Cloud account needed for setup, monitoring and printing | ankerctl (Ankermgmt, Django1982 forks), ankerctl-ng, Go remake | LAN discovery and registry, read-only local telemetry and a direct LAN client. Print execution is still disabled | 🟡 |
@@ -17,7 +17,7 @@ community troubleshooting guides.
 | Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
 | Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
 | Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
-| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker scores Liberator's own camera frames. `tools/watch.py` alerts and can pause or stop through local MQTT. Tested with the real model and recorded frames, not yet on an M5 | ✅ |
+| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker scores Unanchored's own camera frames. `tools/watch.py` alerts and can pause or stop through local MQTT. Tested with the real model and recorded frames, not yet on an M5 | ✅ |
 | No local way to heat, move, level or tune without the vendor app | ankerctl sends G-code through MQTT. OctoPrint, Mainsail and Fluidd show the control patterns | [Research and roadmap](research-printer-management.md): feature matrix, firmware command support, risks and 21 slices. Built so far: the [safety table](safety.md) and a [read-only console](console.md) and [temperature and fan control](control.md). Reads, heating and Cooldown ran on one real M5 from a script. Home, a Z jog and motors off ran on one real M5 from a script. [Live tuning](tuning.md) is built. One babystep with read-back ran on one real M5. [Bed levelling](levelling.md) is built and untested on hardware. The dashboard panels are simulator-tested | 🟡 |
 | No emergency stop from a computer | None. The published M5 firmware ignores `M112` and `M410` | Documented in the [research](research-printer-management.md#risks). Use the power switch | ❌ |
 | Klipper conversion | Community attempts only, no maintained M5 config | — | ⛔ |
@@ -25,7 +25,7 @@ community troubleshooting guides.
 
 ## Print-quality problems
 
-| Pain point | Open source answer | Liberator | Status |
+| Pain point | Open source answer | Unanchored | Status |
 |---|---|---|---|
 | Wrong or missing slicer profile, M5 file on an M5C | OrcaSlicer built-in Anker presets, Ankermgmt PrusaSlicer and Cura profiles, Cura built-in definitions | [print quality](print-quality.md) slicer guide. `tools/gcode_check.py` rejects bed and model mismatches | ✅ |
 | Printer stays in slow legacy mode (no `M4899 T3`) | Orca and AMCE PrusaSlicer profiles send it. Cura (built-in and AMCE) and the eufyMake PrusaSlicer bundle do not | Documented. The G-code check warns | ✅ |

@@ -4,10 +4,10 @@ There are two local upload hosts. Both look like OctoPrint to a slicer.
 
 | Host | Address | What happens to the file |
 |---|---|---|
-| Liberator | `127.0.0.1:4472` | Kept on this computer and checked. Never sent to the printer, never printed |
+| Unanchored | `127.0.0.1:4472` | Kept on this computer and checked. Never sent to the printer, never printed |
 | ankerctl | `127.0.0.1:4470` | Sent to the printer. Can start a print. Its status path still uses vendor MQTT |
 
-## Liberator's own upload host
+## Unanchored's own upload host
 
 Start the dashboard with `Slice.command`. In the slicer choose host type
 **OctoPrint**, host `127.0.0.1:4472`, and paste the API key. Get the key

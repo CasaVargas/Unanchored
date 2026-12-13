@@ -20,7 +20,7 @@ No M5C has been tried. Simulation only.
 """
 from types import SimpleNamespace
 
-MODELS = {"V8111": "m5", "V8110": "m5c"}        # the vendor's model code to Liberator's
+MODELS = {"V8111": "m5", "V8110": "m5c"}        # the vendor's model code to Unanchored's
 HEADER = {2: 64, 1: 24}                         # format byte to header length
 ACCEPT = {"m5": (2,), "m5c": (1, 2)}            # formats read from each model
 SEND = {"m5": 2, "m5c": 2}                      # format written to each model

@@ -1,7 +1,7 @@
 # Firmware updates and Wi-Fi setup without the vendor
 
 Research notes from December 2026. Neither job can be done offline yet. This
-page records what exists, what Liberator keeps, and what to do while the
+page records what exists, what Unanchored keeps, and what to do while the
 vendor services still answer.
 
 ## Firmware
@@ -15,7 +15,7 @@ vendor services still answer.
 - **M5C:** only through the app, with the printer bound to an account
   ([eufyMake](https://service.eufymake.com/article-description/Can-the-firmware-of-M5C-be-upgraded-How-to-upgrade-it)).
 
-### What Liberator keeps
+### What Unanchored keeps
 
 The Phase 0 snapshot has six `eufyMake-Marlin` release archives (v2.0.44 to
 v3.0.46). Each one holds only the motion controller image
@@ -25,7 +25,7 @@ both, and that package is not published. The extras snapshot adds the M5C Marlin
 source, but no M5C release images exist on GitHub.
 
 Writing these images to the motion controller needs a direct hardware
-connection. [SPEC](../SPEC.md) rules out flashing, so Liberator documents the
+connection. [SPEC](../SPEC.md) rules out flashing, so Unanchored documents the
 files and does not flash them.
 
 The vendor API has an `/ota/get_rom_version` endpoint, called with the
@@ -52,7 +52,7 @@ This needs a working account and a test printer.
 Pairing uses the vendor app over Bluetooth Low Energy. The app sends the
 network details and binds the printer to an account
 ([official pairing steps](https://support.eufymake.com/s/article/AnkerMake-App)).
-A printer already on Wi-Fi keeps its network across reboots. Liberator never
+A printer already on Wi-Fi keeps its network across reboots. Unanchored never
 changes that.
 
 ### What open projects have
@@ -86,5 +86,5 @@ stock profile, run the [G-code check](print-quality.md#check-a-file-before-sendi
 and copy the `.gcode` file to the drive. Insert it, tap **Start**, choose the USB
 location and the file, then tap **Print**
 ([eufyMake](https://service.eufymake.com/article-description/How-to-Transfer-Data-and-Start-Printing)).
-This needs no Wi-Fi, account or Liberator service. The M5C has no screen, so
+This needs no Wi-Fi, account or Unanchored service. The M5C has no screen, so
 this path does not apply to it.

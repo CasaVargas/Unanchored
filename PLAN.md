@@ -52,7 +52,7 @@ printer access or implied print readiness.
 
 ## Local failure watch
 
-- [x] Score Liberator's own camera frames with the pinned Obico model. Open
+- [x] Score Unanchored's own camera frames with the pinned Obico model. Open
       the camera only while a job is reported and release it afterwards.
 - [x] Pause or stop on request through the monitor's command path, with a
       watcher-only rule that accepts progress notices as running-job evidence.

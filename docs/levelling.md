@@ -3,7 +3,7 @@
 The dashboard served by `Slice.command` has a **Bed levelling** panel. It
 appears after **Monitor** connects.
 
-**Levelling has not been started on a real M5 from Liberator.** The panel
+**Levelling has not been started on a real M5 from Unanchored.** The panel
 was tested against a simulated printer.
 
 ## What it does
@@ -13,7 +13,7 @@ was tested against a simulated printer.
 
 Per the firmware source, the printer then heats, homes and probes 49 points.
 It always saves the new mesh over the old one. The old mesh cannot be
-brought back. Liberator has no stop for it. Use the printer's screen or the
+brought back. Unanchored has no stop for it. Use the printer's screen or the
 power switch.
 
 - Refused while a print runs, is paused, or the print state is unknown.
@@ -29,7 +29,7 @@ centre probe plus the 7 × 7 grid. This follows another project's protocol
 notes. It has not been seen on this printer.
 
 - No count after 90 seconds: the panel says to check the printer.
-- **Levelling is over** clears Liberator's own state after you have checked
+- **Levelling is over** clears Unanchored's own state after you have checked
   the printer. It sends nothing. Without it, a silent run blocks the other
   panels for 30 minutes.
 - "Finished" means the last point was reported. The printer may still be

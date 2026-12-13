@@ -60,7 +60,7 @@ Rules:
 - When Monitor sees a staged print finish, that line becomes "Printed". A
   print that ended early goes back to "Waiting".
 
-The send and start path is the one Liberator already uses for a sliced
+The send and start path is the one Unanchored already uses for a sliced
 file. **Sending a file that came from another slicer through it has not
 been tried on a printer.**
 

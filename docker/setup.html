@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Liberator · Printer setup</title>
+    <title>Unanchored · Printer setup</title>
     <style>
       * {
         box-sizing: border-box;
@@ -502,7 +502,7 @@
               opacity=".48"
               d="M1 24 17 32 33 24V29L17 37 1 29Z"
             /></svg
-          >Liberator
+          >Unanchored
         </div>
         <a href="/preview" target="_blank" rel="noopener">G-code preview &amp; demo</a>
       </div>
@@ -823,7 +823,7 @@
           <form id="ip" hidden>
             <h2>Find your M5</h2>
             <p>
-              Enter the address from your router’s device list. Liberator checks
+              Enter the address from your router’s device list. Unanchored checks
               only this address.
             </p>
             <label for="host">Printer IPv4 address</label
@@ -872,7 +872,7 @@
     <dialog id="ask">
       <h2>Forget this printer?</h2>
       <p>
-        This removes the saved entry from Liberator. Your M5 stays paired and
+        This removes the saved entry from Unanchored. Your M5 stays paired and
         connected to Wi-Fi.
       </p>
       <div class="actions">
@@ -1071,7 +1071,7 @@
         task(async () =>
           list(
             (await api("forget", { id: target })).printers,
-            "Printer removed from Liberator.",
+            "Printer removed from Unanchored.",
           ),
         );
       };

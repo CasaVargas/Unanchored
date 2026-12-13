@@ -79,7 +79,7 @@ class Generators(unittest.TestCase):
     def test_temperature_tower(self):
         text, info = calibration.temp_tower(TOWER, start=220, end=200, step=5, band=10, base=1)
         self.assertEqual(info["values"], [220, 215, 210, 205])                  # 40 mm tower: four bands fit
-        added = [(i, line) for i, line in enumerate(text.splitlines()) if "Liberator temperature tower" in line]
+        added = [(i, line) for i, line in enumerate(text.splitlines()) if "Unanchored temperature tower" in line]
         self.assertEqual([line.split(" ;")[0] for _, line in added], ["M104 S220", "M104 S215", "M104 S210", "M104 S205"])
         lines = text.splitlines()
         self.assertEqual([lines[i - 1] for i, _ in added], [";Z:0.2", ";Z:11.2", ";Z:21.2", ";Z:31.2"])
@@ -172,7 +172,7 @@ class Route(unittest.TestCase):
         status, info = self.post(action="make", test="temp-tower", tower="Tower.gcode", model="m5",
                                  params={"start": 220, "end": 205, "step": 5, "band": 10, "base": 1, "nozzle": 999})
         self.assertEqual((status, info["name"], info["values"]), (200, "Tower temp tower.gcode", [220, 215, 210, 205]))
-        self.assertIn("M104 S205 ; Liberator", (uploads.FOLDER / info["name"]).read_text())
+        self.assertIn("M104 S205 ; Unanchored", (uploads.FOLDER / info["name"]).read_text())
         self.assertEqual((uploads.FOLDER / "Tower.gcode").read_text(), TOWER)             # the original is untouched
 
 

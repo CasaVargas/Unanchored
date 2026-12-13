@@ -97,7 +97,7 @@ MQTT_READS = {1009, 1027}
 
 @dataclass
 class State:
-    """What Liberator currently believes. None means unknown, which fails closed."""
+    """What Unanchored currently believes. None means unknown, which fails closed."""
     printing: bool | None = None
     relative: bool = False
     position: dict = field(default_factory=dict)      # axis -> mm, only for known axes
@@ -219,7 +219,7 @@ def classify(raw, model="m5", state=None, unlocked=False):
             return verdict(ALLOW)
         low, high = SPEED_PERCENT if code == "M220" else FLOW_PERCENT
         if p["S"] is None or not low <= p["S"] <= high:
-            return verdict(REFUSE, f"Liberator keeps {code} between {low} and {high} %")
+            return verdict(REFUSE, f"Unanchored keeps {code} between {low} and {high} %")
         return verdict(ALLOW)
 
     if code == "M290":
@@ -293,7 +293,7 @@ def classify(raw, model="m5", state=None, unlocked=False):
     if code in ("G0", "G1"):
         return _move(verdict, p, limits, state)
 
-    return verdict(CONFIRM if unlocked else UNLOCK, "not in Liberator's command table")
+    return verdict(CONFIRM if unlocked else UNLOCK, "not in Unanchored's command table")
 
 
 def _move(verdict, p, limits, state):
@@ -357,4 +357,4 @@ def classify_mqtt(kind, data=None, model="m5", state=None, unlocked=False):
             return Verdict(CONFIRM, "probes 49 points and saves to the printer", code=code,
                            effects=("moves", "heats", "saves", "long"))
         return Verdict(CONFIRM, code=code, effects=("moves", "long") if kind == 1026 else ())
-    return Verdict(NEVER, "not in Liberator's command table", code=code)
+    return Verdict(NEVER, "not in Unanchored's command table", code=code)

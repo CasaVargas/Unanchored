@@ -93,7 +93,7 @@ def read_own(path, family):
 def render(raw, family):
     if family == "orca":
         return json.dumps(raw, indent=4, ensure_ascii=False) + "\n"
-    return "# Made with Liberator's profile studio.\n" + "".join(f"{key} = {value}\n" for key, value in raw.items())
+    return "# Made with Unanchored's profile studio.\n" + "".join(f"{key} = {value}\n" for key, value in raw.items())
 
 
 def save(lib, family, kind, name, parent=None, changes=None, model="m5", mine=None, backups=None):
@@ -205,9 +205,9 @@ def export_orca_printer(name, mine=None, exports=None):
                      entries + [("bundle_structure.json", json.dumps(structure))])
 
 
-def export_prusa_bundle(lib, mine=None, exports=None, name="Liberator presets"):
+def export_prusa_bundle(lib, mine=None, exports=None, name="Unanchored presets"):
     """All your PrusaSlicer presets, flattened, as one config bundle."""
-    lines, count = ["# PrusaSlicer config bundle made with Liberator's profile studio.",
+    lines, count = ["# PrusaSlicer config bundle made with Unanchored's profile studio.",
                     "# Import with File, Import, Import Config Bundle."], 0
     for kind, section in (("process", "print"), ("filament", "filament"), ("machine", "printer")):
         for preset in owned(kind, mine)["prusa"]:

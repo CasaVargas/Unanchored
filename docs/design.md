@@ -1,7 +1,7 @@
 # Design: Bench
 
-Liberator's dashboard should feel like a well-made machine panel: calm,
-light, and exact. This file is the source of truth for how it looks. Change
+Unanchored's dashboard should feel like a well-made machine panel: calm
+and exact. It is dark by default, with a light theme one click away. This file is the source of truth for how it looks. Change
 it before changing the page.
 
 ## Rules
@@ -9,9 +9,10 @@ it before changing the page.
 1. **Orange means hot or moving.** Heat, progress and anything that makes
    the printer act. Never decoration.
 2. **Red only for stopping.** Stop print and errors.
-3. **One dark surface.** The camera and the G-code viewer are dark, like a
-   screen set into the panel. Everything else is light.
-4. **Black is the main action.** One filled black button per panel at most.
+3. **The screen is the darkest thing.** The camera and the G-code viewer
+   are darker than any panel in both themes, like a screen set into it.
+4. **Ink is the main action.** One filled button per panel at most, in the
+   text colour: near-white on dark, black on light.
 5. **Plain words.** Name things by what the owner does, not by how the
    code works. No per-panel warning tags. Say what is untested once, where
    it matters.
@@ -20,21 +21,30 @@ it before changing the page.
 
 ## Colours
 
-| Name | Value | Use |
-|---|---|---|
-| Page | `#E6E9EC` | Background behind panels |
-| Rail | `#DADFE3` | Left navigation |
-| Panel | `#FFFFFF` | Cards |
-| Field | `#F4F6F7` | Buttons, inputs, quiet fills |
-| Line | `#C9D0D6` | Borders and dividers |
-| Ink | `#15181C` | Text and the main action |
-| Ink 2 | `#3B434C` | Secondary text |
-| Muted | `#47505A` | Help text. Still passes 4.5:1 on Panel and Page |
-| Heat | `#E8590C` | Hot, moving, progress |
-| Cool | `#1D5FA8` | Bed line in charts, fan, links to info |
-| OK | `#1E6B45` | Passed checks, links |
-| Stop | `#A3260B` | Stop and errors |
-| Screen | `#1B2026` | Camera and viewer background |
+Every colour is a CSS variable set on `body`. Nothing else in the page
+names a colour, except the viewer's own drawing and text on the screen.
+
+| Name | Dark | Light | Use |
+|---|---|---|---|
+| Page | `#0F1215` | `#E6E9EC` | Background behind panels |
+| Rail | `#0A0C0F` | `#DADFE3` | Left navigation |
+| Panel | `#181C21` | `#FFFFFF` | Cards |
+| Field | `#222930` | `#F4F6F7` | Buttons, inputs, quiet fills |
+| Line | `#39424C` | `#C9D0D6` | Borders |
+| Line 2 | `#2A3139` | `#E1E5E8` | Dividers inside a card |
+| Ink | `#F1F3F5` | `#15181C` | Text and the main action |
+| On ink | `#15181C` | `#FFFFFF` | Text on an ink button |
+| Ink 2 | `#C3CAD2` | `#3B434C` | Secondary text |
+| Muted | `#9AA4AF` | `#47505A` | Help text. Passes 4.5:1 on Panel and Page |
+| Heat | `#FF7A2F` | `#E8590C` | Hot, moving, progress |
+| Cool | `#6FB1F5` | `#1D5FA8` | Bed line in charts, fan, focus ring |
+| OK | `#5DD39E` | `#1E6B45` | Passed checks, links |
+| Stop | `#FF6B4A` | `#A3260B` | Stop and errors |
+| Screen | `#06080A` | `#1B2026` | Camera and viewer background |
+
+Dark is the default. The switch is at the foot of the rail, or in the
+header when the page is opened from disk. The choice is kept in this
+browser's local storage under `liberator-theme`. Nothing is sent anywhere.
 
 ## Layout
 
@@ -74,9 +84,9 @@ Top to bottom, as in the Bench mockup:
 4. **Timelapse.**
 
 Time left is an estimate: the slicer's time for a library file scaled by
-progress, else the pace so far when Liberator saw the print start. With
+progress, else the pace so far when Unanchored saw the print start. With
 neither, nothing is shown. The file name is only known for a print that
-Liberator started.
+Unanchored started.
 
 ## Grid and forms
 

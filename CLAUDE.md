@@ -1,4 +1,4 @@
-# AnkerMake Liberator
+# Unanchored
 
 Keeps a stock AnkerMake/eufyMake M5 (and M5C) usable without vendor servers,
 accounts or internet. README.md is the user guide and the source of truth for

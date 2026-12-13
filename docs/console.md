@@ -49,7 +49,7 @@ preheats the nozzle to a temperature you enter.
 - **New…** takes a name, the lines, an optional message and whether to
   always ask before running.
 - Saving refuses locked and never-sent lines. A home (`G28`) must be the
-  last line, because Liberator cannot tell when homing ends.
+  last line, because Unanchored cannot tell when homing ends.
 - **Run macro** checks every line first. If one is refused, nothing is
   sent. If any line heats, moves or saves, it asks once, showing all lines.
 - Lines are sent one at a time. A lost reply stops the macro.
@@ -74,7 +74,7 @@ been run against a simulated printer.
   seconds after sending.
 - A reply is **not** the whole answer. It is a window of 32 bytes, or 64 for
   `M114`. The window includes the printer's queue status (`ok`, a blank line,
-  `+ringbuf:1,328,0`), which takes 21 of the 32 bytes. Liberator strips that
+  `+ringbuf:1,328,0`), which takes 21 of the 32 bytes. Unanchored strips that
   status before showing the reply and keeps the raw text in the report.
 - `M114` returned the full position line, every time.
 - `M105` returned `ok T:21.99` and nothing more. `M851` returned `echo:M851-O`
@@ -99,7 +99,7 @@ been run against a simulated printer.
   the firmware version, or on the vendor broker.
 - Whether other M5 firmware versions behave the same.
 
-Liberator waits for one second of quiet after the first reply message. It
+Unanchored waits for one second of quiet after the first reply message. It
 strips the queue status, then marks a reply whose last line is not `ok` as
 probably cut. It waits 10 seconds
 for a first reply, then reports "No reply". It never sends a command twice.

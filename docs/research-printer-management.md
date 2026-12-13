@@ -1,7 +1,7 @@
 # Research: full local printer management
 
 Written 2026-12-13. This is the research behind the roadmap for turning
-Liberator into one place to run an M5 or M5C: move, heat, level, tune, print,
+Unanchored into one place to run an M5 or M5C: move, heat, level, tune, print,
 manage files and manage slicer profiles. It records what other projects do,
 what the published firmware supports, what is risky, and a plan in slices.
 
@@ -45,19 +45,19 @@ controller only.
 5. **Control needs MQTT, and MQTT needs keys.** PPPP on the LAN carries upload,
    camera and light only (C). Control and telemetry go over MQTT, through the
    vendor broker or a local broker. The local broker works on one reported M5
-   (V, weak). Liberator's own local broker still awaits its hardware check.
+   (V, weak). Unanchored's own local broker still awaits its hardware check.
 6. **Do not fake Moonraker.** Mainsail, Fluidd and Mobileraker need 75 to 106
    RPC methods, Klipper commands and 250 ms status pushes. Mimic the two
-   OctoPrint upload routes for slicers and keep Liberator's own small API.
-7. **Liberator has no licence, so we take ideas, not code.** Nearly every
+   OctoPrint upload routes for slicers and keep Unanchored's own small API.
+7. **Unanchored has no licence, so we take ideas, not code.** Nearly every
    project here is GPL-3.0 or AGPL-3.0. Protocol facts, endpoint shapes and
    numbers are safe to reimplement.
 
 ## Projects surveyed
 
 Activity is the date of the last commit on the default branch, read on
-2026-12-13. "Ideas only" means code may not be copied while Liberator has no
-licence. If Liberator adopts AGPL-3.0 it could take code from every GPL, LGPL
+2026-12-13. "Ideas only" means code may not be copied while Unanchored has no
+licence. If Unanchored adopts AGPL-3.0 it could take code from every GPL, LGPL
 and AGPL project below.
 
 ### AnkerMake-specific
@@ -105,7 +105,7 @@ No OctoPrint plugin for these printers was found.
 | Ellis pressure advance tool, Marlin K-factor tool | GPL-3.0 | 2024, maintained | Ideas only | Pattern geometry is free to reimplement |
 | Teaching Tech calibration | CC BY-SA 4.0 | 2026-02-14 | Ideas only | Poor fit for code |
 
-Profile files in AGPL repositories are AGPL text too. Liberator's presets
+Profile files in AGPL repositories are AGPL text too. Unanchored's presets
 inherit by name and hold only the user's numbers, which is safe.
 
 ### Ecosystem
@@ -145,7 +145,7 @@ anyone (G). It is the single most important thing to confirm on hardware.
 |---|---|---|---|---|
 | 1000 | Event notify | `{value}` | Print state | C. Value 8 is disputed: ankerctl says aborted, the vendor header says print heating. Vendor header: 5 levelling, 8 print heating, 9 preheating |
 | 1001 | Print schedule | time, total, progress 0 to 10000 | Progress | C |
-| 1003, 1004 | Nozzle, bed temperature | current and target in 1/100 °C | Telemetry | V for notices through vendor MQTT (Liberator). Set form never used by an open client (G) |
+| 1003, 1004 | Nozzle, bed temperature | current and target in 1/100 °C | Telemetry | V for notices through vendor MQTT (Unanchored). Set form never used by an open client (G) |
 | 1007 | Auto level | `{value: 0}` | Start levelling. Printer reports 50 progress points | C to start. V (weak) for progress |
 | 1008 | Print control | 2 pause, 3 resume, 4 stop, 0 print again | Job control | V (weak) for the values. ankerctl sends both a flat and a nested payload every time, so the working form is unknown. **0 restarts the job** |
 | 1009 | File list | 1 onboard, 0 USB | List stored files | V (weak, model not stated) |
@@ -155,7 +155,7 @@ anyone (G). It is the single most important thing to confirm on hardware.
 | 1027 | Status query | none | Ask for state notices | C |
 | 1043 | G-code | `{cmdData, cmdLen}`, reply `{resData, resLen}` | Passthrough | V on M5 and M5C for basic use |
 | 1052 | Layer | current and total layer | Telemetry | C |
-| 1085, 1086 | Error codes | code and level | Runout or jam notices | C. Liberator does not read them yet |
+| 1085, 1086 | Error codes | code and level | Runout or jam notices | C. Unanchored does not read them yet |
 
 Commands a console and API must never send: 1029 factory reset, 1011 firmware
 update, 1037 motor lock, 1042 advanced parameters, 2018 factory test, and 1034
@@ -186,34 +186,34 @@ transport and command. "Others" names the project with the best version.
 
 | Feature | Others | Path on a stock M5 / M5C | Confidence | Notes |
 |---|---|---|---|---|
-| Read temperatures, progress, layer | ankerctl, HA component | MQTT notices 1001, 1003, 1004, 1052 | V via vendor MQTT. Local broker awaits Liberator's check | Exists today |
+| Read temperatures, progress, layer | ankerctl, HA component | MQTT notices 1001, 1003, 1004, 1052 | V via vendor MQTT. Local broker awaits Unanchored's check | Exists today |
 | Set nozzle and bed temperature | ankerctl, Mainsail presets | 1043 `M104 S`, `M140 S` | C. The M-codes are F | Clamp to model limits before sending |
 | Cooldown | Mainsail | 1043 `M104 S0`, `M140 S0`, `M106 S0` | C | |
 | Part fan | Mainsail | 1043 `M106 S0-255`, `M107` | F. No client sends a non-zero value | |
-| Speed and flow override | Mainsail, OctoPrint | 1043 `M220 S`, `M221 S` | F | Firmware does not clamp these. Liberator must |
+| Speed and flow override | Mainsail, OctoPrint | 1043 `M220 S`, `M221 S` | F | Firmware does not clamp these. Unanchored must |
 | Home | ankerctl, Fluidd | 1043 `G28`, or MQTT 1026 | V for `G28` over 1043 (M5C, and long M5 use) | A hot `G28` purges 15 mm and waits 10 s (F) |
 | Jog | ankerctl, Fluidd | 1043 `G91`, `G0 X±d F3000`, `G90` | C | Firmware refuses motion before homing (F). Soft endstops are on (F) |
 | Motors off | Mainsail | 1043 `M84` | F | Clears homed state. Never while printing |
 | Auto bed levelling | ankerctl | MQTT 1007. Not raw `G29` | C to start, V (weak) for progress | `G29` on the M5 heats to 180/60 °C, probes 49 points and always saves EEPROM (F). A failed probe wipes the mesh (F) |
 | Mesh view | ankerctl, Bed Level Visualizer | 1043 `M420 V`, parse 7 × 7 rows | C. Format differs: M5 source prints `Bilinear Leveling Grid`, M5C source prints `BL-Grid-N`. Seven rows exceed one reply | With an invalid mesh `M420 V` resets and saves (F). Needs a confirm |
 | Z offset read | ankerctl | 1043 `M851`, or notice 1021 after 1027 | F for `M851`. V (weak) for 1021 | |
-| Z offset live adjust | ankerctl, Mainsail | 1043 `M290 Z±d` | F: ±2 mm per call, shifts the probe offset in RAM, runs at once even while printing | Liberator caps steps at 0.05 mm |
+| Z offset live adjust | ankerctl, Mainsail | 1043 `M290 Z±d` | F: ±2 mm per call, shifts the probe offset in RAM, runs at once even while printing | Unanchored caps steps at 0.05 mm |
 | Z offset save | ankerctl | 1043 `M500` | F: saves **all** RAM settings, including mesh, Z alignment and probe threshold | Confirm every time |
 | G-code console | ankerctl, OctoPrint | 1043 | V for basic use | Deny list and confirm class on by default. See risks |
 | Saved macros | Terminal Commands Extended | Host-side records, sent line by line over 1043 | C | Each line passes the same safety filter |
-| Start a print (upload) | ankerctl | PPPP upload, then END | V (wide use). Liberator: simulation only | Exists today behind typed confirmation |
+| Start a print (upload) | ankerctl | PPPP upload, then END | V (wide use). Unanchored: simulation only | Exists today behind typed confirmation |
 | Pause, resume, stop | ankerctl | MQTT 1008 | V (weak) | Exists today. Payload form to settle on hardware |
 | Emergency stop | OctoPrint, Fluidd | **None proven.** `M112`, `M410` do nothing on M5 (F). 1008 stop has unknown delay | G | Tell the user to use the power switch |
 | Files on the printer: list | ankerctl | MQTT 1009 | V (weak, model not stated) | Read-only |
 | Files on the printer: print stored | ankerctl | MQTT 1010, wait for 1044, then 1008 value 1 | V (weak, model not stated) | |
 | Files on the printer: delete | — | MQTT 1032 exists by name only | G | Not offered |
-| Upload without printing | ankerctl 1.13 | PPPP upload, no END | C. Where the file lands is unknown | Liberator has this in simulation |
+| Upload without printing | ankerctl 1.13 | PPPP upload, no END | C. Where the file lands is unknown | Unanchored has this in simulation |
 | Host file library | Mainsail | Files stay on the Mac. No printer involved | — | Fully testable without hardware |
 | Read firmware settings | EEPROM Marlin Editor | 1043 `M503` plus single queries (`M851`, `M900`, `M115`) | V that `M503` is cut | Show what arrived and mark it incomplete |
 | Change firmware settings | EEPROM Marlin Editor | 1043 single commands, then `M500` | F | Short allowlist only. See risks |
-| Camera | ankerctl | PPPP | V (Liberator) | M5 only. The M5C has no camera |
+| Camera | ankerctl | PPPP | V (Unanchored) | M5 only. The M5C has no camera |
 | Light | ankerctl | PPPP JSON command | C | M5 only |
-| Slicer upload | OctoPrint API | Liberator serves `GET /api/version` and `POST /api/files/local` | V that slicers accept two routes (ankerctl does this) | Never auto-start on `print=true` |
+| Slicer upload | OctoPrint API | Unanchored serves `GET /api/version` and `POST /api/files/local` | V that slicers accept two routes (ankerctl does this) | Never auto-start on `print=true` |
 
 ## What Marlin on these printers supports
 
@@ -321,9 +321,9 @@ typed confirmation, and it never applies to macros.
 | No fast stop | See summary | No button labelled emergency stop. A "Stop print" button, and a visible note to use the power switch |
 | Lost replies | A command may run even when no reply arrives (C) | Never auto-retry. Say "check the printer" |
 | Stale state | The M5 reports state only on change. Idle is not proven during console motion | Fail closed. Motion and heat need a fresh state and an explicit confirm |
-| `1008` value 0 restarts a job | ankerctl's cancel path sends it | Liberator never sends value 0 as part of stop |
+| `1008` value 0 restarts a job | ankerctl's cancel path sends it | Unanchored never sends value 0 as part of stop |
 | Hot `G28` extrudes | 15 mm purge at the bed edge (F) | Warn when the nozzle is above the minimum extrude temperature |
-| Speed and flow without clamps | `M220`, `M221` accept anything (F) | Liberator clamps to 10 to 300 % and 50 to 150 % |
+| Speed and flow without clamps | `M220`, `M221` accept anything (F) | Unanchored clamps to 10 to 300 % and 50 to 150 % |
 | `M4899 T3` persists | Later jobs inherit fast limits | Show the mode. Offer `M4899 T0` in the cooldown macro |
 | Truncated mesh or settings | Glued or missing numbers (C) | Reject a mesh that is not exactly 7 × 7 valid numbers. Never write back values parsed from a partial reply |
 | M5C differences | Different packet header, no camera, no emergency parser | Model-specific code paths. M5C stays simulation only until someone tests |
@@ -332,7 +332,7 @@ typed confirmation, and it never applies to macros.
 
 In order of how much the roadmap depends on each.
 
-1. G-code passthrough through Liberator's local broker.
+1. G-code passthrough through Unanchored's local broker.
 2. How much of an `M420 V` and `M503` reply arrives, and whether repeats help.
 3. Which 1008 payload form works.
 4. Whether notice 1000 changes during console motion and heating.
@@ -379,13 +379,13 @@ moves or heats, and refuses motion while printing with HTTP 409.
 
 **API.** Two parts on the same loopback server.
 
-- Liberator's own API, modelled on PrusaLink v1: flat `GET /api/v1/status`,
+- Unanchored's own API, modelled on PrusaLink v1: flat `GET /api/v1/status`,
   `GET /api/v1/job`, and explicit verbs for actions. Each action takes a
   one-time confirmation token issued for that exact action and device.
 - OctoPrint-compatible upload for slicers: `GET /api/version` and
   `POST /api/files/local`. A slicer's `print=true` stores the file and marks
   it requested. It answers `effectivePrint: false`. The start still needs the
-  confirmation in the Liberator UI.
+  confirmation in the Unanchored UI.
 
 No Moonraker emulation. It would be 3000 to 5000 lines, the link cannot feed
 it, and its clients skip confirmations and need LAN binding.
@@ -400,7 +400,7 @@ transport interface: temperatures that ramp, position, homed flags, a 7 × 7
 mesh, probe offset, RAM versus EEPROM, and the model limits. It can cut
 replies, print the mesh in either format, drop a reply, and report notice 1000
 in the vendor's numbering. It models an M5 and an M5C. Tests use it with the
-standard library only. It proves Liberator's logic, never the printer.
+standard library only. It proves Unanchored's logic, never the printer.
 
 **Reference sources.** If the sources read for this research are worth
 preserving, they belong in a new lock file, for example
@@ -429,7 +429,7 @@ a hardware fact from the list above.
 | 6 | **Levelling and mesh view** | Start levelling with 1007, read the mesh, heat map, keep history and compare | 1, 2 | M | Medium. Reply size, hidden save |
 | 7 | **Console and macros** | Full console with the denylist and confirm classes, saved macros as data | 1, 2 | M | Medium |
 | 8 | **Print control tidy-up** | One job panel. Stop that never sends restart. Honest wording on stop latency | 1 | S | Medium. 1008 form |
-| 9 | **Slicer upload endpoint** | OctoPrint-compatible two routes in Liberator, so slicers send without ankerctl. Never auto-start | 1 | S | Low. Sim |
+| 9 | **Slicer upload endpoint** | OctoPrint-compatible two routes in Unanchored, so slicers send without ankerctl. Never auto-start | 1 | S | Low. Sim |
 | 10 | **Host file library** | Files on the Mac with metadata card: time, filament, layers, thumbnail, G-code check result | — | M | None |
 | 11 | **Printer files** | List stored files, print a stored file with confirmation | 1, 2 | M | High. Weak evidence |
 | 12 | **Firmware settings** | Read what `M503` returns, single-value edits from a short allowlist, `M500` behind a confirm, host-side backup | 5, 7 | L | High. Truncation |

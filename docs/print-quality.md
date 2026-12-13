@@ -39,11 +39,11 @@ printer's start G-code:
    Hot End, with 0.2, 0.25, 0.4 or 0.6 mm nozzles. It includes process presets
    from 0.05 to 0.40 mm layers and filament presets for PLA, PLA+, Silk, PETG,
    ABS, ASA, TPU, PA, PC, PVA and CF blends.
-   Then import a Liberator preset from [profiles](../profiles/README.md) so the
+   Then import a Unanchored preset from [profiles](../profiles/README.md) so the
    upload host is already set.
 2. **PrusaSlicer / SuperSlicer / AnkerMake Studio.** Import
    `AMCE_config_bundle.ini` from the Ankermgmt community profiles (backed up in
-   the Phase 0 snapshot). Add the Liberator physical printer from
+   the Phase 0 snapshot). Add the Unanchored physical printer from
    [profiles](../profiles/README.md).
 3. **Cura.** Use the built-in AnkerMake M5 or M5C definition or the Ankermgmt Cura
    profile, and add `M4899 T3` as described above.
@@ -55,7 +55,7 @@ firmware refuses, and a missing `M4899 T3`.
 ## Calibrate in this order
 
 Calibrate per filament and save the result in a filament preset. OrcaSlicer's
-**Calibration** menu generates each test. Liberator's own
+**Calibration** menu generates each test. Unanchored's own
 [calibration kit](calibration.md) generates steps 2, 4 and 6 without a
 slicer. Its prints are untested on hardware.
 
