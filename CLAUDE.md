@@ -13,7 +13,7 @@ feature works.
   - `local.py`, `printer_link.py` direct LAN sessions with a stock M5
   - `slicer.py` Mac slicer and send UI on 127.0.0.1:4472 (needs Cura on a Mac)
   - `live.py`, `telemetry.py`, `dashboard.py`, `broker.py` camera and MQTT
-  - `gcode_check.py`, `filament_preset.py` print-quality helpers
+  - `gcode_check.py`, `filament_preset.py`, `preset_lint.py` print-quality helpers
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by

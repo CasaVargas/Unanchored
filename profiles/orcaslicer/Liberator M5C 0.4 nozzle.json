@@ -1,6 +1,7 @@
 {
     "type": "machine",
     "name": "Liberator M5C 0.4 nozzle",
+    "version": "2.5.3.0",
     "inherits": "Anker M5C 0.4 nozzle",
     "from": "User",
     "instantiation": "true",

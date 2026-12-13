@@ -177,6 +177,19 @@ limits are refused. No pre-tuned values are shipped.
       --nozzle-temp 215 --bed-temp 60 --flow-ratio 0.97 \
       --pressure-advance 0.035 --retraction-length 1.2 --max-volumetric-speed 14
 
+PrusaSlicer can only inherit from an installed vendor bundle. If you imported
+`AMCE_config_bundle.ini` instead, add `--prusa-bundle path/to/AMCE_config_bundle.ini`
+and the tool writes a complete preset from the matching filament in your file.
+
+**Preset check**, `tools/preset_lint.py`. Reads OrcaSlicer `.json` and
+PrusaSlicer `.ini` presets and exits with 1 when a slicer would refuse or
+misread one: no version, a value that is not text, a name that differs from
+the file name, or a temperature above the firmware limit. Point it at your
+slicer's profile folder to check that parent presets exist. The rules come
+from reading slicer source. No slicer was run to confirm them.
+
+    python3 tools/preset_lint.py data/presets/*.json data/presets/*.ini
+
 **Failed-print watcher**, `tools/watch.py`. Scores camera frames with the
 open source Obico model running in Docker on your own computer, and alerts you
 when a print looks like spaghetti. It can run a command of your choice, such
