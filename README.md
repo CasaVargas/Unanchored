@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [File library](docs/file-library.md) | Stored G-code with the slicer's time, filament, layers and picture, the check result, Open and Delete |
 | [Slicer upload](docs/slicer-setup.md) | Sending from OrcaSlicer or PrusaSlicer to Liberator's own upload host, which stores and checks files and never prints |
 | [Pause, resume and stop](docs/print-control.md) | What the three buttons send, why there is no emergency stop, the command form test, and the manual M5 checklist |
 | [Bed levelling](docs/levelling.md) | Starting auto levelling, progress, why there is no mesh view, and the manual M5 checklist |

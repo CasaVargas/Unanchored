@@ -11,7 +11,7 @@ There are two local upload hosts. Both look like OctoPrint to a slicer.
 
 Start the dashboard with `Slice.command`. In the slicer choose host type
 **OctoPrint**, host `127.0.0.1:4472`, and paste the API key. Get the key
-from **Received from a slicer → Show API key** in the dashboard. It is made
+from **File library → Show API key** in the dashboard. It is made
 on first use and kept in `data/upload-key`.
 
 - The slicer's **Test** button asks `/api/version`. It passes only with the
