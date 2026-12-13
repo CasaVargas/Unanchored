@@ -37,3 +37,20 @@ class Preservation(unittest.TestCase):
                 lock["sources"]["a/b"] = "0" * 40
                 with self.assertRaises(ValueError):
                     p.verify(out, lock)
+
+    def test_extras_lock_uses_its_own_snapshot_directory(self):
+        calls = []
+        original = p.LOCK
+        try:
+            with patch.object(p, "verify", lambda root, lock: calls.append((root, lock))), \
+                    patch("sys.argv", ["preserve.py", "verify", "--lock",
+                                       str(p.ROOT / "extras.lock.json")]):
+                p.main()
+            root, lock = calls[0]
+            self.assertEqual(root, p.ROOT / "data/extras")
+            self.assertEqual(p.LOCK.name, "extras.lock.json")
+            self.assertIn("eufymake/eufyMake-Marlin-M5C", lock["sources"])
+            self.assertFalse(set(lock["sources"]) & set(
+                json.loads(original.read_text())["sources"]))
+        finally:
+            p.use_lock(original)

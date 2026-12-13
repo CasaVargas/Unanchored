@@ -17,6 +17,18 @@ use a new directory, for example `python3 tools/preserve.py fetch data/next`.
 If a file is corrupt, retain that copy and use a new directory or restore from a
 known good backup. Never regenerate checksums to silence a failure.
 
+## Extras snapshot
+
+`extras.lock.json` pins the M5C Marlin source, eufyMake's PrusaSlicer vendor
+profiles and the AnkerMake Studio source (about 170 MB). It is sealed
+separately, so existing snapshots of `sources.lock.json` still verify.
+
+    python3 tools/preserve.py fetch --lock extras.lock.json
+    python3 tools/preserve.py verify --lock extras.lock.json
+
+The default directory is `data/extras`. Give a directory before `--lock` to use
+another one.
+
 ## Verify or restore without a network
 
 Extract the recovery ZIP into data/ so data/snapshot/SHA256SUMS exists. Run

@@ -90,11 +90,23 @@ def verify(root, lock, sealing=False):
     return sums
 
 
+def use_lock(path):
+    """Select the lock file. Each lock seals its own snapshot directory."""
+    global LOCK
+    LOCK = path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["fetch", "verify"])
-    parser.add_argument("directory", type=Path, nargs="?", default=ROOT / "data/snapshot")
+    parser.add_argument("directory", type=Path, nargs="?", default=None)
+    parser.add_argument("--lock", type=Path, default=LOCK,
+                        help="source lock to use, e.g. extras.lock.json")
     args = parser.parse_args()
+    use_lock(args.lock.resolve())
+    if args.directory is None:
+        args.directory = ROOT / ("data/snapshot" if LOCK.name == "sources.lock.json"
+                                 else "data/" + LOCK.stem.split(".")[0])
     try:
         {"fetch": fetch, "verify": verify}[args.action](
             args.directory.resolve(), json.loads(LOCK.read_text()))

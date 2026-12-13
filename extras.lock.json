@@ -1,0 +1,8 @@
+{
+  "sources": {
+    "eufymake/eufyMake-Marlin-M5C": "3eacc74d11069c704bcb75ab1146461fcda0084f",
+    "eufymake/eufyMakePrusaSlicer-settings": "045392131c12aec6b0952b5aa8c2cfd1a148d5a1",
+    "eufymake/eufyMake-PrusaSlicer-Release": "bcad0b7e484c31362be2de4c4ab8620f59b69650"
+  },
+  "assets": {}
+}
