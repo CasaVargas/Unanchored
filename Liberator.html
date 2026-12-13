@@ -798,6 +798,101 @@
         #railNote { display:none; }
         body[data-slicer] main, body[data-slicer] header > div { padding:0 16px; }
       }
+      /* The Print page. docs/design.md, "The Print page". */
+      body[data-slicer] .liveGrid > div, body[data-slicer] #brokerSetup { background:#FFFFFF; border:0; border-radius:14px; padding:22px 24px; }
+      body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
+      body[data-nav="print"] #feedBox { grid-column:1 / -1; order:-1; }
+      #jobHead { align-items:flex-start; gap:16px; flex-wrap:wrap; }
+      #jobTitle { font-size:24px; letter-spacing:-0.4px; overflow-wrap:anywhere; }
+      #jobHead .mini { margin-top:4px; }
+      #printActions { gap:10px; flex-wrap:wrap; }
+      #printActions button { min-height:44px; padding:0 20px; background:#FFFFFF; border-color:var(--ink); }
+      #printActions #stop { border-color:#A3260B; }
+      #jobNumbers { margin-top:20px; align-items:baseline; gap:12px; flex-wrap:wrap; }
+      #jobNumbers .group { align-items:baseline; gap:14px; color:#47505A; font-size:16px; }
+      #actualProgress { font-size:56px; font-weight:600; letter-spacing:-2px; line-height:1; color:var(--ink); }
+      #actualLayer { font-weight:500; color:var(--ink); }
+      #jobLeft { font-size:16px; }
+      #printRuler { position:relative; height:40px; margin-top:14px; border-radius:4px; --p:0%;
+        background:repeating-linear-gradient(90deg, #C3CAD0 0 1px, transparent 1px 10%),
+          repeating-linear-gradient(90deg, #DDE2E6 0 1px, transparent 1px 2%), #F1F3F5; }
+      #printRuler i { position:absolute; left:0; top:0; bottom:0; width:var(--p); background:var(--orange); border-radius:4px 0 0 4px; }
+      #printRuler u { position:absolute; left:var(--p); top:-5px; bottom:-5px; width:3px; margin-left:-1px; background:var(--ink); }
+      #feedBox .stats b { font-size:24px; font-weight:600; }
+      #feedBox .stats small { display:block; margin-top:4px; color:#47505A; font-size:13px; }
+      #cameraOff { display:grid; place-content:center; justify-items:center; gap:14px; min-height:260px; background:var(--screen) !important; color:#D5DBE0; }
+      #cameraOff button { background:transparent; color:#FFFFFF; border-color:#6F7A85; }
+      #cameraBox:not([hidden]) ~ #cameraOff { display:none; }
+      body[data-slicer] #cameraBox { background:var(--screen); color:#D5DBE0; }
+      #cameraBox .mini { color:#D5DBE0; }
+      @media (max-width: 980px) { body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,1fr); } }
+      body[data-slicer] #lanPanel { background:transparent; padding:0; overflow:visible; border-radius:0; border:0; }
+      body:not([data-slicer]) #fileTools { padding:14px 25px 14px; }
+      /* One layout for every served page. docs/design.md, "Grid and forms". */
+      body[data-slicer] main { max-width:1200px; margin:0; padding:0 40px 56px; }
+      body[data-slicer] .intro { margin:36px 0 20px; }
+      body[data-slicer] .intro p { font-size:15px; line-height:1.5; max-width:72ch; margin-top:6px; }
+      body[data-slicer] #lanPanel { margin-bottom:16px; }
+      #printerBar { background:#FFFFFF; border-radius:14px; padding:14px 20px; }
+      #printerBar .group { flex-wrap:wrap; gap:10px; margin:0; }
+      #printerBar #liveTools { margin-top:14px; padding-top:14px; border-top:1px solid #E1E5E8; }
+      #linkState { margin:0 0 0 auto; text-align:right; }
+      #videoHint { margin:12px 4px 0; }
+      body[data-slicer] .liveGrid { grid-template-columns:minmax(0,1fr); gap:16px; margin-top:16px; }
+      body[data-slicer] .liveGrid > div { margin-top:0; }
+      body[data-nav="control"] .liveGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
+      #actualProgress[data-none] { font-size:20px; font-weight:500; letter-spacing:0; color:#47505A; }
+      body[data-slicer] #overview { grid-template-columns:minmax(0,1fr); gap:16px; }
+      body[data-slicer]:not(.empty) #overview:has(#jobInfo:not([hidden])) { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); }
+      body[data-slicer] #view { background:transparent; border-radius:0; overflow:visible; padding:0 !important; gap:16px; }
+      body[data-slicer] #view > [data-page] { background:#FFFFFF; border-radius:14px; padding:22px 24px !important; margin:0; }
+      /* Files: the heading and its two buttons are one card, the viewer is one card. */
+      body[data-slicer] #view > #prepare { order:-3; border-radius:14px 14px 0 0; padding-bottom:0 !important; }
+      body[data-slicer] #view > #fileTools { order:-2; margin-top:0 !important; }
+      body[data-slicer].empty #view > #fileTools { margin-top:-16px !important; border-radius:0 0 14px 14px; padding-top:16px !important; }
+      body[data-slicer] #view > #viewtop { order:-1; border-radius:14px 14px 0 0; }
+      body[data-slicer] #view > #scene { order:-1; margin-top:-16px; border-radius:0; padding:0 !important; background:var(--screen); }
+      body[data-slicer] #view > #scrub { order:-1; margin-top:-16px; border-radius:0 0 14px 14px; }
+      body[data-slicer] #view > #snapshot { order:-1; }
+      /* Panels: title, one line of help, then rows on a 12 px rhythm. */
+      body[data-slicer] main h3 { font-size:17px; letter-spacing:-0.2px; }
+      body[data-slicer] main .row { gap:12px; }
+      body[data-slicer] main .mini { font-size:13.5px; line-height:1.5; max-width:78ch; }
+      body[data-slicer] .liveGrid > div > p, body[data-slicer] #view > div > p { margin:6px 0 0; }
+      body[data-slicer] .liveGrid > div > .row ~ .row, body[data-slicer] #view > div > .row ~ .row { margin-top:24px !important; padding-top:22px; border-top:1px solid #E1E5E8; }
+      body[data-slicer] .liveGrid .group, body[data-slicer] #view .group { flex-wrap:wrap; gap:10px; margin-top:12px !important; align-items:center; }
+      body[data-slicer] #jobNumbers .group, body[data-slicer] #printActions { margin-top:0 !important; }
+      body[data-slicer] main input:not([type="checkbox"]):not([type="range"]):not([type="file"]), body[data-slicer] main select {
+        height:40px; padding:0 12px; box-sizing:border-box; background:#F4F6F7; color:inherit;
+        border:1px solid #C9D0D6; border-radius:8px; font:inherit; font-size:14px; max-width:100%; }
+      body[data-slicer] main input[type="number"] { width:96px !important; }
+      body[data-slicer] main input:not([type]), body[data-slicer] main input[type="password"] { width:260px; }
+      body[data-slicer] main select { min-width:150px; }
+      body[data-slicer] main textarea { background:#F4F6F7; border:1px solid #C9D0D6; border-radius:8px; padding:10px 12px; }
+      body[data-slicer] main label { display:inline-flex; align-items:center; gap:8px; color:#3B434C; font-size:14px; }
+      body[data-slicer] main input[type="checkbox"] { width:16px !important; height:16px; margin:0; accent-color:#15181C; flex:none; }
+      /* Number rows: name, field, unit, then the button at the right edge. */
+      #heatBox form.group, #tuneBox form.group { display:grid; grid-template-columns:minmax(0,1fr) auto; border-bottom:0; padding:0; }
+      #heatBox form.group > label, #tuneBox form.group > label { display:grid; grid-template-columns:64px 96px auto; justify-content:start; }
+      #heatBox form.group > button, #tuneBox form.group > button, #heatFanForm > button { min-width:104px; justify-content:center; }
+      #heatBox #heatFanForm { grid-template-columns:64px minmax(0,1fr) 48px auto; }
+      #heatFanValue { text-align:right; }
+      #heatPreset { flex:1 1 150px; }
+      #moveJog { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:280px; }
+      #moveJog button { justify-content:center; }
+      #consoleForm { flex-wrap:nowrap !important; }
+      #consoleLine { flex:1 1 auto; width:auto !important; }
+      #notifyEvents { gap:8px 18px !important; }
+      #spoolName { flex:0 1 260px; }
+      #calTest { flex:0 1 320px; }
+      #profA, #profB { flex:1 1 260px; }
+      body[data-slicer] .foot, body[data-slicer] footer { margin-top:20px; }
+      @media (max-width: 980px) {
+        body[data-nav="control"] .liveGrid, body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,1fr); }
+        body[data-slicer] main { padding:0 16px 40px; }
+        #linkState { margin-left:0; text-align:left; flex-basis:100%; }
+      }
     </style>
   </head>
   <body>
@@ -858,13 +953,14 @@
         <p id="untested" class="mini" data-page="print control files settings">Printer control has only been tested in simulation. Stay near the printer the first time you use a control.</p>
       </div>
       <section class="card pad" hidden id="lanPanel" data-page="print control files settings">
-        <div class="group" style="flex-wrap:wrap">
+        <div id="printerBar">
+        <div class="group">
           <select id="printers" aria-label="Saved M5"></select>
           <button class="primary" id="connectM5">Connect</button>
           <button id="addM5">Add or update M5</button>
+          <p id="linkState" class="mini" role="status"></p>
         </div>
-        <p id="linkState" class="mini" role="status" style="margin:12px 0 0"></p>
-        <div id="liveTools" class="group" data-page="print" style="flex-wrap:wrap;margin-top:18px">
+        <div id="liveTools" class="group" data-page="print">
           <button id="cameraToggle">Open camera</button>
           <select id="broker" aria-label="Telemetry source">
             <option value="local">Local MQTT</option>
@@ -872,6 +968,7 @@
           </select>
           <button id="watchToggle">Monitor</button>
           <button id="manageBroker">Broker setup</button>
+        </div>
         </div>
         <div id="brokerSetup" hidden data-page="print settings">
           <div class="row"><h3>Local MQTT</h3><span id="brokerHealth" class="tag">Checking…</span></div>
@@ -889,21 +986,33 @@
             <div class="row"><h3>Camera</h3><span id="videoState" class="mini" role="status"></span></div>
             <img hidden id="videoFrame" alt="Live M5 camera">
           </div>
+          <div id="cameraOff" data-page="print">
+            <p>The camera is off.</p>
+            <button id="cameraOn">Open camera</button>
+          </div>
           <div id="feedBox" hidden data-page="print">
-            <div class="row"><h3>Printer status</h3><span id="mqttState" class="mini"></span></div>
+            <div class="row" id="jobHead">
+              <div>
+                <h2 id="jobTitle">No print running</h2>
+                <p class="mini">Printer says: <b id="actualState">Unknown</b></p>
+              </div>
+              <div id="printActions" class="group">
+                <button disabled id="pause">Pause</button>
+                <button disabled id="resume">Resume</button>
+                <button disabled id="stop">Stop print</button>
+              </div>
+            </div>
+            <div class="row" id="jobNumbers">
+              <div class="group"><b id="actualProgress">—</b><span>Layer <b id="actualLayer">—</b></span></div>
+              <span id="jobLeft" role="status"></span>
+            </div>
+            <div id="printRuler" role="img" aria-label="No progress reported"><i></i><u></u></div>
             <div class="stats">
-              <div><span>Nozzle</span><b id="actualNozzle">—</b></div>
-              <div><span>Bed</span><b id="actualBed">—</b></div>
-              <div><span>Layer</span><b id="actualLayer">—</b></div>
+              <div><span>Nozzle</span><b id="actualNozzle">—</b><small id="targetNozzle"></small></div>
+              <div><span>Bed</span><b id="actualBed">—</b><small id="targetBed"></small></div>
+              <div><span>Connection</span><b id="mqttState" style="font-size:14px;font-weight:500"></b></div>
             </div>
-            <div class="row detail"><span>Print state</span><b id="actualState">Unknown</b></div>
-            <div class="row detail"><span>Progress</span><b id="actualProgress">—</b></div>
-            <div id="printActions" class="group" style="flex-wrap:wrap;margin-top:14px">
-              <button disabled id="pause">Pause</button>
-              <button disabled id="resume">Resume</button>
-              <button disabled id="stop">Stop print</button>
-            </div>
-            <label class="mini" style="display:block;margin-top:10px"><input id="stopCool" type="checkbox" checked> Send Cooldown after Stop</label>
+            <label class="mini" style="display:block;margin-top:16px"><input id="stopCool" type="checkbox" checked> Cool down after a stop</label>
             <p class="mini">There is no emergency stop here. Stop can take a while. The power switch is the only fast stop.</p>
             <details class="mini"><summary>Testing</summary>
               <label>Command form <select id="jobForm" aria-label="Print control command form">
@@ -999,7 +1108,7 @@
             <p id="filesNote" class="mini" role="status"></p>
           </div>
           <div id="tuneBox" hidden data-page="print">
-            <div class="row"><h3>Live tuning</h3></div>
+            <div class="row"><h3>Tune while it prints</h3></div>
             <form id="tuneSpeedForm" class="group">
               <label>Speed <input id="tuneSpeed" type="number" min="10" max="300" step="1" value="100" inputmode="numeric" aria-label="Speed override in percent"> %</label>
               <button>Set speed</button>
@@ -1151,7 +1260,7 @@
           </div>
         </div>
       </div>
-      <div class="grid" id="overview" data-page="files filament profiles history settings">
+      <div class="grid" id="overview" data-page="print files filament profiles history settings">
         <section class="card view" id="view">
           <div class="row viewtop" id="viewtop" data-page="files">
             <div>
@@ -1172,7 +1281,7 @@
             <h2>Prepare a job</h2>
             <p class="mini">Slice an STL for transfer or open existing G-code for inspection.</p>
           </div>
-          <div id="uploadsBox" hidden data-page="files" style="padding:12px 5% 0">
+          <div id="uploadsBox" hidden data-page="files">
             <div class="row"><h3>File library</h3><span class="tag">Never starts a print</span></div>
             <p class="mini">Files your slicer uploads, or that you copy into data/uploads, are kept on this computer. Set the slicer's upload host to OctoPrint at <b id="uploadHost"></b> with the API key below. Times and filament are the slicer's estimates.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1182,7 +1291,7 @@
             </div>
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
-          <div id="haBox" hidden data-page="settings" style="padding:12px 5% 0">
+          <div id="haBox" hidden data-page="settings">
             <div class="row"><h3>Home Assistant</h3><span class="tag" id="haTag">Off</span></div>
             <p class="mini">Publishes read-only sensors to your own MQTT broker, the one Home Assistant uses. No control entities. No serial number or device ID is sent. Values only flow while Monitor is on.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1201,7 +1310,7 @@
             </div>
             <p id="haNote" class="mini" role="status"></p>
           </div>
-          <div id="spoolBox" hidden data-page="filament" style="padding:12px 5% 0">
+          <div id="spoolBox" hidden data-page="filament">
             <div class="row"><h3>Filament spools</h3><span class="tag">Estimates</span></div>
             <p class="mini">A ledger on this computer. When Monitor sees a print end, the slicer's filament length for that file comes off the active spool. Weigh a spool and use Measure to correct it.</p>
             <div id="spoolRows" class="mini"></div>
@@ -1221,7 +1330,7 @@
             </div>
             <p id="planNote" class="mini" role="status"></p>
           </div>
-          <div id="lapseBox" hidden data-page="print" style="padding:12px 5% 0">
+          <div id="lapseBox" hidden data-page="print">
             <div class="row"><h3>Timelapse</h3><span class="tag" id="lapseTag">Off</span></div>
             <p class="mini">Saves camera frames on this computer while the camera view is open, then makes a video with FFmpeg. M5 only. Nothing is sent to the printer and the head is not parked for a frame.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1233,7 +1342,7 @@
             <p id="lapseNote" class="mini" role="status"></p>
             <div id="lapseRows" class="mini"></div>
           </div>
-          <div id="histBox" hidden data-page="history" style="padding:12px 5% 0">
+          <div id="histBox" hidden data-page="history">
             <div class="row"><h3>Print history</h3><span class="tag">Recorded while Monitor is on</span></div>
             <p class="mini">A log of prints seen while Monitor was running, kept on this computer. The printer does not say why a print ended, so a failed print and a cancelled one both show as "ended early".</p>
             <p id="histTotals" class="mini"></p>
@@ -1261,7 +1370,7 @@
             </div>
             <p id="notifyNote" class="mini" role="status"></p>
           </div>
-          <div id="calBox" hidden data-page="profiles" style="padding:12px 5% 0">
+          <div id="calBox" hidden data-page="profiles">
             <div class="row"><h3>Calibration kit</h3><span class="tag">Untested prints</span></div>
             <p class="mini">Makes a calibration print as a G-code file in the file library. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1291,7 +1400,7 @@
               </div>
             </div>
           </div>
-          <div id="profBox" hidden data-page="profiles" style="padding:12px 5% 0">
+          <div id="profBox" hidden data-page="profiles">
             <div class="row"><h3>Profile studio</h3><span class="tag">Changes only your presets</span></div>
             <p class="mini">See where each slicer setting comes from, compare two presets, or make your own from one. Reads presets on this computer. To add more, copy them into data/profiles.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1331,7 +1440,7 @@
             </div>
             <div id="profOut" class="mini" style="max-height:420px;overflow:auto"></div>
           </div>
-          <div id="fileTools" class="group" data-page="files" style="padding:12px 5% 0">
+          <div id="fileTools" class="group" data-page="files">
             <button class="primary" id="sliceMenu" hidden>Slice STL</button>
             <button class="primary" id="openJob">Open G-code</button>
             <input hidden type="file" id="gcode" accept=".gcode,.gco,.gc" />
@@ -2117,16 +2226,35 @@
       }
       function renderReadings(values = {}) {
         const fmt = (v, unit) => v == null ? "—" : v + unit;
-        const heat = (now, goal) => fmt(now, " °C") + (goal ? " → " + goal + " °C" : "");
-        $("actualNozzle").textContent = heat(values.nozzle_c, values.nozzle_target_c);
-        $("actualBed").textContent = heat(values.bed_c, values.bed_target_c);
+        const goal = (now, target) => now == null ? "" : target ? "set to " + target + " °C" : "heater off";
+        $("actualNozzle").textContent = fmt(values.nozzle_c, " °C");
+        $("actualBed").textContent = fmt(values.bed_c, " °C");
+        $("targetNozzle").textContent = goal(values.nozzle_c, values.nozzle_target_c);
+        $("targetBed").textContent = goal(values.bed_c, values.bed_target_c);
         $("actualLayer").textContent = values.layer ?? "—";
         $("actualState").textContent = values.print_state || "Unknown";
-        $("actualProgress").textContent = fmt(values.reported_progress_pct, "%");
+        const none = values.reported_progress_pct == null;
+        $("actualProgress").textContent = none ? "No progress reported yet" : values.reported_progress_pct + "%";
+        $("actualProgress").toggleAttribute("data-none", none);
         $("pause").disabled = values.print_state !== "printing";
         $("resume").disabled = values.print_state !== "paused";
         $("stop").disabled = $("pause").disabled && $("resume").disabled;
       }
+      function renderJob(job, values = {}) {
+        const pct = values.reported_progress_pct, known = typeof pct === "number";
+        const active = values.print_state === "printing" || values.print_state === "paused";
+        $("printRuler").style.setProperty("--p", (known ? Math.max(0, Math.min(100, pct)) : 0) + "%");
+        $("printRuler").setAttribute("aria-label", known ? "Print progress " + pct + " percent" : "No progress reported");
+        $("jobTitle").textContent = !active ? "No print running"
+          : job && job.name ? job.name.replace(/\.gcode$/i, "").replace(/_/g, " ") : "Print in progress";
+        const left = job && job.time_left_s;
+        if (active && typeof left === "number") {
+          const h = Math.floor(left / 3600), m = Math.round(left % 3600 / 60);
+          const done = new Date(Date.now() + left * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+          $("jobLeft").textContent = "About " + (h ? h + " h " : "") + m + " min left, done near " + done;
+        } else $("jobLeft").textContent = "";
+      }
+      $("cameraOn").onclick = () => $("cameraToggle").click();
       function closeLive(camera, message = "") {
         const session = camera ? video : feed;
         if (!session) return;
@@ -2140,6 +2268,7 @@
         } else {
           feed = null;
           renderReadings();
+          renderJob();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
           $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = true;
@@ -2195,6 +2324,7 @@
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
               renderReadings(data.values);
+              renderJob(data.print, data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
           } catch (e) {
@@ -2721,7 +2851,7 @@
         document.body.classList.toggle("empty", empty);
         if (empty) {
           $("mode").textContent = "Local slicer";
-          $("subtitle").textContent = "Connect · Slice · Preview · Print";
+          $("subtitle").textContent = "Nothing is sent to the printer until you press a button.";
         }
       }
       if (document.body.dataset.slicer) {

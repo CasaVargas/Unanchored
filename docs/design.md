@@ -57,11 +57,50 @@ it before changing the page.
 | History | Print history, notifications |
 | Settings | Local broker, firmware settings, Home Assistant |
 
+## The Print page
+
+Top to bottom, as in the Bench mockup:
+
+1. **Toolbar.** Printer picker, Connect, camera, Monitor and broker setup.
+   It sits on the page, not in a card.
+2. **Job panel.** The file name, with Pause, Resume and Stop print beside
+   it. Below: the percentage in 56 px, the layer, and the time left. Then
+   the **progress ruler**: a scale with a tick every 2% and a heavier tick
+   every 10%, filled in orange up to a black marker. Then nozzle and bed
+   temperature with their targets.
+3. **Camera** on the left and **Tune while it prints** on the right. With
+   the camera closed, a dark screen with an Open camera button holds its
+   place.
+4. **Timelapse.**
+
+Time left is an estimate: the slicer's time for a library file scaled by
+progress, else the pace so far when Liberator saw the print start. With
+neither, nothing is shown. The file name is only known for a print that
+Liberator started.
+
+## Grid and forms
+
+Every served page uses the same rules.
+
+- Content starts 40 px from the rail and is at most 1200 px wide.
+- A panel is a white card with 22 px by 24 px padding. Cards sit 16 px
+  apart. Nothing is indented inside a card.
+- A card starts with its title, then one line of help, then rows 12 px
+  apart. A second topic in the same card gets a rule above its title.
+- Fields and buttons are 40 px high. Number fields are 96 px wide. Text
+  fields are 260 px wide unless they fill the row.
+- A row that sets one number reads name, field, unit, with its button at
+  the right edge. Names and fields line up down the card.
+- The printer bar is one card: picker, Connect, add, and the link status at
+  the right. On Print it has a second row for camera and Monitor.
+- Move and heat is two equal columns. Other pages are one column.
+
 Opened from disk with no server, the page has no rail. It is the offline
 report and G-code viewer, in the same colours.
 
 ## Status
 
-The first pass applies the colours, the rail and the page grouping to the
-existing panels. Not done yet: rewording every panel, the progress ruler,
-a printer picker in the rail, and a phone-first pass.
+Done: colours, the rail, page grouping, and the Print page. Not done yet:
+rewording every panel, a temperature history chart on the Print page
+(the served page has none), a printer picker in the rail, stepper buttons for
+tuning, and a phone-first pass.
