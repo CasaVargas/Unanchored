@@ -85,7 +85,8 @@ milestones on GitHub.
       and is shown as the Z offset. Nothing tested during a print.
 - [x] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
       over MQTT on a real M5. Untested on hardware.
-- [ ] 7 (#15) Console and macros with the denylist on by default.
+- [x] 7 (#15) Console and macros with the denylist on by default. Typed
+      sends, unlock and macros are untested on hardware.
 - [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
 - [ ] 10 (#18) Host file library with a metadata card.

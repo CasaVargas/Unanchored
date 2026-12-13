@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, levelling, live, motion, transport, tuning
+from tools import broker, console, control, levelling, live, macros, motion, transport, tuning
 import os
 import re
 import subprocess
@@ -159,8 +159,8 @@ class Handler(BaseHTTPRequestHandler):
                 wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
                 held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
                 self.server.console = held
-            if (self.path in ("/printer/motion", "/printer/tuning", "/printer/levelling")
-                    and body.get("action") != "status"
+            if (self.path != "/printer/probe" and body.get("action") not in ("macros", "save-macro", "delete-macro")
+                    and (body.get("action") != "status" or body.get("refresh"))
                     and "print_state" not in state["values"]):
                 # The M5 reports its state only on change. Ask once, then wait briefly.
                 feed.query(target)
@@ -210,10 +210,33 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Confirm the probe.")
                 result = held[1].probe(printing)
             else:
-                line = body.get("line")
-                if not isinstance(line, str) or len(line) > 80:
-                    raise ValueError("Enter one short command.")
-                result = held[1].ask(line, printing)
+                action = body.get("action") or "send"
+                busy = leveller[1].running(state["values"])
+                if action == "status":
+                    result = {"unlocked": held[1].unlocked(), "macros": macros.listing()}
+                elif action == "unlock":
+                    result = held[1].unlock(body.get("word"))
+                elif action == "lock":
+                    result = held[1].lock()
+                elif action == "save-macro":
+                    result = {"macros": macros.save(body.get("name"), body.get("macro"))}
+                elif action == "delete-macro":
+                    result = {"macros": macros.delete(body.get("name"))}
+                elif action == "run-macro":
+                    if busy:
+                        raise motion.Refused("Levelling is running. Nothing was sent.")
+                    held[1].unlocked()
+                    result = macros.run(held[1].link, body.get("name"), body.get("inputs"), printing,
+                                        body.get("confirm"))
+                elif action == "send":
+                    line = body.get("line")
+                    if not isinstance(line, str) or len(line) > 80:
+                        raise ValueError("Enter one short command.")
+                    # While levelling runs only the five reads go out.
+                    result = (held[1].ask(line, printing) if busy
+                              else held[1].send(line, printing, body.get("confirm")))
+                else:
+                    raise ValueError("Unknown console action.")
         elif self.path == "/printer/list":
             result = {"printers": db.listing()}
         elif self.path in ("/printer/check", "/printer/save", "/printer/forget"):

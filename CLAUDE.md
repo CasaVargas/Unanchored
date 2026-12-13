@@ -18,7 +18,9 @@ feature works.
     command. `transport.py` one guarded, never-retried command path. Every
     new control goes through both. `docs/safety.md` describes the rules.
     Change the table and the doc together.
-  - `console.py` read-only G-code console and probe report. Five reads only.
+  - `console.py` guarded G-code console with a timed unlock, and the probe
+    report. `macros.py` saved macros in `data/macros.json`. Unlock never
+    applies to a macro.
   - `control.py` nozzle, bed and fan control with host-side presets.
   - `motion.py` home, jog and motors off. Position comes from `M114` only.
   - `tuning.py` speed, flow, Z babystep and save. The Z total is host-side.
