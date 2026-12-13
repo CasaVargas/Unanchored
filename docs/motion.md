@@ -21,9 +21,10 @@ on 2026-12-13, with the owner at the printer. Results are below.
   the printer had stopped.
 - Liberator reported the position 60 seconds after sending, about 6 seconds
   after the printer stopped.
-- `G90` then `G1 Z12 F600` raised the head from Z 2 to Z 12. `M114` showed
-  Z 12 on the next read.
-- `M84` was accepted. Liberator then showed the position as unknown.
+- `G90` then `G1 Z12 F600`: `M114` showed Z 12 on the next read, and the
+  owner saw the head rise about 10 mm.
+- `M84` was accepted and the owner saw the motors release. Liberator then
+  showed the position as unknown.
 - Before each step the status query reported the printer idle.
 
 Two mistakes in the first version showed up in the first home and were
