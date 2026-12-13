@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
+from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -312,6 +312,24 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path in ("/printer/history", "/printer/notify"):
+            tracker, notifier = getattr(self.server, "tracker", None), getattr(self.server, "notifier", None)
+            if not tracker or not notifier:
+                raise ValueError("History is not running on this server.")
+            action = body.get("action")
+            if self.path == "/printer/history" and action == "list":
+                result = {"rows": tracker.history.rows(100), "totals": tracker.history.totals(),
+                          "now": tracker.current()}
+            elif self.path == "/printer/notify" and action == "status":
+                result = notifier.public()
+            elif self.path == "/printer/notify" and action == "save":
+                result = notifier.save(body.get("settings"))
+            elif self.path == "/printer/notify" and action == "test":
+                if not notifier.send("test", wait=True):
+                    raise ValueError("Turn on a target and save first.")
+                result = notifier.public()
+            else:
+                raise ValueError("Unknown history action.")
         elif self.path == "/printer/calibration":
             action, model = body.get("action"), body.get("model") or "m5"
             if action == "make":
@@ -436,7 +454,8 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration")
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
+                           "/printer/history", "/printer/notify")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -475,6 +494,8 @@ if __name__ == "__main__":
         print("Liberator slicer at", url, flush=True)
         server.camera = live.Camera()
         server.feed = live.Feed()
+        server.notifier = notify.Notifier()
+        server.tracker = server.feed.watcher = history.Tracker(emit=server.notifier.send)
         from contextlib import ExitStack
         with ExitStack() as stack:
             try:

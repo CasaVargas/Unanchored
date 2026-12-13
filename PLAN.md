@@ -102,7 +102,8 @@ milestones on GitHub.
 - [x] 15 (#23) Profile studio: edit and export. No slicer has imported an
       export yet.
 - [x] 16 (#24) Calibration kit. No generated file has been printed.
-- [ ] 17 (#25) Notifications and history.
+- [x] 17 (#25) Notifications and history. Replayed telemetry only. Records
+      only while Monitor is on.
 - [ ] 18 (#26) Timelapse.
 - [ ] 19 (#27) Spool ledger and print plan.
 - [ ] 20 (#28) Home Assistant, read-only.
