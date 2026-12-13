@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
 | [Read-only console](docs/console.md) | Five G-code reads from the dashboard, the probe report and the manual M5 checklist |
 | [Command safety](docs/safety.md) | Which commands Liberator sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
@@ -268,6 +269,9 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
   separate DNS routing to send notices locally. No automatic vendor fallback. The camera
   works independently. Pause, resume and stop require a matching print-state
   event less than 60 seconds old. Verify the result on the M5.
+- **Temperature and fan** appears once the monitor is subscribed. Heating
+  asks for confirmation. It is untested on a real M5. See the
+  [control guide](docs/control.md).
 - **Console** appears once the monitor is subscribed. It sends five read
   commands and nothing else. It is untested on a real M5. See the
   [console guide](docs/console.md).

@@ -77,7 +77,7 @@ milestones on GitHub.
 - [x] 1 (#9) Safety core and simulator: one command table, per-model limits,
       `experiments/printer_sim.py`, one transport interface.
 - [x] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
-- [ ] 3 (#11) Temperatures and fan, presets and Cooldown.
+- [x] 3 (#11) Temperatures and fan, presets and Cooldown.
 - [ ] 4 (#12) Move and home, with a homed interlock. A cut `G28` reply cannot
       confirm homing. Settle that first.
 - [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset. Send only. `M851`

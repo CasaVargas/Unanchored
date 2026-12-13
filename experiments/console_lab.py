@@ -1,4 +1,4 @@
-"""Try the read-only console in a browser against a simulated M5. No printer, no network.
+"""Try the console and temperature panel in a browser against a simulated M5. No printer, no network.
 
 Serves the dashboard on 127.0.0.1:4473 with one fake saved printer. Monitor
 connects to experiments/printer_sim.py instead of MQTT. Probe reports go to a
@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, live, printer_link as link, slicer
+from tools import console, control, live, printer_link as link, slicer
 
 SERIAL = "SIMULATED0000001"
 
@@ -34,8 +34,17 @@ class SimFeed(live.Feed):
         self.until = time.monotonic() + 30
         self.client = Mock()
         self.client.publish.side_effect = self.publish
-        self.values = {"nozzle_c": (time.monotonic(), 21.0), "bed_c": (time.monotonic(), 21.0)}
         return self
+
+    def current(self):
+        now = time.monotonic()
+        self.sim.advance((now - getattr(self, "ticked", now)) * 5)      # five times real speed
+        self.ticked = now
+        nozzle, bed = self.sim.temps["nozzle"], self.sim.temps["bed"]
+        return {"nozzle_c": round(nozzle[0], 1), "nozzle_target_c": nozzle[1],
+                "bed_c": round(bed[0], 1), "bed_target_c": bed[1], **self.extra}
+
+    extra = {}
 
     def publish(self, topic, packet, qos=0, retain=False):
         sent = json.loads(self.packet.call_args.args[1])
@@ -56,10 +65,11 @@ if __name__ == "__main__":
         ticket = db.action("check", {"ip": "192.168.1.10"})
         db.action("save", dict(ticket=ticket["ticket"], name="Simulated M5"))
         console.REPORTS = Path(tmp) / "reports"
+        control.PRESETS = Path(tmp) / "heat-presets.json"
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:
             server.registry, server.job, server.verified = db, None, None
             server.modules, server.camera = True, live.Camera()
-            server.feed = SimFeed(Sim())
+            server.feed = SimFeed(Sim(shipped=True))
             print("Console lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
             try:
                 server.serve_forever()

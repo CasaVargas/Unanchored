@@ -64,7 +64,9 @@ def clean(text):
 def finished(text):
     """A reply is whole when the answer is followed by Marlin's ok line."""
     lines = [line.strip() for line in clean(text).splitlines() if line.strip()]
-    return bool(lines) and lines[-1].lower() == "ok"
+    if not lines:       # a command with no answer: the queue status alone is the acknowledgement
+        return text.lstrip().lower().startswith("ok")
+    return lines[-1].lower() == "ok"
 
 
 class Link:

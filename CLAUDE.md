@@ -19,6 +19,7 @@ feature works.
     new control goes through both. `docs/safety.md` describes the rules.
     Change the table and the doc together.
   - `console.py` read-only G-code console and probe report. Five reads only.
+  - `control.py` nozzle, bed and fan control with host-side presets.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by

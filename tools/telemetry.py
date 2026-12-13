@@ -73,6 +73,9 @@ class Readings:
                 raw = event.get("currentTemp", event.get("value"))
                 if type(raw) is int and 0 <= raw <= 50000:
                     changes["nozzle_c" if cmd == 1003 else "bed_c"] = raw / 100
+                goal = event.get("targetTemp")
+                if type(goal) is int and 0 <= goal <= 50000:
+                    changes["nozzle_target_c" if cmd == 1003 else "bed_target_c"] = goal / 100
             elif cmd in (1000, 1001):
                 if cmd == 1000 and type(event.get("value")) is int:
                     changes["print_state"] = {1: "printing", 2: "paused", 3: "printing",

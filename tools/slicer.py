@@ -1,7 +1,8 @@
 """Local Mac STL slicer. Only the bundled dashboard can submit jobs.
 
 Also serves the printer routes for that dashboard, including a read-only
-G-code console (tools/console.py).
+G-code console (tools/console.py) and temperature and fan control
+(tools/control.py).
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +13,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, live, transport
+from tools import broker, console, control, live, transport
 import os
 import re
 import subprocess
@@ -144,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
-        elif self.path in ("/printer/console", "/printer/probe"):
+        elif self.path in ("/printer/console", "/printer/probe", "/printer/control"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -157,7 +158,17 @@ class Handler(BaseHTTPRequestHandler):
                 held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
                 self.server.console = held
             printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
-            if self.path == "/printer/probe":
+            if self.path == "/printer/control":
+                action = body.get("action")
+                if action == "presets":
+                    result = {"presets": control.presets()}
+                elif action == "save-preset":
+                    result = {"presets": control.save_preset(body.get("name"), body.get("nozzle"), body.get("bed"))}
+                elif action == "delete-preset":
+                    result = {"presets": control.delete_preset(body.get("name"))}
+                else:
+                    result = control.Control(held[1].link).run(action, body, printing, body.get("confirm"))
+            elif self.path == "/printer/probe":
                 if body.get("confirm") != "probe":
                     raise ValueError("Confirm the probe.")
                 result = held[1].probe(printing)
@@ -210,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
-                       "/printer/console", "/printer/probe")
+                       "/printer/console", "/printer/probe", "/printer/control")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
