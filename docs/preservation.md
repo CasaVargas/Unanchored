@@ -37,6 +37,34 @@ updating the hash.
 The default directory is `data/extras`. Give a directory before `--lock` to use
 another one.
 
+## Slicer snapshot
+
+`slicers.lock.json` pins OrcaSlicer 2.5.3 itself, so the slicer that carries the
+M5 and M5C profiles survives even if its downloads move. It holds the macOS
+universal disk image (about 365 MB), the Linux x86-64 AppImage built for Ubuntu
+24.04 (about 200 MB) and a path-limited export of the Anker profiles and
+license at the release commit `40c0512`, which is what those installers ship.
+It is a third lock with its own directory, `data/slicers`, so existing main and
+extras snapshots still verify.
+
+    python3 tools/preserve.py fetch --lock slicers.lock.json
+    python3 tools/preserve.py verify --lock slicers.lock.json
+
+Upstream publishes no checksums. The pinned SHA-256 values are of the files as
+downloaded from the GitHub release on 2026-12-13, so they prove the copy has
+not changed since capture, not who built it. No Windows installer is pinned.
+The project moved from `SoftFever/OrcaSlicer` to `OrcaSlicer/OrcaSlicer`. The
+old name still redirects, and the extras lock keeps it so its sealed snapshots
+stay valid. The profile export in the extras lock is from a newer development
+commit. It differs from the 2.5.3 export only in the vendor version number and
+the three machine `model_id` values.
+
+To install offline on a Mac, open
+`data/slicers/releases/OrcaSlicer/OrcaSlicer/v2.5.3/OrcaSlicer_Mac_universal_V2.5.3.dmg`
+and drag OrcaSlicer to Applications. On Linux, mark the AppImage executable and
+run it. To read the profiles without installing, extract
+`data/slicers/exports/OrcaSlicer/OrcaSlicer@40c05129f566f3aef354ef4f9a6b3761fc678365.tar`.
+
 ## Verify or restore without a network
 
 Extract the recovery ZIP into data/ so data/snapshot/SHA256SUMS exists. Run

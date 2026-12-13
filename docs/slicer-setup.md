@@ -66,6 +66,7 @@ Use a real M5 profile rather than inventing bed size / start-gcode:
 - **Cura:** built in (AnkerMake M5 / M5C), or `Ankermgmt/cura-ankermake-ce-profiles`.
 
 The Phase 0 backup includes the two Ankermgmt profile repositories. The extras
-snapshot adds `eufymake/eufyMakePrusaSlicer-settings`.
+snapshot adds `eufymake/eufyMakePrusaSlicer-settings`. The slicer snapshot
+(`slicers.lock.json`) keeps the OrcaSlicer 2.5.3 installers for macOS and Linux.
 For diagnostics run the [offline checks](offline.md). HTTP 409 on the
 printer status endpoint means the reference lacks a recent MQTT update.
