@@ -1,6 +1,10 @@
-# AnkerMake Liberator
+# Unanchored
 
-Liberator is for people who own an AnkerMake (now eufyMake) **M5 or M5C** and
+Formerly AnkerMake Liberator. "Anker" is German for anchor: this cuts the
+printer loose. Some file names, the repository, settings keys and MQTT topics
+still say `Liberator` so that existing setups keep working.
+
+Unanchored is for people who own an AnkerMake (now eufyMake) **M5 or M5C** and
 want to keep printing after the vendor's servers, apps and downloads are gone.
 Anker paused the line in 2025. The goal is a stock printer that works with no
 vendor account and no internet connection, including after a cold start or a
@@ -218,7 +222,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 
 | Guide | Read it for |
 |---|---|
-| [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
+| [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Unanchored covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
 | [Firmware settings](docs/firmware-settings.md) | Single-value changes to probe Z offset, linear advance and X/Y limits, with a guarded save and a local log. No reading. Simulator only so far |
 | [Files on the printer](docs/printer-files.md) | Listing onboard and USB files and starting one with a typed confirmation. Simulator only so far |
@@ -231,14 +235,14 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Calibration kit](docs/calibration.md) | Generated pressure advance, max flow and temperature tower prints. Untested on hardware |
 | [Profile studio](docs/profile-studio.md) | Where each slicer setting comes from, what differs between two presets, and making and exporting your own |
 | [File library](docs/file-library.md) | Stored G-code with the slicer's time, filament, layers and picture, the check result, Open and Delete |
-| [Slicer upload](docs/slicer-setup.md) | Sending from OrcaSlicer or PrusaSlicer to Liberator's own upload host, which stores and checks files and never prints |
+| [Slicer upload](docs/slicer-setup.md) | Sending from OrcaSlicer or PrusaSlicer to Unanchored's own upload host, which stores and checks files and never prints |
 | [Pause, resume and stop](docs/print-control.md) | What the three buttons send, why there is no emergency stop, the command form test, and the manual M5 checklist |
 | [Bed levelling](docs/levelling.md) | Starting auto levelling, progress, why there is no mesh view, and the manual M5 checklist |
 | [Live tuning](docs/tuning.md) | Speed and flow overrides, Z babystep, saving, what the numbers mean, and the manual M5 checklist |
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
 | [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
 | [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
-| [Command safety](docs/safety.md) | Which commands Liberator sends, confirms, or refuses, and the limits per model |
+| [Command safety](docs/safety.md) | Which commands Unanchored sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
 | [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
 | [Failure detection](docs/failure-detection.md) | Running the watcher |
@@ -285,7 +289,7 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
   use **Broker setup → Start broker** for local MQTT. The printer needs
   separate DNS routing to send notices locally. No automatic vendor fallback. The camera
   works independently. Pause, resume and stop require a matching print state
-  less than 60 seconds old, which Liberator asks the printer for. There is no
+  less than 60 seconds old, which Unanchored asks the printer for. There is no
   emergency stop. See the [print control guide](docs/print-control.md).
 - **Bed levelling** appears once the monitor is subscribed. It replaces the
   saved mesh and is untested on a real M5. See the
@@ -331,7 +335,7 @@ Check material, orientation, supports, and machine start/end commands before use
 
 ## Add an M5 on a Mac
 
-![Liberator printer setup](Setup-preview.png)
+![Unanchored printer setup](Setup-preview.png)
 
 Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/).
 In the project folder, double-click **Start-Liberator.command** or run
@@ -345,12 +349,12 @@ and open that address to start offline. Stop the separate live dashboard first
 if it's using port 4471.
 
 1. **Brand-new printer** walks you through the [official app pairing steps](https://support.eufymake.com/s/article/AnkerMake-App).
-   Liberator cannot provision stock Wi-Fi over Bluetooth yet. The app may require
+   Unanchored cannot provision stock Wi-Fi over Bluetooth yet. The app may require
    an account. Skip this step if the M5 is already on Wi-Fi.
 2. **Already connected** asks for the M5's private IPv4 address from your router.
-   Liberator sends a discovery request only to that IP on UDP 32108. A compatible
+   Unanchored sends a discovery request only to that IP on UDP 32108. A compatible
    reply cannot prove the model. Confirm the address belongs to your M5.
-3. Name the printer and save within two minutes. Liberator checks the identity
+3. Name the printer and save within two minutes. Unanchored checks the identity
    again. Use **Check now** to retry later. If DHCP changes the IP, add the new
    address to update the matching entry.
 
@@ -403,7 +407,7 @@ a separate registry in `data/printer-setup/`. Press Ctrl-C before restarting Doc
 
 ## Open the dashboard
 
-![Liberator demo with an interactive spiral vase and simulated M5 readings](Liberator-preview.png)
+![Unanchored demo with an interactive spiral vase and simulated M5 readings](Liberator-preview.png)
 
 Double-click [Liberator.html](Liberator.html) in your checkout or run
 `open Liberator.html` from Terminal on a Mac. It works offline with no server
@@ -444,7 +448,7 @@ connection still needs hardware validation.
 Start with [print quality](docs/print-quality.md) for slicer choice, the
 calibration order and fixes for adhesion, stringing, clogs and warping.
 [Profiles](profiles/README.md) has OrcaSlicer and PrusaSlicer presets with the
-Liberator upload host already set. Check a sliced file against the printer's
+Unanchored upload host already set. Check a sliced file against the printer's
 bed size and firmware limits before sending it.
 
     python3 tools/gcode_check.py part.gcode --model m5
@@ -456,7 +460,7 @@ and can pause a failing print through local MQTT, without the vendor app.
 [Firmware and Wi-Fi](docs/firmware-and-wifi.md) covers what can and can't be
 done without vendor servers, including USB-drive printing.
 
-[Pain points](docs/pain-points.md) tracks which common problems Liberator
+[Pain points](docs/pain-points.md) tracks which common problems Unanchored
 covers and what is still open.
 
 ## Phase 0 — Preserve
@@ -554,4 +558,4 @@ profiles, the eufyMake PrusaSlicer sources and Obico are AGPL-3.0. Cura is
 LGPL-3.0. The eufyMake Marlin source is published under the GPL. Keep those
 license files with any copy you make.
 
-Liberator is not affiliated with Anker, AnkerMake or eufyMake.
+Unanchored is not affiliated with Anker, AnkerMake or eufyMake.

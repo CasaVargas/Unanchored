@@ -218,7 +218,7 @@ class Guarded(unittest.TestCase):
             link.gcode("G1 X50", confirmed=True)
         self.assertEqual(sim.received.count("G1 X50"), 1)
         self.assertEqual(sim.position["X"], 50.0)               # the printer did act
-        self.assertEqual(link.state.position, {})               # Liberator no longer knows where
+        self.assertEqual(link.state.position, {})               # Unanchored no longer knows where
         with self.assertRaises(transport.Blocked):
             link.gcode("G1 X60", confirmed=True)
 

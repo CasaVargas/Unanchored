@@ -1,9 +1,9 @@
 """A simulated M5 or M5C for tests. In memory only, no sockets, no printer.
 
-It follows the published firmware source for the behaviour Liberator depends
+It follows the published firmware source for the behaviour Unanchored depends
 on: limits, homing rules, the 7 x 7 mesh, babystepping, settings in memory
 versus saved settings, commands that save as a side effect, and replies that
-arrive cut. It proves Liberator's logic. It cannot prove what a real printer
+arrive cut. It proves Unanchored's logic. It cannot prove what a real printer
 does, and shipped firmware may differ from the source.
 
     python3 experiments/printer_sim.py        # runs its own checks

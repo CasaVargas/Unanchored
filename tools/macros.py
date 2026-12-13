@@ -67,7 +67,7 @@ def clean(record, model="m5"):
         if verdict.action in (safety.NEVER, safety.UNLOCK):
             raise ValueError(f"Line {index} ({verdict.line}) cannot be in a macro. It {verdict.reason}.")
         if verdict.code == "G28" and index != len(entry["lines"]):
-            raise ValueError("A home (G28) must be the last line. Liberator cannot tell when homing ends.")
+            raise ValueError("A home (G28) must be the last line. Unanchored cannot tell when homing ends.")
     return entry
 
 

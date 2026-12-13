@@ -32,9 +32,9 @@ EVENTS = ("started", "paused", "resumed", "progress", "finished", "stopped", "en
 TARGETS = ("macos", "ntfy", "gotify", "webhook")
 TITLES = {"started": "Print started", "paused": "Print paused", "resumed": "Print resumed",
           "progress": "Print at {progress_pct:g}%", "finished": "Print finished", "stopped": "Print stopped",
-          "ended_early": "Print ended early", "bed_cooled": "Bed has cooled", "test": "Liberator test"}
+          "ended_early": "Print ended early", "bed_cooled": "Bed has cooled", "test": "Unanchored test"}
 NOTES = {"ended_early": "The printer does not say whether it failed or was cancelled.",
-         "stopped": "It ended after a stop sent from Liberator.",
+         "stopped": "It ended after a stop sent from Unanchored.",
          "bed_cooled": "The bed is below 35 °C.", "test": "Notifications are set up."}
 HOME_NAMES = (".local", ".lan", ".home.arpa", ".internal", ".localdomain")
 
@@ -163,7 +163,7 @@ class Notifier:
                 raise OSError
             subprocess.run(["/usr/bin/osascript", "-e", "on run argv", "-e",
                             "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",
-                            body, "Liberator: " + title], check=True, timeout=self.timeout, capture_output=True)
+                            body, "Unanchored: " + title], check=True, timeout=self.timeout, capture_output=True)
         elif target == "ntfy":
             self.post(f"{config['ntfy']['url']}/{config['ntfy']['topic']}", body.encode(),
                       {"Title": title.encode("ascii", "replace").decode(), "Content-Type": "text/plain; charset=utf-8"})

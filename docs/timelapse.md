@@ -1,6 +1,6 @@
 # Timelapse
 
-Liberator can save pictures from the M5's built-in camera during a print
+Unanchored can save pictures from the M5's built-in camera during a print
 and join them into a video. The M5C has no camera.
 
 **No real print has been captured yet.** Tests use made-up frames and a

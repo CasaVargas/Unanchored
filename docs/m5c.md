@@ -6,12 +6,12 @@ the checklist at the end and open an issue with what happened.
 
 ## What works in simulation
 
-- **Monitor and control over MQTT.** Liberator finds an M5C (`V8110`) in the
+- **Monitor and control over MQTT.** Unanchored finds an M5C (`V8110`) in the
   saved profile, reads its messages and builds one guarded link with M5C
   limits. Console, temperatures, motion, tuning, levelling, firmware
   settings, stored files and pause, resume and stop all use that link.
 - **M5C limits.** Nozzle 0 to 300 °C, bed 0 to 115 °C, and the M5C's own
-  travel. The firmware accepts 310 °C. Liberator stops at 300 like the
+  travel. The firmware accepts 310 °C. Unanchored stops at 300 like the
   vendor app.
 - **No camera, light or timelapse.** The M5C has none. The camera route
   refuses, and timelapse will not start while an M5C is monitored.

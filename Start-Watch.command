@@ -9,5 +9,5 @@ docker compose -f compose.watch.yaml up -d --build
 action=none
 read -r -p "Pause the print automatically when it looks like it is failing? [y/N] " answer
 case "$answer" in [yY]*) action=pause ;; esac
-notify='osascript -e "display notification \"$LIBERATOR_WATCH_EVENT ($LIBERATOR_WATCH_LEVEL)\" with title \"Liberator print watch\" sound name \"Basso\""'
+notify='osascript -e "display notification \"$LIBERATOR_WATCH_EVENT ($LIBERATOR_WATCH_LEVEL)\" with title \"Unanchored print watch\" sound name \"Basso\""'
 exec python3 tools/watch.py --liberator --on-failing "$action" --on-alert "$notify" "$@"

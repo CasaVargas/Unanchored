@@ -18,7 +18,7 @@ the printer's published data. Do not depend on a transparent broker substitute.
 
 ## Evidence and limits
 
-| Capability | Transport in the reference | Policy for Liberator |
+| Capability | Transport in the reference | Policy for Unanchored |
 | --- | --- | --- |
 | Discovery, camera | PPPP | Test independently on a previously configured M5 |
 | New file transfer | PPPP | Report transferred bytes separately from device acceptance |

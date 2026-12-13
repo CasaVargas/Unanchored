@@ -35,7 +35,7 @@ here.
 ## How a change is sent
 
 1. Pick a setting, type a value, press **Set…**.
-2. Liberator checks the range and shows the exact command and a warning.
+2. Unanchored checks the range and shows the exact command and a warning.
 3. After you confirm, the command is sent once.
 4. The panel says the printer answered, or that no reply came. It is never
    sent again by itself.

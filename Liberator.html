@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
     />
-    <title>Liberator · M5 monitor</title>
+    <title>Unanchored · M5 monitor</title>
     <script>
       // Theme: dark unless this browser chose light. Runs first so the page never flashes.
       try { if (localStorage.getItem("liberator-theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
@@ -918,7 +918,7 @@
           <path d="M17 1 33 9 17 17 1 9Z" fill="currentColor" />
           <path d="M1 14 17 22 33 14V20L17 28 1 20Z" fill="currentColor" opacity=".78" />
           <path d="M1 24 17 32 33 24V29L17 37 1 29Z" fill="currentColor" opacity=".48" /></svg
-        >Liberator
+        >Unanchored
       </div>
       <div id="railPages">
         <button data-go="print">Print</button>
@@ -947,7 +947,7 @@
               fill="currentColor"
               opacity=".48"
             /></svg
-          >Liberator
+          >Unanchored
         </div>
         <div class="group">
           <button id="preview">Try monitor</button
@@ -1122,7 +1122,7 @@
               <button id="filesGo" disabled>Start print</button>
               <button type="button" id="filesCancel">Cancel</button>
             </form>
-            <p class="mini">Starting heats and moves the printer. Clear the bed first. Liberator cannot delete files on the printer.</p>
+            <p class="mini">Starting heats and moves the printer. Clear the bed first. Unanchored cannot delete files on the printer.</p>
             <p id="filesNote" class="mini" role="status"></p>
           </div>
           <div id="tuneBox" hidden data-page="print">
@@ -1790,7 +1790,7 @@
         setTimeout(() => haCall({action:"status"}), 2500);
       };
       $("haRemove").onclick = () => {
-        if (confirm("Stop publishing and remove the Liberator sensors from Home Assistant?")) haCall({action:"remove", confirm:true}, "Removed. ");
+        if (confirm("Stop publishing and remove the Unanchored sensors from Home Assistant?")) haCall({action:"remove", confirm:true}, "Removed. ");
       };
       const metres = mm => (mm / 1000).toFixed(1) + " m";
       function spoolShow(r) {
@@ -1907,7 +1907,7 @@
           lapseCall({action:"start", mode:$("lapseMode").value, seconds:Number($("lapseSeconds").value), confirm:true});
       };
       $("lapseStop").onclick = () => lapseCall({action:"stop"});
-      const histWords = {finished:"Finished", stopped:"Stopped from Liberator", ended_early:"Ended early (failed or cancelled)", unknown:"End not seen"};
+      const histWords = {finished:"Finished", stopped:"Stopped from Unanchored", ended_early:"Ended early (failed or cancelled)", unknown:"End not seen"};
       const notifyWords = {started:"Started", paused:"Paused", resumed:"Resumed", progress:"25, 50, 75%", finished:"Finished", stopped:"Stopped", ended_early:"Ended early", bed_cooled:"Bed cooled"};
       const histSpan = s => s == null ? "–" : s < 60 ? "under a minute" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
       async function histLoad() {
@@ -2202,8 +2202,8 @@
           const info = await printerAPI("broker", {id:printers.value, action});
           $("brokerHealth").textContent = info.running ? "TLS verified" : "Offline";
           $("brokerNote").textContent = info.running
-            ? "Broker ready. Choose Local MQTT and Monitor to check for readings. Keep Liberator open for the LAN relay."
-            : "Start Docker Desktop, then start the broker. Liberator prepares private certificates automatically.";
+            ? "Broker ready. Choose Local MQTT and Monitor to check for readings. Keep Unanchored open for the LAN relay."
+            : "Start Docker Desktop, then start the broker. Unanchored prepares private certificates automatically.";
           $("brokerRoute").textContent = "Printer " + info.printer + " only · DNS " + info.domain + " → " + info.host +
             " · TCP 8789. DNS is managed separately.";
           $("stopBroker").disabled = !info.running;
@@ -2876,7 +2876,7 @@
         prepareView(true);
         $("localNote").textContent = "LAN video · Optional MQTT · Manual print start";
         $("leaveJob").textContent = "Close job";
-        document.title = "Liberator · M5 slicer";
+        document.title = "Unanchored · M5 slicer";
         $("lanPanel").hidden = false;
         loadPrinters().catch(e => $("linkState").textContent = e.message);
       }
@@ -3337,7 +3337,7 @@
           $("info").close();
         } catch {
           $("error").textContent =
-            "Choose a valid Liberator telemetry report up to 64 KB.";
+            "Choose a valid Unanchored telemetry report up to 64 KB.";
         }
       };
       new ResizeObserver(request).observe(canvas);

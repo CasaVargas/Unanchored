@@ -30,7 +30,7 @@ Pick a source, a type (filament, process or printer) and a preset, then
 it. The note above the table shows the chain of parents.
 
 A setting that no preset in the chain sets is not listed. The slicer uses
-its built-in default for it. Liberator does not know those defaults.
+its built-in default for it. Unanchored does not know those defaults.
 
 Problems are reported, not hidden:
 
@@ -58,7 +58,7 @@ Press **Show values** on a preset. The **Edit as my preset** form appears.
 3. Pick M5 or M5C limits and press **Save my preset**.
 
 Your preset inherits from the one you started with and stores only the
-settings you changed. It is saved under `data/profiles/mine`. Liberator
+settings you changed. It is saved under `data/profiles/mine`. Unanchored
 writes nowhere else.
 
 - A save is refused when a nozzle or bed temperature is above the firmware
@@ -80,7 +80,7 @@ menu. **No slicer has imported one of these files yet.**
 |---|---|---|
 | Export for OrcaSlicer, on your filament preset | `NAME.orca_filament` | That preset |
 | Export for OrcaSlicer, on your printer preset | `NAME.orca_printer` | That preset and all your OrcaSlicer filament and process presets |
-| Export PrusaSlicer bundle | `Liberator presets.ini` | All your PrusaSlicer presets |
+| Export PrusaSlicer bundle | `Unanchored presets.ini` | All your PrusaSlicer presets |
 
 The OrcaSlicer files follow the layout OrcaSlicer's own export writes, read
 from its source. Your preset still inherits from its parent, so the parent

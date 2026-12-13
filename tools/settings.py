@@ -43,7 +43,7 @@ SETTINGS = {
 def line_for(name, value):
     """The one G-code line for a setting and value. Raises ValueError outside the list or range."""
     if name not in SETTINGS:
-        raise ValueError("Not a setting Liberator changes.")
+        raise ValueError("Not a setting Unanchored changes.")
     label, unit, form, low, high, decimals, _ = SETTINGS[name]
     if type(value) not in (int, float) or value != value or not low <= value <= high:
         raise ValueError(f"{label} must be a number from {low:g} to {high:g}{' ' + unit if unit else ''}.")

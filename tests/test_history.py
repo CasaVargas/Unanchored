@@ -74,7 +74,7 @@ class Tracking(unittest.TestCase):
         self.events.clear()
         self.play([(4100, {"bed_c": 50.0}), (4200, {"bed_c": 50.0})] + [(4200 + 100 * n, {"bed_c": 40.0}) for n in range(1, 8)] +
                   [(5000, {"print_state": "printing"}), (5060, {"reported_progress_pct": 10.0}),
-                   (5100, {"print_state": "ended"})])                    # no stop from Liberator this time
+                   (5100, {"print_state": "ended"})])                    # no stop from Unanchored this time
         self.assertEqual(self.names(), ["started", "ended_early"])
         self.assertEqual([r["result"] for r in self.log.rows()], ["ended_early", "stopped"])
         self.assertEqual(self.log.totals()["finished"], 0)
@@ -202,7 +202,7 @@ class Notifying(unittest.TestCase):
         with patch.object(notify.sys, "platform", "darwin"), patch.object(notify.subprocess, "run") as run:
             self.notifier.send("finished", {"name": 'x"; do shell script "id'}, wait=True)
         args = run.call_args.args[0]
-        self.assertEqual((args[0], args[-2], args[-1]), ("/usr/bin/osascript", 'x"; do shell script "id', "Liberator: Print finished"))
+        self.assertEqual((args[0], args[-2], args[-1]), ("/usr/bin/osascript", 'x"; do shell script "id', "Unanchored: Print finished"))
         self.assertNotIn("shell", " ".join(args[:-2]))
         with patch.object(notify.sys, "platform", "linux"), patch.object(notify.subprocess, "run") as run:
             self.notifier.send("finished", {}, wait=True)

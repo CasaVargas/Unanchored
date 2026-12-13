@@ -19,8 +19,8 @@ Nothing here contacts a printer. Files go to the
 | Max flow tube | A 60 mm round tube, one wall. Every 2 mm of height it prints faster | The height where the wall turns rough, matte or thin |
 | Temperature tower | Your own sliced tower, with a temperature change per band | The coolest band with good bonding and bridges |
 
-The first three are Liberator's own geometry. The temperature tower needs a
-tower model you slice yourself and upload to the file library. Liberator
+The first three are Unanchored's own geometry. The temperature tower needs a
+tower model you slice yourself and upload to the file library. Unanchored
 then writes a new file with one `M104` per band. Your file is not changed.
 
 ## What every generated file does
@@ -76,7 +76,7 @@ It writes:
 | Max flow | `filament_max_volumetric_speed` | `filament_max_volumetric_speed` |
 | Temperature | `nozzle_temperature` | `temperature` |
 
-For the flow tube, the height you type is where the wall fails. Liberator
+For the flow tube, the height you type is where the wall fails. Unanchored
 stores the step below it. First layer temperature is not changed.
 
 ## Command line

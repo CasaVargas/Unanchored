@@ -23,7 +23,7 @@ for onboard, 0 for USB). It is a read and is allowed during a print.
 
 ## Print a stored file
 
-Press **Print…** on a file, type `PRINT`, then **Start print**. Liberator:
+Press **Print…** on a file, type `PRINT`, then **Start print**. Unanchored:
 
 1. Checks the file is in a list this printer sent in the last ten minutes.
 2. Checks the printer reported that it is idle. Unknown counts as not idle.
@@ -61,9 +61,9 @@ printer before pressing again.
   what shape.
 - Whether 1010 alone makes the printer move or heat.
 - Whether the 1044 notice names the same path that was asked for. If it
-  names a staging copy, Liberator will refuse to start. That is the safe
+  names a staging copy, Unanchored will refuse to start. That is the safe
   failure.
-- Which form of the start command a real M5 obeys. Liberator sends the flat
+- Which form of the start command a real M5 obeys. Unanchored sends the flat
   form with `printMode` 1 and the file path.
 - Where a file sent with "upload without start" lands, and whether the list
   shows it.

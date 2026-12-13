@@ -19,11 +19,11 @@ on 2026-12-13, with the owner at the printer. Results are below.
   moment. The position alone repeated between reads while the stepper counts
   still changed. The whole line, counts included, stayed identical only once
   the printer had stopped.
-- Liberator reported the position 60 seconds after sending, about 6 seconds
+- Unanchored reported the position 60 seconds after sending, about 6 seconds
   after the printer stopped.
 - `G90` then `G1 Z12 F600`: `M114` showed Z 12 on the next read, and the
   owner saw the head rise about 10 mm.
-- `M84` was accepted and the owner saw the motors release. Liberator then
+- `M84` was accepted and the owner saw the motors release. Unanchored then
   showed the position as unknown.
 - Before each step the status query reported the printer idle.
 
@@ -56,7 +56,7 @@ travel limit, a home with a hot nozzle, and the refusal during a print.
 ## How the print state is known
 
 An M5 reports its print state only when it changes, so an idle printer says
-nothing. Before a move, Liberator sends one status query (MQTT 1027, a read)
+nothing. Before a move, Unanchored sends one status query (MQTT 1027, a read)
 and waits up to 1.5 seconds for the answer. Seen on one real M5: the query
 is answered on the `query/reply` path with the state, among other values.
 No answer means unknown, and motion is refused.
@@ -69,7 +69,7 @@ move. So:
 
 1. Homed means the printer answered a `G28` in this session. `M84`, a lost
    reply, a new monitor session or a restart clears it.
-2. After every move Liberator reads `M114` about every 3 seconds until three
+2. After every move Unanchored reads `M114` about every 3 seconds until three
    reads in a row are identical, stepper counts included. It tries up to 55
    times after a home and 12 after a jog.
 3. Jog stays disabled until that steady position exists.
@@ -77,7 +77,7 @@ move. So:
 A pause of more than 6 seconds in the middle of a home would look steady too
 early. None was seen in two homes. A move sent early would wait in the
 printer's queue behind the home. The firmware source has its own must-home
-check and travel limits, which do not depend on Liberator.
+check and travel limits, which do not depend on Unanchored.
 
 ## Hot nozzle
 

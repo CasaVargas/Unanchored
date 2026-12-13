@@ -104,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(403, b"Forbidden")
             return False
         if not uploads.allowed(self.headers.get("X-Api-Key")):
-            self.send(403, b"Wrong or missing API key. Copy it from the Liberator dashboard.")
+            self.send(403, b"Wrong or missing API key. Copy it from the Unanchored dashboard.")
             return False
         return True
 
@@ -618,7 +618,7 @@ if __name__ == "__main__":
         server.registry = link.registry()
         server.job = server.verified = None
         url = "http://127.0.0.1:4472/"
-        print("Liberator slicer at", url, flush=True)
+        print("Unanchored slicer at", url, flush=True)
         server.camera = live.Camera()
         server.feed = live.Feed()
         server.notifier = notify.Notifier()

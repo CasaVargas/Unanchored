@@ -1,6 +1,6 @@
 # Design: Bench
 
-Liberator's dashboard should feel like a well-made machine panel: calm
+Unanchored's dashboard should feel like a well-made machine panel: calm
 and exact. It is dark by default, with a light theme one click away. This file is the source of truth for how it looks. Change
 it before changing the page.
 
@@ -84,9 +84,9 @@ Top to bottom, as in the Bench mockup:
 4. **Timelapse.**
 
 Time left is an estimate: the slicer's time for a library file scaled by
-progress, else the pace so far when Liberator saw the print start. With
+progress, else the pace so far when Unanchored saw the print start. With
 neither, nothing is shown. The file name is only known for a print that
-Liberator started.
+Unanchored started.
 
 ## Grid and forms
 

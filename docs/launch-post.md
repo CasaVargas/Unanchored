@@ -1,7 +1,7 @@
 # Launch post draft
 
-A draft for Reddit. Not posted anywhere. The name "Unanchored" is a
-proposal: the project is still called Liberator in the code and the repo.
+A draft for Reddit. Not posted anywhere. The project is now called
+Unanchored. The repository and some file names still say Liberator.
 Every claim below matches the "What works today" table in the README. Check
 it against that table again before posting.
 
@@ -92,7 +92,7 @@ way to help.
 
 ## Before you post
 
-- Replace `<link>` and the name if you pick a different one.
+- Replace `<link>` with the public repo address.
 - Reply to comments for the first two hours. That matters more than the
   title.
 - Do not claim hardware validation for anything the README marks as

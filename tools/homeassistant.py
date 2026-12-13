@@ -1,6 +1,6 @@
 """Show the printer in Home Assistant as read-only sensors. Off by default.
 
-When the user turns it on, Liberator connects to the user's own MQTT broker
+When the user turns it on, Unanchored connects to the user's own MQTT broker
 (the one Home Assistant uses, not the printer's) and publishes:
 - MQTT discovery for eight sensors: state, progress, nozzle and bed
   temperature and target, layer, and time left.
@@ -8,7 +8,7 @@ When the user turns it on, Liberator connects to the user's own MQTT broker
 
 It only publishes. It never subscribes, so nothing in Home Assistant can
 reach the printer through it. There are no start, pause or stop entities:
-an MQTT button cannot enforce Liberator's confirmation.
+an MQTT button cannot enforce Unanchored's confirmation.
 
 No serial number, device ID, address or key is in any topic or payload. The
 device is always called "liberator_m5".
@@ -55,7 +55,7 @@ def config_topic(key):
 def discovery():
     """(topic, payload) for each sensor. Retained by the caller."""
     device = {"identifiers": [DEVICE], "name": "AnkerMake M5", "manufacturer": "AnkerMake",
-              "model": "M5", "sw_version": "Liberator"}
+              "model": "M5", "sw_version": "Unanchored"}
     found = []
     for key, name, unit, kind, state_class, icon in SENSORS:
         entry = {"name": name, "unique_id": f"{DEVICE}_{key}", "object_id": f"{DEVICE}_{key}",

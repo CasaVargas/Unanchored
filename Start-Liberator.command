@@ -16,7 +16,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 case "${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}" in
     unix://*) ;;
-    *) echo "Select your local Docker Desktop context before starting Liberator."; exit 1 ;;
+    *) echo "Select your local Docker Desktop context before starting Unanchored."; exit 1 ;;
 esac
 docker compose up -d --build --wait
 if [[ "${LIBERATOR_MAC_LAN:-}" = 1 ]]; then

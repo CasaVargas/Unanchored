@@ -1,6 +1,6 @@
 # Home Assistant, read-only
 
-Liberator can show the printer in Home Assistant as eight sensors. It is
+Unanchored can show the printer in Home Assistant as eight sensors. It is
 off until you turn it on.
 
 **No Home Assistant has read these messages yet.** Tests use a stand-in
@@ -8,7 +8,7 @@ broker and check every packet.
 
 ## What it does
 
-When on, Liberator connects to **your own MQTT broker**, the one Home
+When on, Unanchored connects to **your own MQTT broker**, the one Home
 Assistant already uses. This is not the printer's broker. It publishes:
 
 | Topic | What |
@@ -23,9 +23,9 @@ temperature and target, layer, time left.
 ## What it does not do
 
 - **No control.** There are no start, pause, stop or temperature entities.
-  An MQTT button cannot enforce Liberator's confirmation step.
+  An MQTT button cannot enforce Unanchored's confirmation step.
 - **It never subscribes.** Nothing published by Home Assistant, or anyone
-  else on that broker, reaches Liberator or the printer.
+  else on that broker, reaches Unanchored or the printer.
 - **No identity.** No serial number, device ID, printer address, key or
   file name is in any topic or message. The device is always
   `liberator_m5`.
@@ -33,7 +33,7 @@ temperature and target, layer, time left.
 ## Set it up
 
 1. In Home Assistant, check the MQTT integration is set up and discovery is
-   on. Make a broker user for Liberator if your broker needs a login.
+   on. Make a broker user for Unanchored if your broker needs a login.
 2. On the dashboard, under **Home Assistant**, type the broker's address
    and port. Add the user name and password if needed.
 3. Tick **Publish to this broker** and press **Save**.
@@ -52,11 +52,11 @@ discovery messages, so Home Assistant forgets the device.
   and is never shown again. **Without TLS it crosses your network in
   clear.** With TLS, the broker's certificate must be one this computer
   already trusts.
-- If the broker cannot be reached, Liberator tries again every 30 seconds
+- If the broker cannot be reached, Unanchored tries again every 30 seconds
   and shows why on the dashboard.
 - **Time left** is an estimate. It uses the slicer's time for a file in
   the file library, scaled by progress. Without one it uses the pace so
-  far, and only when Liberator saw the print start.
+  far, and only when Unanchored saw the print start.
 - Print state is `printing`, `paused`, `ended` or `unknown`.
 
 ## Not verified

@@ -27,7 +27,7 @@ KEY = ROOT / "data/upload-key"
 LIMIT = 128 * 1024 * 1024
 MAX_FILES = 100
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+()\[\]-]{0,119}\.gcode", re.I)
-VERSION = {"api": "0.1", "server": "1.9.0", "text": "OctoPrint 1.9.0 (Liberator upload host)"}
+VERSION = {"api": "0.1", "server": "1.9.0", "text": "OctoPrint 1.9.0 (Unanchored upload host)"}
 
 
 SPAN = re.compile(r"(\d+)\s*([dhms])")
@@ -196,7 +196,7 @@ def receive(content_type, body, model="m5", folder=None):
     return {"files": {"local": {"name": name, "origin": "local", "path": name}}, "done": True,
             "effectivePrint": False, "effectiveSelect": False,
             "liberator": {"print_requested": wanted, "check_ok": report["ok"],
-                          "note": "Stored on this computer. Liberator never starts a print from an upload."}}
+                          "note": "Stored on this computer. Unanchored never starts a print from an upload."}}
 
 
 def listing(folder=None, model="m5"):

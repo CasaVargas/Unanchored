@@ -145,7 +145,7 @@ class Console:
         rows = [dict(self.ask(line, printing), about=ABOUT[line]) for line in READS]
         stamp = datetime.now(timezone.utc)
         report = {
-            "what": "Liberator read-only console probe",
+            "what": "Unanchored read-only console probe",
             "when": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "broker": self.source, "model": self.link.model,
             "print_state": {True: "printing", False: "idle", None: "unknown"}[printing],

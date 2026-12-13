@@ -9,7 +9,7 @@ There is no emergency stop here. The power switch is the only fast stop.
 
 The command has two known payload forms, nested and flat. Which one a real
 M5 obeys through the local broker is not settled, so the form can be chosen
-for testing. Nested is the default and is what Liberator sent before.
+for testing. Nested is the default and is what Unanchored sent before.
 
 Stop can be followed by Cooldown (M104 S0, M140 S0, M106 S0).
 

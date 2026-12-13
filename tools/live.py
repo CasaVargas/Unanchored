@@ -457,7 +457,7 @@ class Feed:
     def _control(self, value, form="nested"):
         # Value 0 starts the last job again. It is never sent from here.
         if value not in (2, 3, 4) or form not in ("nested", "flat"):
-            raise ValueError("Not a print control Liberator sends.")
+            raise ValueError("Not a print control Unanchored sends.")
         content = {"commandType": 1008, "data": {"value": value}} if form == "nested" \
             else {"commandType": 1008, "value": value}
         packet = self.packet(str(uuid.uuid4()), json.dumps(content).encode()).pack(key=self.key)
