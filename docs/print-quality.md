@@ -55,7 +55,9 @@ firmware refuses, and a missing `M4899 T3`.
 ## Calibrate in this order
 
 Calibrate per filament and save the result in a filament preset. OrcaSlicer's
-**Calibration** menu generates each test.
+**Calibration** menu generates each test. Liberator's own
+[calibration kit](calibration.md) generates steps 2, 4 and 6 without a
+slicer. Its prints are untested on hardware.
 
 1. **First layer.** Clean the PEI plate (dish soap and water, then isopropyl
    alcohol for touch-ups), run **Auto Level** on the printer and print a single

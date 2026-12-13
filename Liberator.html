@@ -461,10 +461,11 @@
       #tuneBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
       #tuneBox input[type="number"] { width:84px; }
       #setValue { width:96px; }
+      #calBox input { width:80px; }
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #calTest, #calModel, #calTower, #calPreset, #calBox input, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -1103,6 +1104,36 @@
             </div>
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
+          <div id="calBox" hidden style="padding:12px 5% 0">
+            <div class="row"><h3>Calibration kit</h3><span class="tag">Untested prints</span></div>
+            <p class="mini">Makes a calibration print as a G-code file in the file library. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
+            <div class="group" style="flex-wrap:wrap">
+              <select id="calTest" aria-label="Calibration test">
+                <option value="pa-line">Pressure advance: lines</option>
+                <option value="pa-pattern">Pressure advance: corners</option>
+                <option value="flow">Max flow tube</option>
+                <option value="temp-tower">Temperature tower (from your sliced tower)</option>
+              </select>
+              <select id="calModel" aria-label="Printer model"><option value="m5">M5</option><option value="m5c">M5C</option></select>
+              <select id="calTower" aria-label="Sliced tower file" hidden></select>
+            </div>
+            <div class="group" style="flex-wrap:wrap">
+              <label class="calHeat">Nozzle <input id="calNozzle" type="number" value="210" step="1"> °C</label>
+              <label class="calHeat">Bed <input id="calBed" type="number" value="60" step="1"> °C</label>
+              <label><span id="calStartLabel">K from</span> <input id="calStart" type="number" step="any"></label>
+              <label>to <input id="calEnd" type="number" step="any"></label>
+              <label>step <input id="calStep" type="number" step="any"></label>
+              <button id="calMake">Generate</button>
+            </div>
+            <p id="calNote" class="mini" role="status"></p>
+            <div id="calResult" hidden>
+              <div class="group" style="flex-wrap:wrap">
+                <label><span id="calMeasureLabel">Best line number</span> <input id="calMeasure" type="number" step="any"></label>
+                <select id="calPreset" aria-label="Your filament preset"></select>
+                <button id="calApply">Write to my preset</button>
+              </div>
+            </div>
+          </div>
           <div id="profBox" hidden style="padding:12px 5% 0">
             <div class="row"><h3>Profile studio</h3><span class="tag">Changes only your presets</span></div>
             <p class="mini">See where each slicer setting comes from, compare two presets, or make your own from one. Reads presets on this computer. To add more, copy them into data/profiles.</p>
@@ -1458,6 +1489,55 @@
       async function profCall(body) {
         return printerAPI("profiles", {source:$("profSource").value, kind:$("profKind").value, ...body});
       }
+      const calDefaults = {"pa-line":["K from", 0, 0.1, 0.005, "Best line number"], "pa-pattern":["K from", 0, 0.08, 0.01, "Best corner group"],
+        "flow":["Flow from", 6, 24, 2, "Height where the wall fails, mm"], "temp-tower":["Bottom °C", 220, 190, 5, "Best band number"]};
+      let calInfo = null;
+      async function calSetup() {
+        const test = $("calTest").value, [label, start, end, step, measure] = calDefaults[test];
+        $("calStartLabel").textContent = label;
+        $("calStart").value = start; $("calEnd").value = end; $("calStep").value = step;
+        $("calMeasureLabel").textContent = measure;
+        const tower = test === "temp-tower";
+        $("calTower").hidden = !tower;
+        for (const el of document.querySelectorAll(".calHeat")) el.hidden = tower;
+        $("calResult").hidden = true; calInfo = null;
+        if (tower) {
+          try {
+            const {files} = await printerAPI("uploads", {action:"list"});
+            $("calTower").replaceChildren(...files.filter(f => !/^Calibration |temp tower\.gcode$/.test(f.name)).map(f => new Option(f.name, f.name)));
+            if (!$("calTower").options.length) $("calNote").textContent = "Slice a temperature tower model and upload it to the file library first.";
+          } catch (e) { $("calNote").textContent = e.message; }
+        }
+      }
+      $("calTest").onchange = calSetup;
+      $("calMake").onclick = async () => {
+        const test = $("calTest").value, num = id => $(id).value === "" ? null : Number($(id).value);
+        const params = {start:num("calStart"), end:num("calEnd"), step:num("calStep")};
+        if (test !== "temp-tower") Object.assign(params, {nozzle:num("calNozzle"), bed:num("calBed")});
+        try {
+          calInfo = await printerAPI("calibration", {action:"make", test, params, model:$("calModel").value,
+            tower:test === "temp-tower" ? $("calTower").value : null});
+          $("calNote").textContent = "Saved " + calInfo.name + " to the file library. Values: " + calInfo.values.join(", ") + ". " + calInfo.read;
+          uploadsLoad();
+          $("calPreset").replaceChildren();
+          const source = $("profSource").value;
+          if (source) {
+            const {mine} = await printerAPI("profiles", {action:"list", source, kind:"filament"});
+            for (const family of ["orca", "prusa"]) for (const name of mine[family])
+              $("calPreset").add(new Option(name + (family === "orca" ? " (OrcaSlicer)" : " (PrusaSlicer)"), family + "\n" + name));
+          }
+          $("calResult").hidden = !$("calPreset").options.length;
+          if ($("calResult").hidden) $("calNote").textContent += " To store the result later, first make your own filament preset in the profile studio.";
+        } catch (e) { $("calNote").textContent = e.message; }
+      };
+      $("calApply").onclick = async () => {
+        const [family, name] = $("calPreset").value.split("\n"), raw = Number($("calMeasure").value);
+        try {
+          const r = await printerAPI("calibration", {action:"apply", source:$("profSource").value, family, name, model:$("calModel").value,
+            measure:calInfo.test === "flow" ? raw : Math.round(raw), info:{test:calInfo.test, values:calInfo.values, band:calInfo.band || 1}});
+          $("calNote").textContent = "Wrote " + r.value + " to " + r.saved + ". Export it from the profile studio to use it in the slicer.";
+        } catch (e) { $("calNote").textContent = e.message; }
+      };
       let profNow = null, profChanges = {};
       function profPending() {
         const parts = Object.entries(profChanges).map(([k, v]) => v === null ? k + " → back to parent" : k + " → " + v);
@@ -1622,7 +1702,8 @@
         } catch (e) { $("uploadKey").textContent = e.message; }
       };
       if (document.body.dataset.slicer) {
-        $("uploadsBox").hidden = $("profBox").hidden = false;
+        $("uploadsBox").hidden = $("profBox").hidden = $("calBox").hidden = false;
+        calSetup();
         setTimeout(profStart, 0);
         $("uploadHost").textContent = location.host;
         setTimeout(uploadsLoad, 0);
