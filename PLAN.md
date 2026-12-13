@@ -105,6 +105,7 @@ milestones on GitHub.
 - [x] 17 (#25) Notifications and history. Replayed telemetry only. Records
       only while Monitor is on.
 - [x] 18 (#26) Timelapse. Made-up frames only. No real print captured.
-- [ ] 19 (#27) Spool ledger and print plan.
+- [x] 19 (#27) Spool ledger and print plan. Simulated prints only. Spoolman
+      sync is a later step.
 - [ ] 20 (#28) Home Assistant, read-only.
 - [ ] 21 (#29) M5C transport. Needs a tester.

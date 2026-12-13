@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, control, history, live, macros, notify, printer_link as link, settings, slicer, timelapse, uploads
+from tools import console, control, history, live, macros, notify, plan, printer_link as link, settings, slicer, spools, timelapse, uploads
 
 SERIAL = "SIMULATED0000001"
 
@@ -147,6 +147,7 @@ if __name__ == "__main__":
         uploads.FOLDER, uploads.KEY = Path(tmp) / "uploads", Path(tmp) / "upload-key"
         history.STORE, notify.STORE = Path(tmp) / "history.jsonl", Path(tmp) / "notify.json"
         timelapse.FOLDER = Path(tmp) / "timelapse"
+        spools.STORE, spools.LOG, plan.STORE = Path(tmp) / "spools.json", Path(tmp) / "spool-log.jsonl", Path(tmp) / "plan.json"
         print("Upload API key for this run:", uploads.key(), flush=True)
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:
             server.registry, server.job, server.verified = db, None, None
@@ -155,7 +156,14 @@ if __name__ == "__main__":
             server.camera.sink = server.timelapse.frame
             server.feed = SimFeed(Sim(shipped=True))
             server.notifier = notify.Notifier()
-            server.tracker = server.feed.watcher = history.Tracker(emit=server.notifier.send)
+            server.ledger, server.plan = spools.Ledger(), plan.Plan()
+
+            def told(event, info):
+                server.ledger.print_ended(event, info)
+                if event in ("started", "finished", "stopped", "ended_early"):
+                    server.plan.print_event(event)
+                return server.notifier.send(event, info)
+            server.tracker = server.feed.watcher = history.Tracker(emit=told)
             server.feed.sim.homing_reads = 3
             server.motion_pause = 0.5
             server.feed.level_rate = 4

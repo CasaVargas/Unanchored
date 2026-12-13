@@ -169,7 +169,7 @@ class Tracker:
         if result != "unknown":
             try:
                 self.emit(result, {"name": job["name"], "progress_pct": record["progress_pct"],
-                                   "duration_s": record["duration_s"]})
+                                   "duration_s": record["duration_s"], "filament_mm": record.get("filament_mm")})
             except Exception:
                 pass
         return record

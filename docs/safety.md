@@ -96,6 +96,15 @@ In the published M5 firmware `M112` and `M410` do nothing. On an M5C `M112`
 halts the printer until a power cycle. Liberator offers no emergency stop
 button. Use the power switch.
 
+## The print plan never starts anything
+
+The print plan (`tools/plan.py`) can make a file from the file library the
+current job, the same as slicing does. That needs a bed-clear tick from the
+user that lasts two minutes and works once, no running print, and a file
+that passed the G-code check. It sends nothing. Sending and starting stay
+the separate, confirmed steps they were. Nothing is staged or started when
+a print ends.
+
 ## The simulator
 
 `experiments/printer_sim.py` models an M5 or M5C in memory: limits, homing

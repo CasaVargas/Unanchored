@@ -55,7 +55,8 @@ class Tracking(unittest.TestCase):
             "started": "2027-01-15T08:01:00Z", "ended": "2027-01-15T09:41:01Z", "duration_s": 6001, "result": "finished",
             "progress_pct": 100.0, "layers": 198, "name": "Benchy.gcode", "start_seen": True, "seen_from_pct": None,
             "seconds": 5400, "filament_mm": 4200.0, "filament_g": 12.5}])
-        self.assertEqual(self.events[4][1], {"name": "Benchy.gcode", "progress_pct": 100.0, "duration_s": 6001})
+        self.assertEqual(self.events[4][1], {"name": "Benchy.gcode", "progress_pct": 100.0, "duration_s": 6001,
+                                             "filament_mm": 4200.0})
         self.assertEqual(self.log.totals(), {"prints": 1, "finished": 1, "hours": 1.7, "filament_m": 4.2, "filament_g": 12.5})
         self.assertIsNone(self.tracker.current())
 
