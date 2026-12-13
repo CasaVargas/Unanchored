@@ -111,7 +111,7 @@ no Docker and no Python packages.
 
 1. **Get the code.**
 
-       git clone https://github.com/prjoni99/Unanchored.git
+       git clone https://github.com/CasaVargas/Unanchored.git
        cd Unanchored
 
 2. **Make your offline archive while the downloads still exist.** This needs
