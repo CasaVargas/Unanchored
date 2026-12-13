@@ -51,7 +51,7 @@ class ReadOnly(unittest.TestCase):
         desk = make(sim)
         cut = desk.ask("M115", False)
         self.assertFalse(cut["complete"])
-        self.assertIn("cut", cut["note"])
+        self.assertIn("probably cut", cut["note"])
         sim.drop = 1
         lost = desk.ask("M114", False)
         self.assertEqual((lost["sent"], lost["reply"]), (True, ""))
@@ -174,7 +174,10 @@ class BrokerRules(unittest.TestCase):
         self.assertIn(f"topic read /phone/maker/{SERIAL}/notice", app.splitlines())
         self.assertIn(f"topic read /phone/maker/{SERIAL}/command/reply", app.splitlines())
         self.assertIn(f"topic write /device/maker/{SERIAL}/command", app.splitlines())
-        self.assertIn(f"topic write /phone/maker/{SERIAL}/command/reply", printer.splitlines())
+        self.assertIn(f"pattern write /phone/maker/{SERIAL}/command/reply", printer.splitlines())
+        self.assertIn(f"pattern write /phone/maker/{SERIAL}/notice", printer.splitlines())
+        self.assertNotIn("topic ", printer)          # plain topic rules skip a named printer login
+        self.assertNotIn("%", printer)
         self.assertNotIn("#", app + printer)
         self.assertNotIn("+", app + printer)
         self.assertTrue(app.startswith("user liberator\n"))

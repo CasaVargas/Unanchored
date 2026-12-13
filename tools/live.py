@@ -199,7 +199,7 @@ class Feed:
         self.until = time.monotonic() + 15
         readings = telemetry.Readings(topic, key, codec)
 
-        # A stock M5 may answer G-code on its notice topic or a reply topic. Unverified.
+        # One stock M5 answered G-code on command/reply. The others are kept in case firmware differs.
         extra = [topic.replace("/notice", "/command/reply"), topic.replace("/notice", "/query/reply")]
         required = []
 
@@ -264,7 +264,7 @@ class Feed:
                 del self.replies[:-64]
                 self.heard.notify_all()
 
-    settle = 1.0     # seconds of quiet that end a reply. A guess until tested on an M5
+    settle = 1.0     # seconds of quiet that end a reply. One M5 sent a single message within 0.2 s
 
     def gcode(self, target, line, timeout=10, settle=None):
         """Send one G-code line as MQTT 1043 and return the reply text.

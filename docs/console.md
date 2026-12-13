@@ -15,20 +15,35 @@ and shows the replies.
 You can also type one of those five. Anything else is shown as "Not sent".
 Nothing here moves, heats, saves or changes a setting.
 
-**Untested on a real M5.** The console is built from the published protocol
-and firmware source and tested against a simulated printer. The probe below
-is how you find out what your printer does.
+The dashboard panel itself has only been run against a simulated printer.
+The same console code was run once from a script against one real M5 through
+the local broker, on 2026-12-13. Results from that run are below.
 
-## What is not known yet
+## Seen on one real M5, local broker
 
-- Whether an M5 answers G-code at all through the **local** broker.
-- Which topic the reply arrives on. Liberator listens on the notice topic and
-  on two reply topics.
-- Whether a reply ends with `ok`, and whether long replies arrive whole.
-  Liberator waits for one second of quiet, then marks a reply without a final
-  `ok` as possibly cut.
-- How long a reply takes. Liberator waits 10 seconds, then reports "No reply".
-  It never sends a command twice.
+- G-code passes through the local broker. All five reads got a reply.
+- The reply arrives on the `command/reply` topic as one message, about 0.1
+  seconds after sending.
+- A reply is **not** the whole answer. It is a 32-byte slice of the printer's
+  serial output (64 bytes once). It often starts with the tail of earlier
+  output, such as `ok` and a `+ringbuf:` line, so little of the real answer fits.
+- `M114` returned a full position line. `M105` and `M851` returned only the
+  first few characters of their answer.
+- `M115` and `M119` each returned text starting `Unknown com`. The shipped
+  firmware seems to reject them, unlike the published source. The firmware
+  version is therefore still unknown.
+- Nozzle and bed temperatures in the monitor did not change during the run.
+
+## Still not known
+
+- Anything about vendor MQTT. That printer's DNS points at the local broker,
+  so the vendor run reached nothing.
+- Whether a longer or later slice can be fetched. No way is known yet.
+- Whether other M5 firmware versions behave the same.
+
+Liberator waits for one second of quiet after the first reply message. It
+marks a reply that does not end in `ok` as probably cut. It waits 10 seconds
+for a first reply, then reports "No reply". It never sends a command twice.
 
 ## The probe
 
@@ -44,8 +59,15 @@ UUID in the reply text are removed. Read the file before you share it.
 ## Local broker
 
 A broker set up before this console existed only allowed the notice and
-command topics. **Broker setup → Start broker** now adds the reply topics for
-your one printer and restarts the broker once.
+command topics, and its rules did not apply to the printer at all. The M5
+logs in with a user name. Mosquitto applies plain `topic` rules to anonymous
+clients only, so the broker dropped every message the printer sent and
+delivered none to it. Local monitoring showed "Waiting for M5 notices"
+forever. The printer rules are now `pattern` rules, which apply to any login.
+
+**Broker setup → Start broker** rewrites the two rule files for your one
+printer and restarts the broker once. That rewrite path has no test. On the
+one M5 above the files were edited by hand and reloaded instead.
 
 ## Try it without a printer
 

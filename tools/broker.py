@@ -21,16 +21,18 @@ HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
 def acls(serial):
     """Topic rules for the app listener and the printer listener, for one M5.
 
-    The printer may answer a command on its notice topic or on a reply topic.
-    Which one a stock M5 uses for G-code replies is unverified, so both are open.
+    A stock M5 answers G-code on command/reply (seen on one printer). It logs
+    in with a user name, and Mosquitto applies plain "topic" lines to anonymous
+    clients only, so the printer listener uses "pattern" lines. With "topic"
+    lines the broker silently dropped everything the printer sent.
     """
     phone, device = f"/phone/maker/{serial}/", f"/device/maker/{serial}/"
     heard = ("notice", "command/reply", "query/reply")
     sent = ("command", "query")
     app = "user liberator\n" + "".join(f"topic read {phone}{t}\n" for t in heard) \
         + "".join(f"topic write {device}{t}\n" for t in sent)
-    printer = "".join(f"topic write {phone}{t}\n" for t in heard) \
-        + "".join(f"topic read {device}{t}\n" for t in sent)
+    printer = "".join(f"pattern write {phone}{t}\n" for t in heard) \
+        + "".join(f"pattern read {device}{t}\n" for t in sent)
     return app, printer
 
 

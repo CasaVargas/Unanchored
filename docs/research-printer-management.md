@@ -474,6 +474,11 @@ queue start (breaks the rule that every start is confirmed).
 
 The console now exists. Use the fuller list in [console.md](console.md#manual-checks-on-a-real-m5).
 
+First hardware result, one M5 on the local broker: passthrough works, replies
+are 32-byte slices on `command/reply`, and `M115` and `M119` look unsupported.
+Slices 5, 6 and 12 (mesh, Z offset read-back, settings) depend on reading
+longer replies and need a rethink. Details in [console.md](console.md#seen-on-one-real-m5-local-broker).
+
 Run on an idle, cold M5 with a clear bed and a hand near the power switch.
 Send nothing else between steps. Do not send `M112`, `M500` or `M502`.
 

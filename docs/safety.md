@@ -77,8 +77,8 @@ comes, the result is reported as unknown, because the printer may have acted.
 Nothing is retried automatically.
 
 A reply counts as complete only when it ends with the firmware's `ok` line.
-Long replies such as `M503` are known to arrive cut. Whether the `ok` rule
-holds on a real printer is unverified.
+On one real M5 a reply was a 32-byte slice of the serial output, so most
+replies are cut and are marked incomplete. See [console.md](console.md).
 
 ## There is no emergency stop
 

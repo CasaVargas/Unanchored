@@ -72,7 +72,7 @@ class Console:
         result.update(seconds=round(time.monotonic() - began, 2), complete=reply.complete,
                       reply=scrub(reply.text, self.secrets))
         if not reply.complete:
-            result["note"] = "The reply did not end with ok. It may be cut."
+            result["note"] = "The M5 returns a short slice of its serial output. This reply is probably cut."
         return result
 
     def probe(self, printing=None, folder=None):
