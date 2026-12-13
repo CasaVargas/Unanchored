@@ -80,7 +80,7 @@ feature has a short checklist. Tell me what worked and what did not.
 It is free. No subscription, no telemetry, no "pro" tier. The dashboard
 binds to 127.0.0.1.
 
-Repo: `<link>`
+Repo: https://github.com/CasaVargas/Unanchored
 
 Built on the work of the ankerctl and Ankermgmt people, who did the hard
 protocol research. This would not exist without them.
@@ -94,7 +94,6 @@ way to help.
 
 ## Before you post
 
-- Replace `<link>` with the public repo address.
 - Reply to comments for the first two hours. That matters more than the
   title.
 - Do not claim hardware validation for anything the README marks as
