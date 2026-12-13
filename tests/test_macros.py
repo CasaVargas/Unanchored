@@ -230,6 +230,15 @@ class Route(unittest.TestCase):
         self.assertEqual(self.post(action="dance")[0], 400)
         self.assertEqual(self.sim.received, ["M104 S200", "M106 S128"])
 
+    def test_a_second_page_joins_the_running_monitor(self):
+        feed = self.server.feed
+        self.server.modules = True
+        feed.start = lambda *a: self.fail("opened a second monitor")
+        status, joined = self.post("monitor", source="local")
+        self.assertEqual((status, joined["active"], joined["status"]), (200, True, "Subscribed"))
+        feed.start = lambda *a: (_ for _ in ()).throw(ValueError("A monitor is running for another printer or broker."))
+        self.assertEqual(self.post("monitor", source="vendor")[0], 400)
+
     def test_only_reads_while_levelling(self):
         self.server.feed.level_rate = 0.001
         self.post("levelling", action="start", confirm="level")

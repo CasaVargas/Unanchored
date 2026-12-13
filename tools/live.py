@@ -170,7 +170,7 @@ class Feed:
         from libflagship import mqtt as codec
         from libflagship.mqttapi import AnkerMQTTBaseClient
         if self.thread and self.thread.is_alive():
-            raise ValueError("Close the active monitor first.")
+            raise ValueError("A monitor is running for another printer or broker. Disconnect it first.")
         config, index = profile(target[1], modules[0])
         topic, key = telemetry.profile(config, index)
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
