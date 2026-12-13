@@ -20,6 +20,14 @@ telemetry. The dashboard binds to `127.0.0.1`.
 > controls, have only been tested in simulation. The honest state of every
 > feature is in [What works today](#what-works-today).
 
+**Current status** — Ten upstream source histories and 30 release assets have
+passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
+frames and temperatures via optional vendor MQTT. Print start and control
+have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
+The connection tools have not been run against an M5C. M5C support is built in
+simulation only and needs a tester: see [docs/m5c.md](docs/m5c.md). The G-code check,
+presets and guides cover both models.
+
 ## Why
 
 Anker paused the AnkerMake line in 2025. The printers still work, but they
@@ -60,14 +68,6 @@ support is built in simulation only and needs a tester: see
 Formerly AnkerMake Liberator. "Anker" is German for anchor: this cuts the
 printer loose. Some file names, settings keys and MQTT topics still say
 `Liberator` so that existing setups keep working.
-
-**Current status** — Ten upstream source histories and 30 release assets have
-passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
-frames and temperatures via optional vendor MQTT. Print start and control
-have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
-The connection tools have not been run against an M5C. M5C support is built in
-simulation only and needs a tester: see [docs/m5c.md](docs/m5c.md). The G-code check,
-presets and guides cover both models.
 
 ## Contents
 
