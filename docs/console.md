@@ -34,6 +34,10 @@ the local broker, on 2026-12-13. Results from that run are below.
 - Sending `M114` afterwards does not return the rest of an earlier reply. Each
   reply was a fresh window, the same on every repeat.
 - Waiting five seconds brought no second message.
+- One `M503` was sent from a script as a test. It returned `echo:  G21` in the
+  same 32-byte window and nothing more. Four `M114` reads after it returned
+  only the position. Long output does not arrive in a larger window, so
+  settings and the bed mesh cannot be read over MQTT on this printer.
 - `M115` and `M119` each returned text starting `Unknown com`. The shipped
   firmware seems to reject them, unlike the published source. The firmware
   version is therefore still unknown.
@@ -43,9 +47,8 @@ the local broker, on 2026-12-13. Results from that run are below.
 
 - Anything about vendor MQTT. That printer's DNS points at the local broker,
   so the vendor run reached nothing.
-- Whether commands with long output (`M503`, `M420 V`) return a larger
-  window. They are not on this console's list, so they were not sent. One
-  other tool reports larger windows for those.
+- Why one other tool reports larger windows for long output. It may depend on
+  the firmware version, or on the vendor broker.
 - Whether other M5 firmware versions behave the same.
 
 Liberator waits for one second of quiet after the first reply message. It

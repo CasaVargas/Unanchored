@@ -491,13 +491,17 @@ Effect on the roadmap above:
 | 3 Temperatures and fan | Set and read | Unchanged. Temperatures come from MQTT notices, not `M105` |
 | 4 Move and home | Homed interlock from the `G28` reply | Needs a new way to confirm homing. A cut `G28` reply proves nothing. Candidate: after a confirmed home, trust the first whole `M114` that shows the home position. Check on hardware whether `M114` waits behind `G28` |
 | 5 Live tuning | Z offset read with `M851` | Send only. `M851` cannot be read. Try MQTT notice 1021 for the offset. If that fails, show "unknown" and only the steps sent this session |
-| 6 Levelling and mesh view | Read the mesh with `M420 V` | Split. Start levelling with 1007 stays. The mesh view waits on one test: does `M420 V` return a larger window. If not, no mesh view |
+| 6 Levelling and mesh view | Read the mesh with `M420 V` | Start levelling with 1007 and show progress. No mesh view. The `M503` test below failed, so the mesh cannot be read |
 | 7 Console and macros | Show replies | Replies are a short preview. Say so in the panel |
-| 12 Firmware settings | Read `M503`, edit, save | Reading is unlikely. Waits on the same test with `M503`. If it fails, drop reading and move the slice to the hardware-dependent milestone |
+| 12 Firmware settings | Read `M503`, edit, save | No reading. Moved to the hardware-dependent milestone. What remains is a short list of single-value setters behind confirms, with no read-back |
 
-The one open test is a single `M503`, a pure read, followed by `M114`. It
-shows whether long output arrives in larger windows. `M420 V` is not safe as
-a first test because it saves when the mesh is invalid.
+The deciding test was one `M503`, a pure read, followed by four `M114`. It
+returned `echo:  G21` in a 32-byte window and nothing after. `M420 V` was not
+sent. It saves when the mesh is invalid, and the `M503` result already shows
+it would be cut the same way.
+
+Not ruled out: a different firmware version, or the vendor broker, giving
+larger windows. Neither was available on this printer.
 
 Run on an idle, cold M5 with a clear bed and a hand near the power switch.
 Send nothing else between steps. Do not send `M112`, `M500` or `M502`.

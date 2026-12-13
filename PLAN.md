@@ -82,14 +82,15 @@ milestones on GitHub.
       confirm homing. Settle that first.
 - [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset. Send only. `M851`
       cannot be read on a real M5. Try notice 1021.
-- [ ] 6 (#14) Levelling and mesh view. Mesh view waits on an `M503` window test.
+- [ ] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
+      over MQTT on a real M5.
 - [ ] 7 (#15) Console and macros with the denylist on by default.
 - [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
 - [ ] 10 (#18) Host file library with a metadata card.
 - [ ] 11 (#19) Printer files: list and print stored.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
-      Reading waits on the same `M503` test.
+      No reading: `M503` returns 11 useful bytes on a real M5. Setters only.
 - [ ] 14 (#22) Profile studio: resolve and compare.
 - [ ] 15 (#23) Profile studio: edit and export.
 - [ ] 16 (#24) Calibration kit.

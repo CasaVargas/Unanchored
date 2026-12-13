@@ -38,7 +38,7 @@ community troubleshooting guides.
 | Temperatures the firmware refuses | — | G-code check uses the firmware limits | ✅ |
 | Tuned per-filament profiles | Orca and AMCE presets | `tools/filament_preset.py` turns your calibration results into Orca and PrusaSlicer presets. No pre-tuned values shipped | ✅ |
 | Print queue and upload without printing | ankerctl v1.13.0 upload endpoint | Documented in slicer setup. No queue | 🟡 |
-| Bed mesh view, Z offset and firmware settings | ankerctl reads the mesh with `M420 V`. EEPROM Marlin Editor and Bed Level Visualizer for OctoPrint | Planned as slices 5, 6 and 12 of the [roadmap](research-printer-management.md#roadmap). Printer replies are cut short, so settings reading is partial | ❌ |
+| Bed mesh view, Z offset and firmware settings | ankerctl reads the mesh with `M420 V`. EEPROM Marlin Editor and Bed Level Visualizer for OctoPrint | Planned as slices 5, 6 and 12 of the [roadmap](research-printer-management.md#roadmap). On one real M5 a reply is cut to 32 bytes, so the mesh, Z offset and settings cannot be read. Only setting them remains possible | ❌ |
 | Comparing and editing slicer profiles across slicers | Each slicer's own editor. No cross-slicer tool found | Planned as slices 13 to 16: lint, resolve, compare, edit, export, calibration kit | ❌ |
 | Generated presets may not import | — | `tools/filament_preset.py` now writes the `version` key that OrcaSlicer source requires, and can build a complete PrusaSlicer preset from your own AMCE config bundle. `tools/preset_lint.py` checks presets before import. Import into each slicer is still untested | 🟡 |
 
