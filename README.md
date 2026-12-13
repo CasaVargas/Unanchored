@@ -53,7 +53,7 @@ presets and guides cover both models.
 | Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys |
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
-| Print-failure alerts from the camera | Model runs locally. Not yet tested with an M5 camera. Alerts only, no auto-pause |
+| Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once |
 | Full firmware update offline | Not possible. Only motion controller images are published |
 | Klipper conversion, firmware changes | Out of scope |
@@ -143,7 +143,7 @@ directory, so adding one never invalidates another.
 |---|---|---|
 | `sources.lock.json` | `python3 tools/preserve.py fetch` | Full Git history of ten repositories: both ankerctl Python forks, the Go remake, ankerctl-ng, the Ankermgmt protocol research and hardware documentation, eufyMake Marlin (M5 firmware source), the Ankermgmt PrusaSlicer and Cura profiles, and transwarp. Plus 30 release assets, including six Marlin firmware archives (v2.0.44 to v3.0.46) and the AMCE profile releases |
 | `extras.lock.json` | `python3 tools/preserve.py fetch --lock extras.lock.json` | M5C Marlin source, eufyMake's PrusaSlicer vendor profiles, the AnkerMake Studio source and OrcaSlicer's Anker profiles (about 170 MB) |
-| `slicers.lock.json` | Open in [PR #4](https://github.com/prjoni99/AnkerMake-Liberator/pull/4), not merged yet | OrcaSlicer 2.5.3 installers for macOS and Linux with the matching Anker profiles (about 570 MB). No Windows installer |
+| `slicers.lock.json` | `python3 tools/preserve.py fetch --lock slicers.lock.json` | OrcaSlicer 2.5.3 installers for macOS and Linux with the matching Anker profiles (about 570 MB). No Windows installer |
 
 Run the same command with `verify` in place of `fetch` to check a snapshot
 with no network. Never regenerate checksums to silence a failure.
@@ -177,13 +177,16 @@ limits are refused. No pre-tuned values are shipped.
       --nozzle-temp 215 --bed-temp 60 --flow-ratio 0.97 \
       --pressure-advance 0.035 --retraction-length 1.2 --max-volumetric-speed 14
 
-**Failed-print watcher**, `tools/watch.py`. Scores camera snapshots with the
+**Failed-print watcher**, `tools/watch.py`. Scores camera frames with the
 open source Obico model running in Docker on your own computer, and alerts you
 when a print looks like spaghetti. It can run a command of your choice, such
-as a desktop notification. It cannot pause the print.
+as a desktop notification. It only alerts by default. With `--on-failing pause`
+it also pauses the print through your local MQTT broker. The pause has been
+tested in simulation, not yet on an M5. On a Mac, **Start-Watch.command** does
+both steps below and asks whether to pause.
 
     docker compose -f compose.watch.yaml up -d --build
-    python3 tools/watch.py --image-url "http://host.docker.internal:4470/api/snapshot?printer_index=0"
+    python3 tools/watch.py --liberator --on-failing pause
 
 The first build downloads about 200 MB of model weights, then runs offline.
 Setup is in [failure detection](docs/failure-detection.md).
@@ -485,10 +488,8 @@ covered [here](docs/slicer-setup.md).
 Reports from real hardware are the most useful contribution right now. The
 list of what still needs a printer is at the end of
 [pain points](docs/pain-points.md#left-for-later-in-priority-order). If you
-work on this repository with Claude, a `CLAUDE.md` with the layout, safety
-conventions and firmware facts is in
-[PR #5](https://github.com/prjoni99/AnkerMake-Liberator/pull/5). It will be at
-the repository root once that merges.
+work on this repository with Claude, [CLAUDE.md](CLAUDE.md) has the layout,
+safety conventions and firmware facts.
 
 ## License
 
