@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, job, levelling, live, macros, motion, profiles, settings, stored, transport, tuning, uploads
+from tools import broker, console, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         return state
 
     def printer(self, size):
-        if not 1 <= size <= 2048:
+        if not 1 <= size <= (262144 if self.path == "/printer/profiles" else 2048):
             raise ValueError("Invalid printer request.")
         body = json.loads(self.rfile.read(size))
         if not isinstance(body, dict):
@@ -320,13 +320,33 @@ class Handler(BaseHTTPRequestHandler):
                 chosen = next((s for s in found if s["id"] == body.get("source")), None)
                 if not chosen or body.get("kind") not in profiles.KINDS:
                     raise ValueError("Choose a profile source and a preset type.")
-                lib = profiles.load(chosen["paths"])
-                if action == "list":
-                    result = {"names": lib.names()[body["kind"]], "notes": lib.notes[:20]}
+                lib = profile_edit.library(chosen["paths"])
+                mine = profile_edit.owned(body["kind"])
+                if action == "save":
+                    path = profile_edit.save(lib, body.get("family"), body["kind"], body.get("name"),
+                                             body.get("parent"), body.get("changes"), body.get("model") or "m5")
+                    result = {"saved": path.name, "folder": "data/profiles/mine"}
+                elif action == "export":
+                    kind, form = body["kind"], body.get("format")
+                    if form == "prusa":
+                        path = profile_edit.export_prusa_bundle(lib)
+                    elif form == "orca" and kind == "filament":
+                        path = profile_edit.export_orca_filament(body.get("name"))
+                    elif form == "orca" and kind == "machine":
+                        path = profile_edit.export_orca_printer(body.get("name"))
+                    else:
+                        raise ValueError("OrcaSlicer exports are for filament and printer presets.")
+                    result = {"exported": path.name, "folder": "data/exports"}
+                elif action == "list":
+                    result = {"names": lib.names()[body["kind"]], "notes": lib.notes[:20], "mine": mine}
                 elif action == "resolve":
                     result = profiles.resolve(lib, body["kind"], body.get("name"))
+                    result["mine"] = body.get("name") in mine.get(result["family"], [])
                     result["values"] = [{"key": k, "value": profiles.show(v["value"])[:400], "source": v["source"],
-                                         "category": profiles.category(k)} for k, v in result["values"].items()]
+                                         "category": profiles.category(k),
+                                         "fixed": len(profiles.show(v["value"])) > 400
+                                         or (isinstance(v["value"], list) and len(v["value"]) > 1)}
+                                        for k, v in result["values"].items()]
                 elif action == "diff":
                     result = profiles.diff(profiles.resolve(lib, body["kind"], body.get("a")),
                                            profiles.resolve(lib, body["kind"], body.get("b")))

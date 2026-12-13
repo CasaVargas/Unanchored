@@ -16,6 +16,9 @@ feature works.
   - `gcode_check.py`, `filament_preset.py`, `preset_lint.py` print-quality helpers
   - `profiles.py` resolves OrcaSlicer and PrusaSlicer presets through their
     parents and compares two. Read-only.
+  - `profile_edit.py` saves your own presets under `data/profiles/mine` and
+    exports `.orca_filament`, `.orca_printer` and a PrusaSlicer bundle to
+    `data/exports`. Writes nowhere else.
   - `safety.py` the one table that allows, confirms or refuses a printer
     command. `transport.py` one guarded, never-retried command path. Every
     new control goes through both. `docs/safety.md` describes the rules.

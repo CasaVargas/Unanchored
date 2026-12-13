@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 KINDS = ("machine", "process", "filament")
 PRUSA_KIND = {"printer": "machine", "print": "process", "filament": "filament"}
 META = {"type", "name", "inherits", "from", "setting_id", "filament_id", "instantiation", "version",
-        "is_custom_defined", "base_id", "renamed_from"}
+        "is_custom_defined", "base_id", "renamed_from",
+        "filament_settings_id", "print_settings_id", "printer_settings_id"}
 FILE_LIMIT = 4 * 1024 * 1024
 MAX_DEPTH = 32
 DEFAULT = "slicer default"
