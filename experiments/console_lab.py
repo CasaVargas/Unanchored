@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, control, live, printer_link as link, slicer
+from tools import console, control, live, macros, printer_link as link, slicer
 
 SERIAL = "SIMULATED0000001"
 
@@ -85,6 +85,7 @@ if __name__ == "__main__":
         db.action("save", dict(ticket=ticket["ticket"], name="Simulated M5"))
         console.REPORTS = Path(tmp) / "reports"
         control.PRESETS = Path(tmp) / "heat-presets.json"
+        macros.STORE = Path(tmp) / "macros.json"
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:
             server.registry, server.job, server.verified = db, None, None
             server.modules, server.camera = True, live.Camera()

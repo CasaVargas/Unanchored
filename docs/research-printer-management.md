@@ -492,7 +492,7 @@ Effect on the roadmap above:
 | 4 Move and home | Homed interlock from the `G28` reply | Built. Homed means an acknowledged `G28`. Position comes from `M114`, trusted when two reads in a row agree. Idle is learned with status query 1027, which one M5 answered. Position is trusted when three `M114` lines in a row are identical. Ran on one M5. See [motion.md](motion.md) |
 | 5 Live tuning | Z offset read with `M851` | Built, send only. `M851` cannot be read. The panel shows the steps sent this session, and the Z value from the status reply (1021), which followed `M290` in 1/100 mm on one M5. See [tuning.md](tuning.md). Nothing tested during a print |
 | 6 Levelling and mesh view | Read the mesh with `M420 V` | Built: start levelling with 1007 and show progress. No mesh view. The `M503` test below failed, so the mesh cannot be read. See [levelling.md](levelling.md). Untested on hardware |
-| 7 Console and macros | Show replies | Replies are a short preview. Say so in the panel |
+| 7 Console and macros | Show replies | Built. Replies are a short preview and the panel says so. See [console.md](console.md) |
 | 12 Firmware settings | Read `M503`, edit, save | No reading. Moved to the hardware-dependent milestone. What remains is a short list of single-value setters behind confirms, with no read-back |
 
 The deciding test was one `M503`, a pure read, followed by four `M114`. It

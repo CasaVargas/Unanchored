@@ -223,7 +223,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Live tuning](docs/tuning.md) | Speed and flow overrides, Z babystep, saving, what the numbers mean, and the manual M5 checklist |
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
 | [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
-| [Read-only console](docs/console.md) | Five G-code reads from the dashboard, the probe report and the manual M5 checklist |
+| [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
 | [Command safety](docs/safety.md) | Which commands Liberator sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
 | [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
@@ -284,8 +284,9 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
 - **Temperature and fan** appears once the monitor is subscribed. Heating
   asks for confirmation. It is untested on a real M5. See the
   [control guide](docs/control.md).
-- **Console** appears once the monitor is subscribed. It sends five read
-  commands and nothing else. It is untested on a real M5. See the
+- **Console** appears once the monitor is subscribed. Lines that heat, move
+  or save ask first. Risky lines stay locked. Macros are saved on this
+  computer. Typed sends and macros are untested on a real M5. See the
   [console guide](docs/console.md).
 - The direct LAN session and slicer do not need an account.
 

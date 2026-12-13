@@ -448,6 +448,10 @@
         background:#0d1013; border:1px solid var(--line); border-radius:10px; white-space:pre-wrap;
         overflow-wrap:anywhere; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; }
       #consoleLine { flex:1 1 150px; min-width:0; }
+      #macroPick { flex:1 1 150px; min-width:0; }
+      #macroEdit { margin-top:10px; }
+      #macroEdit input, #macroEdit textarea { width:100%; box-sizing:border-box; margin-top:8px; }
+      #macroLines { min-height:92px; font:13px ui-monospace,SFMono-Regular,Menlo,monospace; }
       #heatBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
       #heatBox input[type="number"] { width:84px; }
       #heatBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
@@ -459,7 +463,7 @@
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -903,17 +907,31 @@
             <p id="tuneNote" class="mini" role="status"></p>
           </div>
           <div id="consoleBox" hidden>
-            <div class="row"><h3>Console</h3><span class="tag">Read-only</span></div>
-            <p class="mini">Sends M115, M114, M105, M851 and M119 only. They report values and change nothing. Untested on a real M5.</p>
+            <div class="row"><h3>Console</h3><span id="consoleTag" class="tag">Guarded</span></div>
+            <p class="mini">Every line is checked first. Lines that heat, move or save ask each time. Risky lines stay locked. The M5 returns only the start of each reply.</p>
             <div id="consoleReads" class="group" style="flex-wrap:wrap"></div>
             <form id="consoleForm" class="group" style="margin-top:10px">
-              <input id="consoleLine" maxlength="63" autocomplete="off" spellcheck="false" placeholder="M105" aria-label="G-code read command">
+              <input id="consoleLine" maxlength="63" autocomplete="off" spellcheck="false" placeholder="M105" aria-label="G-code command">
               <button id="consoleSend">Send</button>
             </form>
             <pre id="consoleLog" role="log" aria-label="Console replies"></pre>
             <div class="group" style="flex-wrap:wrap;margin-top:12px">
               <button id="consoleProbe">Run probe and save report</button>
+              <button id="consoleLock">Unlock…</button>
             </div>
+            <div class="group" style="flex-wrap:wrap;margin-top:12px">
+              <select id="macroPick" aria-label="Saved macro"></select>
+              <button id="macroRun">Run macro</button>
+              <button id="macroNew">New…</button>
+              <button id="macroDelete">Delete</button>
+            </div>
+            <form id="macroEdit" hidden>
+              <input id="macroName" maxlength="32" placeholder="Macro name" aria-label="Macro name">
+              <textarea id="macroLines" spellcheck="false" placeholder="One G-code line per row" aria-label="Macro lines"></textarea>
+              <input id="macroMessage" maxlength="200" placeholder="Message shown before it runs (optional)" aria-label="Macro message">
+              <label class="mini"><input id="macroConfirm" type="checkbox" checked style="width:auto"> Always ask before running</label>
+              <div class="group" style="margin-top:8px"><button>Save macro</button><button type="button" id="macroCancel">Cancel</button></div>
+            </form>
             <p id="consoleNote" class="mini" role="status"></p>
           </div>
         </div>
@@ -1446,11 +1464,12 @@
               $("mqttState").textContent = data.source + " · " + data.status;
               if (data.status === "Subscribed" && !Object.keys(data.values).length)
                 $("mqttState").textContent = data.source + " · Waiting for M5 notices";
+              if ($("consoleBox").hidden && data.status === "Subscribed") setTimeout(() => consoleRun("console", {action:"status"}), 0);
               $("consoleBox").hidden = data.status !== "Subscribed";
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
               if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
-              if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status"}); }
+              if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status", refresh:true}); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -1669,11 +1688,27 @@
       function consoleShow(row) {
         let text = "> " + row.line + "\n";
         if (row.refused) text += "Not sent. " + row.refused + "\n";
-        else text += (row.reply || "(no reply)") + "\n" +
-          (row.note ? "! " + row.note + "\n" : "") + "  " + row.seconds + " s\n";
+        else text += (row.reply || (row.complete ? "(accepted, no text)" : "(no reply)")) + "\n" +
+          (row.note ? "! " + row.note + "\n" : "") + (row.seconds === "" ? "" : "  " + row.seconds + " s\n");
         const log = $("consoleLog");
         log.textContent = (log.textContent + text + "\n").slice(-20000);
         log.scrollTop = log.scrollHeight;
+      }
+      let macroList = {}, consoleUnlockTimer;
+      function consoleState(result) {
+        if (result.macros) {
+          macroList = result.macros;
+          const keep = $("macroPick").value;
+          $("macroPick").replaceChildren(...Object.keys(macroList).map(name => new Option(name, name)));
+          if (keep in macroList) $("macroPick").value = keep;
+        }
+        if (result.unlocked != null) {
+          const open = result.unlocked > 0;
+          $("consoleTag").textContent = open ? "Unlocked" : "Guarded";
+          $("consoleLock").textContent = open ? "Lock" : "Unlock…";
+          clearTimeout(consoleUnlockTimer);
+          if (open) consoleUnlockTimer = setTimeout(() => consoleState({unlocked:0}), result.unlocked * 1000);
+        }
       }
       async function consoleRun(action, body) {
         if (!feed || consoleBusy) return;
@@ -1681,8 +1716,19 @@
         for (const b of $("consoleBox").querySelectorAll("button")) b.disabled = true;
         $("consoleNote").textContent = action === "probe" ? "Asking five read commands…" : "";
         try {
-          const result = await printerAPI(action, {id:feed.id, ...body});
-          if (action === "probe") {
+          let result = await printerAPI(action, {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text))
+              result = await printerAPI(action, {id:feed.id, ...body, confirm:result.confirm});
+            else result = {note:"Cancelled. Nothing was sent."};
+          }
+          consoleState(result);
+          if (result.rows) {
+            result.rows.forEach(row => consoleShow({seconds:"", ...row}));
+            $("consoleNote").textContent = result.note || "Macro finished.";
+          } else if (!("line" in result)) {
+            if (result.note) $("consoleNote").textContent = result.note;
+          } else if (action === "probe") {
             result.commands.forEach(consoleShow);
             $("consoleNote").textContent = result.answered + " of " + result.asked + " answered on " +
               result.broker + " MQTT, " + result.complete + " complete. Saved to " + result.file +
@@ -1706,6 +1752,36 @@
         if (!line) return;
         $("consoleLine").value = "";
         consoleRun("console", {line});
+      };
+      $("consoleLock").onclick = () => {
+        if ($("consoleLock").textContent === "Lock") return consoleRun("console", {action:"lock"});
+        const word = prompt("Unlocking lets you send calibration, driver and probing commands for 15 minutes. " +
+          "Each one still asks before it is sent. Macros stay locked.\n\nType UNLOCK to continue.");
+        if (word != null) consoleRun("console", {action:"unlock", word});
+      };
+      $("macroRun").onclick = () => {
+        const name = $("macroPick").value, macro = macroList[name];
+        if (!macro) return;
+        const inputs = {};
+        for (const field of macro.inputs) {
+          const typed = prompt(field.label + " (" + field.min + " to " + field.max + ")", field.default);
+          if (typed == null) return;
+          inputs[field.name] = Number(typed);
+        }
+        consoleRun("console", {action:"run-macro", name, inputs});
+      };
+      $("macroNew").onclick = () => { $("macroEdit").hidden = false; $("macroName").focus(); };
+      $("macroCancel").onclick = () => { $("macroEdit").hidden = true; };
+      $("macroEdit").onsubmit = async event => {
+        event.preventDefault();
+        const lines = $("macroLines").value.split("\n").map(l => l.trim()).filter(Boolean);
+        await consoleRun("console", {action:"save-macro", name:$("macroName").value.trim(),
+          macro:{lines, message:$("macroMessage").value.trim(), confirm:$("macroConfirm").checked, inputs:[]}});
+        if (!$("consoleNote").textContent) { $("macroEdit").hidden = true; $("macroEdit").reset(); }
+      };
+      $("macroDelete").onclick = () => {
+        const name = $("macroPick").value;
+        if (name && confirm("Delete the macro " + name + "?")) consoleRun("console", {action:"delete-macro", name});
       };
       $("consoleProbe").onclick = () => {
         if (confirm("Send M115, M114, M105, M851 and M119 to " + printers.selectedOptions[0].text +
