@@ -60,3 +60,37 @@ printer access or implied print readiness.
 - [x] Verify with the real model in Docker, recorded frames and the real
       slicer handler. No physical printer involved.
 - [ ] Hardware run: M5 camera view, progress notice cadence, obeyed pause.
+
+## Full printer management
+
+Research and the ranked roadmap are in
+[docs/research-printer-management.md](docs/research-printer-management.md).
+Nothing below has run on a printer. Each slice ships as its own draft pull
+request with simulator tests and a manual M5 checklist. Slice numbers match
+the roadmap table.
+
+- [x] Research other projects, the published firmware and the LAN protocol.
+      Challenge the claims. Write the feature matrix, risks, architecture
+      and roadmap.
+- [ ] 13 Preset fix and lint: Orca `version` key, PrusaSlicer parent name.
+- [ ] 1 Safety core and simulator: one command table, per-model limits,
+      `experiments/printer_sim.py`, one transport interface.
+- [ ] 2 Probe and read-only console over MQTT 1043, with a saved report.
+- [ ] 3 Temperatures and fan, presets and Cooldown.
+- [ ] 4 Move and home, with a homed interlock.
+- [ ] 5 Live tuning: speed, flow, Z babystep, Z offset.
+- [ ] 6 Levelling and mesh view.
+- [ ] 7 Console and macros with the denylist on by default.
+- [ ] 8 Print control tidy-up. Stop never sends restart.
+- [ ] 9 Slicer upload endpoint. Never auto-start.
+- [ ] 10 Host file library with a metadata card.
+- [ ] 11 Printer files: list and print stored.
+- [ ] 12 Firmware settings: read, single-value edits, guarded save.
+- [ ] 14 Profile studio: resolve and compare.
+- [ ] 15 Profile studio: edit and export.
+- [ ] 16 Calibration kit.
+- [ ] 17 Notifications and history.
+- [ ] 18 Timelapse.
+- [ ] 19 Spool ledger and print plan.
+- [ ] 20 Home Assistant, read-only.
+- [ ] 21 M5C transport. Needs a tester.
