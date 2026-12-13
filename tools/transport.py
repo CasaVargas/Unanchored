@@ -61,6 +61,11 @@ def clean(text):
     return TAIL.sub("", ACK.sub("", text.replace("\r", ""))).strip("\n")
 
 
+def acknowledged(text):
+    """The printer took the line into its queue. Says nothing about the result."""
+    return bool(ACK.match(text.replace("\r", ""))) or finished(text)
+
+
 def finished(text):
     """A reply is whole when the answer is followed by Marlin's ok line."""
     lines = [line.strip() for line in clean(text).splitlines() if line.strip()]

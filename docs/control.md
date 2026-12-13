@@ -3,10 +3,25 @@
 The dashboard served by `Slice.command` has a **Temperature and fan** panel.
 It appears after **Monitor** connects.
 
-**Heating has not been run on a real M5.** The panel was tested against a
-simulated printer. The parts it relies on were seen on one real M5: G-code
-passes through the local broker, and the printer's notices carry both the
-current and the target temperature.
+The dashboard panel has only been run against a simulated printer. The same
+control code was run from a script on one real M5 through the local broker,
+on 2026-12-13, with the owner at the printer. Results are below.
+
+## Seen on one real M5, local broker
+
+- `M140 S40`: the target showed in the notices within three seconds. The bed
+  went from 22 °C to 40 °C in about 70 seconds.
+- `M104 S60`: the target showed within three seconds. The nozzle reached
+  60 °C in about 20 seconds and held it.
+- A 300 °C nozzle request was refused before sending.
+- Cooldown: both targets returned to 0 and both temperatures began to fall.
+- `M106 S128` and `M106 S0` were acknowledged. Whether the fan spun is the
+  owner's observation, not something Liberator can read.
+- Every line was acknowledged with the printer's queue status. `M104` also
+  answers `Deal M104`. No line answers with the value it set.
+
+Not run on hardware: the dashboard panel itself, presets, heating during a
+print, and vendor MQTT.
 
 ## What it sends
 
@@ -34,8 +49,8 @@ look at **Printer status**. `21 °C → 200 °C` means the printer reports a
 target of 200 °C. If no arrow appears within a few seconds, the printer did
 not take the command.
 
-There is no fan speed in the printer's notices, so the fan cannot be checked
-from the dashboard. Listen to it.
+No fan speed was seen in the printer's notices while idle, so the fan cannot
+be checked from the dashboard. Listen to it.
 
 ## Presets
 

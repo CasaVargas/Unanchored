@@ -80,6 +80,10 @@ class Heat(unittest.TestCase):
         done = desk.run("nozzle", {"target": 200}, False, "M104 S200")
         self.assertEqual(done["sent"], [{"line": "M104 S200", "acknowledged": True}])
         self.assertTrue(transport.finished("ok\n\n+ringbuf:1,328,0\n"))
+        captured = "ok\n\n+ringbuf:1,328,0\nDeal M104\n\n"          # from one real M5
+        self.assertTrue(transport.acknowledged(captured))
+        self.assertFalse(transport.finished(captured))
+        self.assertFalse(transport.acknowledged("Unknown com"))
         self.assertFalse(transport.finished(""))
 
 

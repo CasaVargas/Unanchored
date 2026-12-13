@@ -7,8 +7,8 @@ is sent twice. Presets are plain JSON on this computer.
 On a real M5 a G-code reply is too short to prove a setting took effect, so
 the dashboard reads the target back from the printer's MQTT notices instead.
 
-Tested against experiments/printer_sim.py only. Heating has not been run on
-a printer.
+Tested against experiments/printer_sim.py. The same code heated one real M5
+from a script. See docs/control.md for what was and was not seen.
 """
 from pathlib import Path
 import json
@@ -112,7 +112,7 @@ class Control:
         for line in lines:
             try:
                 reply = self.link.gcode(line, confirmed=True)
-                sent.append({"line": line, "acknowledged": reply.complete})
+                sent.append({"line": line, "acknowledged": transport.acknowledged(reply.text)})
             except transport.Unknown:
                 sent.append({"line": line, "acknowledged": False})
                 stopped = "No reply. The printer may still have acted. Nothing was sent again."

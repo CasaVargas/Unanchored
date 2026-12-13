@@ -133,6 +133,8 @@ class Sim:
             # Seen on one M5: a 32 byte window that starts with the queue status,
             # except M114, which comes first in a 64 byte window. No M115 or M119.
             ack = "ok\n\n+ringbuf:1,328,0\n"
+            if code == "M104":
+                text = "Deal M104\n\n"
             if code in ("M115", "M119"):
                 text = f'Unknown command: "{code}"'
             text = (text + "\n" + ack)[:64] if code == "M114" else (ack + ("ok " if code == "M105" else "") + text)[:32]
