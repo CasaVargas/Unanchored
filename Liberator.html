@@ -462,10 +462,11 @@
       #tuneBox input[type="number"] { width:84px; }
       #setValue { width:96px; }
       #calBox input { width:80px; }
+      #lapseSeconds { width:70px; }
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #calTest, #calModel, #calTower, #calPreset, #calBox input, #histBox input:not([type=checkbox]), #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #calTest, #calModel, #calTower, #calPreset, #calBox input, #histBox input:not([type=checkbox]), #lapseMode, #lapseSeconds, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -1104,6 +1105,18 @@
             </div>
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
+          <div id="lapseBox" hidden style="padding:12px 5% 0">
+            <div class="row"><h3>Timelapse</h3><span class="tag" id="lapseTag">Off</span></div>
+            <p class="mini">Saves camera frames on this computer while the camera view is open, then makes a video with FFmpeg. M5 only. Nothing is sent to the printer and the head is not parked for a frame.</p>
+            <div class="group" style="flex-wrap:wrap">
+              <select id="lapseMode" aria-label="Timelapse mode"><option value="interval">One frame every</option><option value="layer">One frame per reported layer</option></select>
+              <label id="lapseSecondsLabel"><input id="lapseSeconds" type="number" value="10" min="2" max="600" step="1"> seconds</label>
+              <button id="lapseStart">Start saving frames</button>
+              <button id="lapseStop" hidden>Stop</button>
+            </div>
+            <p id="lapseNote" class="mini" role="status"></p>
+            <div id="lapseRows" class="mini"></div>
+          </div>
           <div id="histBox" hidden style="padding:12px 5% 0">
             <div class="row"><h3>Print history</h3><span class="tag">Recorded while Monitor is on</span></div>
             <p class="mini">A log of prints seen while Monitor was running, kept on this computer. The printer does not say why a print ended, so a failed print and a cancelled one both show as "ended early".</p>
@@ -1517,6 +1530,45 @@
       async function profCall(body) {
         return printerAPI("profiles", {source:$("profSource").value, kind:$("profKind").value, ...body});
       }
+      function lapseShow(r, said) {
+        const a = r.active;
+        $("lapseTag").textContent = a ? "Saving frames" : "Off";
+        $("lapseStart").hidden = !!a; $("lapseStop").hidden = !a;
+        $("lapseNote").textContent = (said || "") + (a ? a.count + " frames saved in data/timelapse/" + a.name + ". Frames only arrive while the camera view is open."
+          : r.note) + (r.ffmpeg ? "" : " FFmpeg is not installed, so no video can be made.");
+        const table = document.createElement("table");
+        table.style.width = "100%";
+        for (const c of r.captures) {
+          const tr = table.insertRow(), busy = a && a.name === c.name;
+          tr.insertCell().textContent = c.name;
+          tr.insertCell().textContent = c.frames + " frames, " + (c.bytes / 1048576).toFixed(1) + " MB";
+          const state = tr.insertCell();
+          if (c.render === "running") state.textContent = "Making the video…";
+          else if (c.video) {
+            const link = document.createElement("a");
+            link.href = "/timelapse/" + c.name + ".mp4"; link.textContent = "Download video"; link.style.color = "inherit";
+            state.append(link);
+          } else state.textContent = c.render && c.render !== "done" ? c.render : "";
+          const acts = tr.insertCell();
+          const make = document.createElement("button"), del = document.createElement("button");
+          make.textContent = c.video ? "Make again" : "Make video"; del.textContent = "Delete";
+          make.disabled = del.disabled = busy || c.render === "running";
+          make.onclick = () => lapseCall({action:"render", name:c.name, fps:30});
+          del.onclick = () => { if (confirm("Delete timelapse " + c.name + " and its " + c.frames + " frames? This cannot be undone.")) lapseCall({action:"delete", name:c.name, confirm:c.name}); };
+          acts.append(make, " ", del);
+        }
+        $("lapseRows").replaceChildren(table);
+      }
+      async function lapseCall(body, said) {
+        try { lapseShow(await printerAPI("timelapse", body), said); }
+        catch (e) { $("lapseNote").textContent = e.message; }
+      }
+      $("lapseMode").onchange = () => { $("lapseSecondsLabel").hidden = $("lapseMode").value !== "interval"; };
+      $("lapseStart").onclick = () => {
+        if (confirm("Save camera frames on this computer under data/timelapse? They stay there until you delete them."))
+          lapseCall({action:"start", mode:$("lapseMode").value, seconds:Number($("lapseSeconds").value), confirm:true});
+      };
+      $("lapseStop").onclick = () => lapseCall({action:"stop"});
       const histWords = {finished:"Finished", stopped:"Stopped from Liberator", ended_early:"Ended early (failed or cancelled)", unknown:"End not seen"};
       const notifyWords = {started:"Started", paused:"Paused", resumed:"Resumed", progress:"25, 50, 75%", finished:"Finished", stopped:"Stopped", ended_early:"Ended early", bed_cooled:"Bed cooled"};
       const histSpan = s => s == null ? "–" : s < 60 ? "under a minute" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
@@ -1780,7 +1832,8 @@
         $("uploadsBox").hidden = $("profBox").hidden = $("calBox").hidden = $("histBox").hidden = false;
         calSetup();
         histLoad(); notifyCall({action:"status"});
-        setInterval(() => { if (!document.hidden) histLoad(); }, 15000);
+        $("lapseBox").hidden = false; lapseCall({action:"status"});
+        setInterval(() => { if (!document.hidden) { histLoad(); lapseCall({action:"status"}); } }, 15000);
         setTimeout(profStart, 0);
         $("uploadHost").textContent = location.host;
         setTimeout(uploadsLoad, 0);

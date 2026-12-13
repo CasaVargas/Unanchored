@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, control, history, live, macros, notify, printer_link as link, settings, slicer, uploads
+from tools import console, control, history, live, macros, notify, printer_link as link, settings, slicer, timelapse, uploads
 
 SERIAL = "SIMULATED0000001"
 
@@ -105,6 +105,36 @@ class SimFeed(live.Feed):
         return Mock(rc=0)
 
 
+class SimCamera(live.Camera):
+    """A camera that hands out one made-up picture twice a second. No printer, no FFmpeg."""
+    # The smallest picture most decoders accept: 1 x 1 pixel, grey.
+    JPEG = bytes.fromhex(
+        "ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a"
+        "1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100ffc4001f"
+        "0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d010203"
+        "00041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a343536373839"
+        "3a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4"
+        "a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9fa"
+        "ffda0008010100003f00fbfcffd9")
+
+    def start(self, target, modules=None):
+        import base64
+        import threading
+        if self.running():
+            raise ValueError("Close the current camera first.")
+        self.owner, self.until, self.status = target, time.monotonic() + 8, "Live"
+
+        def run():
+            while time.monotonic() < self.until:
+                self.frame = (time.monotonic(), base64.b64encode(self.JPEG).decode("ascii"))
+                if self.sink:
+                    self.sink(self.JPEG)
+                time.sleep(0.5)
+            self.frame, self.status = None, "Camera closed."
+        self.worker = threading.Thread(target=run, daemon=True)
+        self.worker.start()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         db = link.setup.Registry(Path(tmp), lambda host: "simulated")
@@ -116,10 +146,13 @@ if __name__ == "__main__":
         settings.LOG = Path(tmp) / "settings-log.jsonl"
         uploads.FOLDER, uploads.KEY = Path(tmp) / "uploads", Path(tmp) / "upload-key"
         history.STORE, notify.STORE = Path(tmp) / "history.jsonl", Path(tmp) / "notify.json"
+        timelapse.FOLDER = Path(tmp) / "timelapse"
         print("Upload API key for this run:", uploads.key(), flush=True)
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:
             server.registry, server.job, server.verified = db, None, None
-            server.modules, server.camera = True, live.Camera()
+            server.modules, server.camera = True, SimCamera()
+            server.timelapse = timelapse.Timelapse()
+            server.camera.sink = server.timelapse.frame
             server.feed = SimFeed(Sim(shipped=True))
             server.notifier = notify.Notifier()
             server.tracker = server.feed.watcher = history.Tracker(emit=server.notifier.send)

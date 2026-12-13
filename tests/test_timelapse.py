@@ -1,0 +1,225 @@
+from http.client import HTTPConnection
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import patch
+
+from tools import live, slicer, timelapse
+
+
+def jpeg(tag):
+    """Bytes framed like a JPEG. Enough for capture, which never decodes a picture."""
+    return b"\xff\xd8" + bytes([tag]) * 200 + b"\xff\xd9"
+
+
+class Clock:
+    now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+class Capture(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "data/timelapse"
+        self.clock, self.layer_now = Clock(), None
+        self.lapse = timelapse.Timelapse(self.root, lambda: self.layer_now, self.clock, lambda path: 5 * 1024 ** 3)
+
+    def frames(self):
+        name = next(p.name for p in self.root.iterdir())
+        return [p.name for p in sorted((self.root / name).iterdir())]
+
+    def test_nothing_is_saved_until_started(self):
+        self.assertFalse(self.lapse.frame(jpeg(1)))
+        self.assertFalse(self.root.exists())
+        self.assertEqual(self.lapse.status()["active"], None)
+
+    def test_interval_keeps_one_frame_per_interval_from_a_recorded_stream(self):
+        self.lapse.start("interval", 10)
+        # The camera path: FFmpeg's MJPEG output is split into frames by live.decode, six a second.
+        recorded = io.BytesIO(b"".join(jpeg(n % 250) for n in range(180)) + b"\xff\xd8 cut off")
+
+        seen = []
+
+        def receive(frame):
+            self.clock.now = 1000 + len(seen) / 6
+            seen.append(frame)
+            self.lapse.frame(frame)
+        live.decode(recorded, receive)
+        self.assertEqual(self.frames(), ["frame-00001.jpg", "frame-00002.jpg", "frame-00003.jpg"])
+        self.assertEqual(self.lapse.status()["active"]["count"], 3)
+        name = self.lapse.status()["active"]["name"]
+        self.assertEqual((self.root / name / "frame-00002.jpg").read_bytes(), jpeg(60))
+        self.assertEqual(self.lapse.stop()["active"], None)
+        self.assertFalse(self.lapse.frame(jpeg(1)))
+
+    def test_layer_mode_follows_the_reported_layer(self):
+        self.lapse.start("layer")
+        for layer in (None, None, 1, 1, 1, 2, 2, "3", 3, 3, 5):
+            self.layer_now = layer
+            self.lapse.frame(jpeg(7))
+            self.clock.now += 1
+        self.assertEqual(len(self.frames()), 4)                          # layers 1, 2, 3 and 5
+
+    def test_bad_frames_and_limits(self):
+        self.lapse.start("interval", 2)
+        for bad in (b"", b"not a jpeg" * 50, jpeg(1)[:50], "text", None, b"\xff\xd8" + b"x" * timelapse.MAX_FRAME_BYTES):
+            self.assertFalse(self.lapse.frame(bad))
+        with patch.object(timelapse, "MAX_FRAMES", 3):
+            for _ in range(5):
+                self.clock.now += 5
+                self.lapse.frame(jpeg(2))
+        self.assertEqual(len(self.frames()), 3)
+        status = self.lapse.status()
+        self.assertEqual((status["active"], status["note"]), (None, "Stopped at 3 frames."))
+
+    def test_start_refusals(self):
+        for mode, seconds in (("video", 10), ("interval", 1), ("interval", 601), ("interval", "10"), (None, 10)):
+            with self.subTest(mode=mode, seconds=seconds), self.assertRaises(ValueError):
+                self.lapse.start(mode, seconds)
+        self.lapse.free = lambda path: 10 * 1024 ** 2
+        with self.assertRaises(ValueError):
+            self.lapse.start("interval", 10)
+        self.lapse.free = lambda path: 5 * 1024 ** 3
+        self.lapse.start("interval", 10)
+        with self.assertRaises(ValueError):
+            self.lapse.start("layer")                                   # one at a time
+        self.assertEqual(len(list(self.root.iterdir())), 1)
+
+    def test_render_command_and_refusals(self):
+        self.lapse.start("interval", 2)
+        name = self.lapse.status()["active"]["name"]
+        self.lapse.frame(jpeg(1))
+        with patch.object(timelapse.shutil, "which", return_value="/usr/bin/ffmpeg"):
+            with self.assertRaises(ValueError):
+                self.lapse.render(name)                                 # still capturing
+            self.lapse.stop()
+            with self.assertRaises(ValueError):
+                self.lapse.render(name)                                 # one frame
+            (self.root / name / "frame-00002.jpg").write_bytes(jpeg(2))
+            for bad in ("../x", "20270101T000000Z", "", None):
+                with self.assertRaises(ValueError):
+                    self.lapse.render(bad)
+            with self.assertRaises(ValueError):
+                self.lapse.render(name, fps=500)
+
+            def fake(args, **kwargs):
+                self.assertEqual((kwargs["check"], kwargs["stdin"]), (True, subprocess.DEVNULL))
+                Path(args[-1]).write_bytes(b"video")
+            with patch.object(timelapse.subprocess, "run", side_effect=fake) as run:
+                self.lapse.render(name, 24, wait=True)
+            args = run.call_args.args[0]
+            self.assertEqual(args[:2], ["/usr/bin/ffmpeg", "-nostdin"])
+            self.assertEqual(args[args.index("-framerate") + 1], "24")
+            self.assertEqual(args[args.index("-i") + 1], str(self.root / name / "frame-%05d.jpg"))
+            self.assertEqual((self.root / name / "timelapse.mp4").read_bytes(), b"video")
+            self.assertFalse((self.root / name / "render.part.mp4").exists())
+            with patch.object(timelapse.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "ffmpeg")):
+                self.lapse.render(name, wait=True)
+            self.assertEqual(self.lapse.listing()[0]["render"], "FFmpeg could not make the video.")
+            self.assertEqual((self.root / name / "timelapse.mp4").read_bytes(), b"video")     # the old video is kept
+        with patch.object(timelapse.shutil, "which", return_value=None), self.assertRaises(ValueError):
+            self.lapse.render(name)
+
+    def test_delete_needs_the_name_and_leaves_other_files(self):
+        self.lapse.start("interval", 2)
+        name = self.lapse.status()["active"]["name"]
+        self.lapse.frame(jpeg(1))
+        with self.assertRaises(ValueError):
+            self.lapse.delete(name, name)                               # still capturing
+        self.lapse.stop()
+        for confirm in (None, True, "yes"):
+            with self.assertRaises(ValueError):
+                self.lapse.delete(name, confirm)
+        (self.root / name / "notes.txt").write_text("mine")
+        with self.assertRaises(ValueError):
+            self.lapse.delete(name, name)
+        self.assertEqual([p.name for p in (self.root / name).iterdir()], ["notes.txt"])
+        (self.root / name / "notes.txt").unlink()
+        self.assertEqual(self.lapse.delete(name, name)["captures"], [])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_real_ffmpeg_makes_a_video(self):
+        self.lapse.start("interval", 2)
+        name = self.lapse.status()["active"]["name"]
+        self.lapse.stop()
+        made = subprocess.run([shutil.which("ffmpeg"), "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                               "testsrc=size=161x91:rate=5", "-frames:v", "6", "-start_number", "1",
+                               str(self.root / name / "frame-%05d.jpg")], capture_output=True, timeout=60)
+        if made.returncode:
+            self.skipTest("This FFmpeg cannot make test pictures")
+        self.lapse.render(name, 5, wait=True)
+        row = self.lapse.listing()[0]
+        self.assertEqual((row["frames"], row["render"]), (6, "done"))
+        self.assertGreater(row["video"], 500)
+        self.assertEqual(self.lapse.video(name).read_bytes()[4:8], b"ftyp")
+
+
+class CameraHook(unittest.TestCase):
+    def test_camera_offers_each_frame_to_the_sink(self):
+        camera, got = live.Camera(), []
+        camera.sink = got.append
+        self.assertIsNone(live.Camera().sink)
+        import inspect
+        self.assertIn("self.sink(frame)", inspect.getsource(live.Camera.capture))
+
+
+class Route(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        server.registry, server.verified, server.job = None, None, None
+        server.timelapse = timelapse.Timelapse(Path(tmp.name) / "timelapse", free=lambda path: 5 * 1024 ** 3)
+        self.server = server
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.host = f"127.0.0.1:{server.server_port}"
+
+    def post(self, **payload):
+        conn = HTTPConnection(self.host, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/printer/timelapse", json.dumps(payload), {"Origin": "http://" + self.host, "X-Liberator": "slice"})
+        res = conn.getresponse()
+        body = res.read()
+        return res.status, json.loads(body) if res.status == 200 else body.decode()
+
+    def get(self, path, host=None):
+        conn = HTTPConnection(self.host, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", path, headers={"Host": host or self.host})
+        res = conn.getresponse()
+        return res.status, res.getheader("Content-Type"), res.read()
+
+    def test_start_needs_consent_and_the_video_is_served_only_by_name(self):
+        self.assertEqual(self.post(action="status")[1]["active"], None)
+        self.assertEqual(self.post(action="start", mode="interval", seconds=5)[0], 400)          # no consent
+        self.assertEqual(self.post(action="start", mode="interval", seconds=5, confirm="yes")[0], 400)
+        status, got = self.post(action="start", mode="interval", seconds=5, confirm=True)
+        name = got["active"]["name"]
+        self.assertEqual((status, got["active"]["mode"], got["captures"][0]["frames"]), (200, "interval", 0))
+        self.server.timelapse.frame(jpeg(3))
+        self.assertEqual(self.post(action="stop")[1]["captures"][0]["frames"], 1)
+        self.assertEqual(self.post(action="render", name=name)[0], 400)                          # one frame
+        self.assertEqual(self.get(f"/timelapse/{name}.mp4")[0], 404)                             # no video yet
+        (self.server.timelapse.root() / name / "timelapse.mp4").write_bytes(b"\0\0\0\x18ftypmp42")
+        self.assertEqual(self.get(f"/timelapse/{name}.mp4"), (200, "video/mp4", b"\0\0\0\x18ftypmp42"))
+        self.assertEqual(self.get(f"/timelapse/{name}.mp4", host="evil.example")[0], 404)
+        for path in ("/timelapse/../upload-key", f"/timelapse/{name}/frame-00001.jpg", "/timelapse/20270101T000000Z.mp4"):
+            self.assertEqual(self.get(path)[0], 404)
+        self.assertEqual(self.post(action="delete", name=name)[0], 400)
+        self.assertEqual(self.post(action="delete", name=name, confirm=name)[1]["captures"], [])
+        self.assertEqual(self.post(action="explode")[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

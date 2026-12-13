@@ -14,9 +14,10 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, transport, tuning, uploads
+from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, timelapse, transport, tuning, uploads
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -124,6 +125,22 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/version":
             if self.slicer_request():
                 self.send(200, json.dumps(uploads.VERSION).encode(), "application/json")
+            return
+        lapse = re.fullmatch(r"/timelapse/(\d{8}T\d{6}Z)\.mp4", self.path)
+        if lapse and self.valid() and getattr(self.server, "timelapse", None):
+            try:
+                video = self.server.timelapse.video(lapse[1])
+                size = video.stat().st_size
+            except (ValueError, OSError):
+                return self.send(404, b"Not found")
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition", f'attachment; filename="timelapse-{lapse[1]}.mp4"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with video.open("rb") as source:
+                shutil.copyfileobj(source, self.wfile)
             return
         if self.path != "/" or not self.valid():
             return self.send(404, b"Not found")
@@ -312,6 +329,24 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path == "/printer/timelapse":
+            lapse, action = getattr(self.server, "timelapse", None), body.get("action")
+            if not lapse:
+                raise ValueError("Timelapse is not running on this server.")
+            if action == "status":
+                result = lapse.status()
+            elif action == "start":
+                if body.get("confirm") is not True:
+                    raise ValueError("Confirm that camera frames may be saved on this computer.")
+                result = lapse.start(body.get("mode"), body.get("seconds", 10))
+            elif action == "stop":
+                result = lapse.stop()
+            elif action == "render":
+                result = lapse.render(body.get("name"), body.get("fps", 30))
+            elif action == "delete":
+                result = lapse.delete(body.get("name"), body.get("confirm"))
+            else:
+                raise ValueError("Unknown timelapse action.")
         elif self.path in ("/printer/history", "/printer/notify"):
             tracker, notifier = getattr(self.server, "tracker", None), getattr(self.server, "notifier", None)
             if not tracker or not notifier:
@@ -455,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
                        "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
-                           "/printer/history", "/printer/notify")
+                           "/printer/history", "/printer/notify", "/printer/timelapse")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -495,7 +530,14 @@ if __name__ == "__main__":
         server.camera = live.Camera()
         server.feed = live.Feed()
         server.notifier = notify.Notifier()
-        server.tracker = server.feed.watcher = history.Tracker(emit=server.notifier.send)
+        server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
+        server.camera.sink = server.timelapse.frame
+
+        def told(event, info):
+            if event in ("finished", "stopped", "ended_early"):
+                server.timelapse.stop("Stopped when the print ended.")
+            return server.notifier.send(event, info)
+        server.tracker = server.feed.watcher = history.Tracker(emit=told)
         from contextlib import ExitStack
         with ExitStack() as stack:
             try:

@@ -93,6 +93,7 @@ class Camera:
         self.status = "Camera off"
         self.until = 0
         self.owner = None
+        self.sink = None            # tools/timelapse.Timelapse.frame, offered every decoded frame
 
     def running(self):
         return self.worker is not None and self.worker.is_alive()
@@ -120,6 +121,8 @@ class Camera:
         def receive(frame):
             self.frame = (time.monotonic(), base64.b64encode(frame).decode("ascii"))
             self.last = self.frame[0]
+            if self.sink:
+                self.sink(frame)
 
         try:
             packet = setup.discover(ip)
