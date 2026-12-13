@@ -25,6 +25,8 @@ feature works.
   - `motion.py` home, jog and motors off. Position comes from `M114` only.
   - `tuning.py` speed, flow, Z babystep and save. The Z total is host-side.
   - `levelling.py` starts auto levelling (MQTT 1007) and tracks progress.
+  - `settings.py` single-value firmware setters (M851 Z, M900 K, M203, M201
+    for X and Y) and M500. No reading. Logs writes to `data/settings-log.jsonl`.
   - `stored.py` lists files on the printer (MQTT 1009) and starts one (1010,
     wait for 1044, then 1008 value 1). No delete.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.

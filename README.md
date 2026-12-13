@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Firmware settings](docs/firmware-settings.md) | Single-value changes to probe Z offset, linear advance and X/Y limits, with a guarded save and a local log. No reading. Simulator only so far |
 | [Files on the printer](docs/printer-files.md) | Listing onboard and USB files and starting one with a typed confirmation. Simulator only so far |
 | [File library](docs/file-library.md) | Stored G-code with the slicer's time, filament, layers and picture, the check result, Open and Delete |
 | [Slicer upload](docs/slicer-setup.md) | Sending from OrcaSlicer or PrusaSlicer to Liberator's own upload host, which stores and checks files and never prints |
