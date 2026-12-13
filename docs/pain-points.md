@@ -17,7 +17,7 @@ community troubleshooting guides.
 | Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
 | Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
 | Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
-| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker plus `tools/watch.py` alerts. Alerts only, no auto-pause | ✅ |
+| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker scores Liberator's own camera frames. `tools/watch.py` alerts and can pause or stop through local MQTT. Tested with the real model and recorded frames, not yet on an M5 | ✅ |
 | Klipper conversion | Community attempts only, no maintained M5 config | — | ⛔ |
 | Firmware modification | Marlin source published under GPL | Source preserved only | ⛔ |
 
@@ -45,8 +45,9 @@ community troubleshooting guides.
    each model while the servers still answer. Needs an account and a printer.
 3. **Bluetooth Wi-Fi provisioning.** Follow the capture plan in
    [firmware and Wi-Fi](firmware-and-wifi.md). Needs a printer and a phone.
-4. **Auto-pause on failure.** Needs Liberator print control, which is still
-   disabled.
+4. **Auto-pause on hardware.** The watcher can pause a failing print through
+   local MQTT. Confirm on an M5 that the camera view triggers the model, that
+   progress notices arrive every minute and that the pause is obeyed.
 
 ## Sources
 

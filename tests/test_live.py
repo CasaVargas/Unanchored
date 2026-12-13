@@ -58,3 +58,47 @@ class LiveTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 feed.request(feed.target, action)
         self.assertEqual(feed.client.publish.call_count, 3)
+
+    def test_watcher_job_evidence(self):
+        feed = live.Feed()
+        feed.target = ("ip", "fixture")
+        feed.source = "local"
+        feed.client = Mock()
+        feed.client.publish.return_value.rc = 0
+        feed.packet = Mock()
+        feed.key = bytes(16)
+        feed.topic = "/phone/maker/TEST/notice"
+        feed.thread = Mock()
+        feed.until = time.monotonic() + 5
+        now = time.monotonic()
+        old = now - 600
+        for values, job in [
+                ({}, None),
+                ({"print_state": (old, "printing")}, None),
+                ({"print_state": (old, "printing"), "reported_progress_pct": (now, 42.0)}, "printing"),
+                ({"print_state": (old, "paused"), "reported_progress_pct": (now, 42.0)}, "paused"),
+                ({"print_state": (old, "ended"), "reported_progress_pct": (now, 100.0)}, None),
+                ({"print_state": (old, "printing"), "reported_progress_pct": (now, 0.0)}, None),
+                ({"print_state": (old, "printing"), "reported_progress_pct": (old, 42.0)}, None),
+                ({"reported_progress_pct": (now, 42.0)}, "progress"),
+                ({"print_state": (now, "ended"), "reported_progress_pct": (now, 42.0)}, "ended")]:
+            feed.values = dict(values)
+            self.assertEqual(feed.job(), job, values)
+            self.assertEqual(feed.request(feed.target, "read")["job"], job)
+            # The buttons in the browser keep their stricter rule.
+            if not values.get("print_state") or values["print_state"][0] == old:
+                with self.assertRaises(ValueError):
+                    feed.request(feed.target, "pause")
+            for action in ("auto-pause", "auto-stop"):
+                feed.values = dict(values)
+                allowed = job == "printing" or (job == "progress" and action == "auto-pause")
+                if allowed:
+                    feed.request(feed.target, action)
+                    self.assertNotIn("print_state", feed.values)
+                else:
+                    with self.assertRaises(ValueError):
+                        feed.request(feed.target, action)
+        sent = [json.loads(call.args[1])["data"]["value"] for call in feed.packet.call_args_list]
+        self.assertEqual(sent, [2, 4, 2])
+        with self.assertRaises(ValueError):
+            feed.request(feed.target, "auto-resume")
