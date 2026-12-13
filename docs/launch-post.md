@@ -14,9 +14,25 @@ Two things to do first:
 
 ## Where
 
-- r/AnkerMake first. That is where owners are.
-- r/3Dprinting and r/selfhosted a day or two later, with the alternate
-  title. Read each subreddit's self-promotion rule first.
+Reddit's own rules pages could not be read when this was written
+(2026-12-13). The notes below come from third-party summaries and news
+reports. Read each sidebar before posting.
+
+| Subreddit | Plan | Why |
+|---|---|---|
+| r/AnkerMake | Post here first | Unofficial, low traffic, and where owners are. No rule against project posts was found |
+| r/3Dprinting | A day or two later | Self-promotion is reportedly allowed with flair, about a 10% self-promotion ratio and a cooldown between promotional posts |
+| r/selfhosted | A day or two later, alternate title | Projects under three months old reportedly go in the New Project Megathread. The first commit here is 2026-07-02, so this one is older. Posts are expected to say how AI was involved |
+| r/opensource | Do not post | Since October 2026 it reportedly excludes AI-made projects and asks for several contributors and a year of maintenance |
+| r/eufyMakeOfficial | Ask the mods first | It is the vendor's own subreddit |
+| r/homeassistant | Ask the mods first | Its rules are reportedly unclear on promotion, and the sensors are a small part of this |
+| r/OrcaSlicer, r/coolgithubprojects, r/DataHoarder, r/homelab, r/righttorepair | Unknown | Nothing reliable was found on their rules |
+
+Do not post the same text to several subreddits in the same hour.
+
+**Say how AI was involved.** Several subreddits now restrict or remove
+AI-built projects, and the history is public: 57 of the first 103 commits
+carry a Claude co-author line. The body below says so. Reword it, but keep it.
 
 ## Title
 
@@ -79,6 +95,11 @@ feature has a short checklist. Tell me what worked and what did not.
 
 It is free. No subscription, no telemetry, no "pro" tier. The dashboard
 binds to 127.0.0.1.
+
+How it was built: I wrote this with a lot of help from Claude, an AI
+coding assistant, and about half the commits say so in the history. That
+is one reason the status above is blunt about what has only been
+simulated, and why every printer command goes through one safety table.
 
 Repo: https://github.com/CasaVargas/Unanchored
 
