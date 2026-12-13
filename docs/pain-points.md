@@ -1,0 +1,66 @@
+# 3D printing pain points and Liberator coverage
+
+A survey from December 2026 of the problems M5 and M5C owners hit, what open
+source projects offer for each, and what Liberator covers. Rows are ordered by
+how often the problem comes up in vendor support articles, reviews and
+community troubleshooting guides.
+
+**Status:** ✅ covered · 🟡 partial · ❌ open · ⛔ out of scope ([SPEC](../SPEC.md) non-goals)
+
+## Owner and vendor-lifecycle problems
+
+| Pain point | Open source answer | Liberator | Status |
+|---|---|---|---|
+| Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles | ✅ |
+| Cloud account needed for setup, monitoring and printing | ankerctl (Ankermgmt, Django1982 forks), ankerctl-ng, Go remake | LAN discovery and registry, read-only local telemetry and a direct LAN client. Print execution is still disabled | 🟡 |
+| New printer Wi-Fi needs the vendor app over Bluetooth | No open implementation found | [Research and a capture plan](firmware-and-wifi.md#wi-fi-setup-for-a-new-or-reset-printer). USB-drive printing documented as a fallback that needs no network | 🟡 |
+| Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
+| Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
+| Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
+| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker plus `tools/watch.py` alerts. Alerts only, no auto-pause | ✅ |
+| Klipper conversion | Community attempts only, no maintained M5 config | — | ⛔ |
+| Firmware modification | Marlin source published under GPL | Source preserved only | ⛔ |
+
+## Print-quality problems
+
+| Pain point | Open source answer | Liberator | Status |
+|---|---|---|---|
+| Wrong or missing slicer profile, M5 file on an M5C | OrcaSlicer built-in Anker presets, Ankermgmt PrusaSlicer and Cura profiles, Cura built-in definitions | [print quality](print-quality.md) slicer guide. `tools/gcode_check.py` rejects bed and model mismatches | ✅ |
+| Printer stays in slow legacy mode (no `M4899 T3`) | Orca and AMCE PrusaSlicer profiles send it. Cura (built-in and AMCE) and the eufyMake PrusaSlicer bundle do not | Documented. The G-code check warns | ✅ |
+| First layer adhesion, Z offset | Auto leveling in firmware. Slicer first-layer tests | Step-by-step procedure with vendor limits | ✅ |
+| Stringing, wet filament | Orca retraction and temperature tests | Calibration order and symptom table | ✅ |
+| Clogs, heat creep, under-extrusion | Vendor guides, Orca max volumetric speed test | Clog procedure captured from the vendor guide in case it disappears | ✅ |
+| Warping, curled corners, open frame | Brim, draft shields, enclosures | Symptom table | ✅ |
+| Pressure advance | Firmware `LIN_ADVANCE`, Orca PA test | Documented with the caveat that `M4899 T3` changes the algorithm | ✅ |
+| Ringing, ghosting at speed | Input shaping in newer Marlin and Klipper | Published firmware lacks input shaping. The guide says to skip Orca's test, and the check warns on `M593` | ✅ |
+| Temperatures the firmware refuses | — | G-code check uses the firmware limits | ✅ |
+| Tuned per-filament profiles | Orca and AMCE presets | `tools/filament_preset.py` turns your calibration results into Orca and PrusaSlicer presets. No pre-tuned values shipped | ✅ |
+| Print queue and upload without printing | ankerctl v1.13.0 upload endpoint | Documented in slicer setup. No queue | 🟡 |
+
+## Left for later, in priority order
+
+1. **Hardware runs.** Test the presets in each slicer's import dialog, the G-code
+   check on real slicer output, and the watcher with the M5 camera.
+2. **Over-the-air firmware capture.** Archive the full vendor update package for
+   each model while the servers still answer. Needs an account and a printer.
+3. **Bluetooth Wi-Fi provisioning.** Follow the capture plan in
+   [firmware and Wi-Fi](firmware-and-wifi.md). Needs a printer and a phone.
+4. **Auto-pause on failure.** Needs Liberator print control, which is still
+   disabled.
+5. **Pinned OrcaSlicer release.** The profiles are now archived. A pinned
+   installer would also keep the slicer itself.
+
+## Sources
+
+- [Hackster: Anker abandons 3D printing](https://www.hackster.io/news/anker-abandons-3d-printing-to-focus-on-the-eufymake-e1-uv-printer-8edd4cfcf6fa)
+- [GoodPrints3D: M5 worth buying used in 2026?](https://www.goodprints3d.com/blogs/3d/ankermake-m5-review)
+- [eufyMake M5 troubleshooting](https://service.eufymake.com/article-description/Troubleshooting),
+  [AI detection failures](https://service.eufymake.com/article-description/How-to-Fix-an-AI-Recognition-Failure-of-M5),
+  [common M5C issues](https://service.eufymake.com/article-description/Collective-Solutions-to-Solve-Common-M5C-Printer-Issues)
+- [eufyMake: 3D printing problems](https://www.eufymake.com/blogs/maintenance-guides/3d-printing-problems),
+  [QIDI troubleshooting guide](https://qidi3d.com/blogs/news/3d-printing-troubleshooting-guide)
+- [Obico failure detection](https://www.obico.io/blog/how-obico-ai-failure-detection-works/),
+  [Klipper forum: Anker M5 on Klipper](https://klipper.discourse.group/t/anker-m5-on-klipper-help/4797)
+- Upstream repositories read for this survey: SoftFever/OrcaSlicer, Ultimaker/Cura,
+  Ankermgmt profile repositories, eufymake/eufyMake-Marlin, eufymake/eufyMake-Marlin-M5C,
+  eufymake/eufyMakePrusaSlicer-settings. See [print quality](print-quality.md#sources).

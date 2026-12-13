@@ -17,6 +17,26 @@ use a new directory, for example `python3 tools/preserve.py fetch data/next`.
 If a file is corrupt, retain that copy and use a new directory or restore from a
 known good backup. Never regenerate checksums to silence a failure.
 
+## Extras snapshot
+
+`extras.lock.json` pins the M5C Marlin source, eufyMake's PrusaSlicer vendor
+profiles and the AnkerMake Studio source (about 170 MB). It is sealed
+separately, so existing snapshots of `sources.lock.json` still verify.
+
+It also has a path-limited export of OrcaSlicer's `resources/profiles/Anker`
+folder and license at a pinned commit. The full Orca history is too large to
+bundle. Fetch makes a partial clone, writes `git archive` output for those
+paths to `exports/` and checks it against the pinned SHA-256. Verify checks that
+hash and that every listed path is in the archive. A very different Git version
+could produce different archive bytes. Fetch then refuses the file rather than
+updating the hash.
+
+    python3 tools/preserve.py fetch --lock extras.lock.json
+    python3 tools/preserve.py verify --lock extras.lock.json
+
+The default directory is `data/extras`. Give a directory before `--lock` to use
+another one.
+
 ## Verify or restore without a network
 
 Extract the recovery ZIP into data/ so data/snapshot/SHA256SUMS exists. Run

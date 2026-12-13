@@ -52,14 +52,20 @@ Cura has no built-in OctoPrint upload. Install the **OctoPrint Connection** plug
 Cura's Marketplace, restart, then Settings → Printer → **Connect OctoPrint** → add
 `127.0.0.1:4470`, API key blank. Use a Cura M5 profile (see below).
 
+Ready-made host presets are in [profiles](../profiles/README.md). Cura's
+built-in and community M5 profiles, and eufyMake's PrusaSlicer bundle, leave out
+`M4899 T3`. Without it, the printer stays in its slow legacy motion mode. See
+[print quality](print-quality.md).
+
 ## Where to get M5 machine profiles
 
 Use a real M5 profile rather than inventing bed size / start-gcode:
 - **OrcaSlicer:** built in ("AnkerMake M5" vendor preset) — nothing to download.
 - **PrusaSlicer / SuperSlicer:** `Ankermgmt/prusaslicer-ankermake-ce-profiles`, or
   eufyMake's own `eufymake/eufyMakePrusaSlicer-settings`.
-- **Cura:** `Ankermgmt/cura-ankermake-ce-profiles`.
+- **Cura:** built in (AnkerMake M5 / M5C), or `Ankermgmt/cura-ankermake-ce-profiles`.
 
-The Phase 0 backup includes the two Ankermgmt profile repositories.
+The Phase 0 backup includes the two Ankermgmt profile repositories. The extras
+snapshot adds `eufymake/eufyMakePrusaSlicer-settings`.
 For diagnostics run the [offline checks](offline.md). HTTP 409 on the
 printer status endpoint means the reference lacks a recent MQTT update.
