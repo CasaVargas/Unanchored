@@ -133,8 +133,10 @@ class Tracker:
             if not self.job:
                 return None
             job = self.job
+            facts = self.facts(job["name"]) if job["name"] else {}
             return {"started": iso(job["started"]), "name": job["name"], "progress_pct": job["pct"],
-                    "paused": job["paused"], "start_seen": job["seen"]}
+                    "paused": job["paused"], "start_seen": job["seen"],
+                    "elapsed_s": round(self.clock() - job["started"]), "seconds": facts.get("seconds")}
 
     def open(self, now, pct=None, seen=False):
         """seen: the start itself was watched, not a print already under way."""

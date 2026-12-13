@@ -107,5 +107,6 @@ milestones on GitHub.
 - [x] 18 (#26) Timelapse. Made-up frames only. No real print captured.
 - [x] 19 (#27) Spool ledger and print plan. Simulated prints only. Spoolman
       sync is a later step.
-- [ ] 20 (#28) Home Assistant, read-only.
+- [x] 20 (#28) Home Assistant, read-only. Stand-in broker only. No Home
+      Assistant has read it.
 - [ ] 21 (#29) M5C transport. Needs a tester.
