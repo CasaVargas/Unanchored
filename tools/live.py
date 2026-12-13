@@ -163,6 +163,8 @@ class Feed:
         self.status = "Disconnected"
         self.heard = threading.Condition()
         self.replies = []
+        self.listed = (0, [])       # (count, entries) from the printer's last file list
+        self.picked = (0, None)     # (count, path) from the printer's last file notice
 
     def start(self, target, modules, source):
         import ssl
@@ -264,6 +266,64 @@ class Feed:
                 self.replies.extend(found[:16])
                 del self.replies[:-64]
                 self.heard.notify_all()
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            if event.get("commandType") == 1009 and isinstance(event.get("fileLists"), list):
+                with self.heard:
+                    self.listed = (self.listed[0] + 1, event["fileLists"][:500])
+                    self.heard.notify_all()
+            elif event.get("commandType") == 1044 and isinstance(event.get("filePath"), str):
+                with self.heard:
+                    self.picked = (self.picked[0] + 1, event["filePath"][:1024])
+                    self.heard.notify_all()
+
+    def post(self, target, content):
+        """Publish one command to the printer, once."""
+        with self.lock:
+            active = self.thread and self.thread.is_alive() and self.until > time.monotonic()
+            if self.target != target or not active or not self.client:
+                raise ValueError("Start the monitor for this M5 first.")
+            packet = self.packet(str(uuid.uuid4()), json.dumps(content).encode()).pack(key=self.key)
+            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
+            if self.client.publish(topic, packet, qos=0, retain=False).rc:
+                raise ValueError("The command could not be sent.")
+
+    patience = 6        # seconds to wait for the printer's file list or file notice
+
+    def files(self, target, value, timeout=None):
+        """Ask for the stored file list (MQTT 1009). A read. Sent once. 1 is onboard, 0 is USB."""
+        if value not in (0, 1):
+            raise ValueError("Unknown storage.")
+        with self.heard:
+            mark = self.listed[0]
+        self.post(target, {"commandType": 1009, "value": value})
+        with self.heard:
+            if not self.heard.wait_for(lambda: self.listed[0] > mark, timeout or self.patience):
+                raise TimeoutError("No file list arrived.")
+            return list(self.listed[1])
+
+    def select(self, target, path, timeout=None):
+        """Ask the printer to load a stored file (MQTT 1010). Sent once.
+
+        Returns the path the printer names in its 1044 notice, or None when no notice comes.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("No file path.")
+        with self.heard:
+            mark = self.picked[0]
+        self.post(target, {"commandType": 1010, "filePath": path, "type": 0})
+        with self.heard:
+            self.heard.wait_for(lambda: self.picked[0] > mark, timeout or self.patience)
+            return self.picked[1] if self.picked[0] > mark else None
+
+    def begin(self, target, path):
+        """Start the stored file just selected (MQTT 1008 value 1). Sent once. No reply."""
+        if not isinstance(path, str) or not path:
+            raise ValueError("No file path.")
+        with self.lock:
+            self.values.pop("print_state", None)
+        self.post(target, {"commandType": 1008, "value": 1, "printMode": 1, "filePath": path})
 
     settle = 1.0     # seconds of quiet that end a reply. One M5 sent a single message within 0.2 s
 

@@ -140,7 +140,12 @@ class Table(unittest.TestCase):
         for value in (2, 3, 4):
             self.assertEqual(classify(1008, {"value": value}, "m5", State(printing=True)).action, CONFIRM)
         self.assertEqual(classify(1008, {"value": 1}, "m5", State(printing=True)).action, REFUSE)
-        self.assertEqual(classify(1008, {"value": 1}, "m5", IDLE).action, CONFIRM)
+        self.assertEqual(classify(1008, {"value": 1}, "m5", IDLE).action, REFUSE)
+        self.assertEqual(classify(1008, {"value": 1, "filePath": "/a.gcode"}, "m5", IDLE).action, CONFIRM)
+        self.assertEqual(classify(1008, {"value": 1, "filePath": "/a.gcode"}, "m5", State(printing=None)).action, REFUSE)
+        self.assertEqual(classify(1010, {"type": 0}, "m5", IDLE).action, REFUSE)
+        self.assertEqual(classify(1010, {"filePath": "/a.gcode"}, "m5", IDLE).action, CONFIRM)
+        self.assertEqual(classify(1010, {"filePath": "/a.gcode"}, "m5", State(printing=True)).action, REFUSE)
         self.assertEqual(classify(1008, {"value": 9}, "m5", IDLE).action, REFUSE)
         self.assertEqual(classify(1007, {"value": 0}, "m5", IDLE).action, CONFIRM)
         self.assertIn("saves", classify(1007, {"value": 0}, "m5", IDLE).effects)

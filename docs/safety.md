@@ -28,6 +28,13 @@ firmware may differ. Tests run against the simulator in
 | unlock | `M502`, `M303`, `M92`, `M906`, `M211 S0`, `M302`, `M421`, `G29`, `G36`, `M112`, `M201`, any command not in the table | Changes calibration, disables a safety, or is unknown |
 | never | `M2030`, `M3013`, `M3031`, `M2004`, `M997`, `M575`, `M4204`, every `M2000` to `M3999`, MQTT 1008 value 0, 1011, 1029, 1034 | Firmware bug, factory state, reboot, or restarts a job |
 
+MQTT commands sit in the same table. The file list (1009) and the status
+query (1027) are allowed. Levelling (1007), pause, resume and stop (1008
+values 2, 3, 4), the stored file request (1010) and start (1008 value 1) need
+a confirmation. The file request and start are refused unless the printer
+reported that it is idle, and unless they name a file path. See
+[files on the printer](printer-files.md).
+
 Commands that save as a side effect say so in the confirmation: `G29` and
 MQTT 1007 always save, and `M420 V` saves when the mesh is invalid.
 
