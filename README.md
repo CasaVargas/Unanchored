@@ -1,14 +1,40 @@
 # Unanchored
 
-Formerly AnkerMake Liberator. "Anker" is German for anchor: this cuts the
-printer loose. Some file names, settings keys and MQTT topics
-still say `Liberator` so that existing setups keep working.
+**Keep your AnkerMake M5 printing after the cloud is gone.**
 
-Unanchored is for people who own an AnkerMake (now eufyMake) **M5 or M5C** and
-want to keep printing after the vendor's servers, apps and downloads are gone.
-Anker paused the line in 2025. The goal is a stock printer that works with no
-vendor account and no internet connection, including after a cold start or a
-replacement of the host computer.
+Unanchored keeps a stock AnkerMake (now eufyMake) **M5** usable with no vendor
+account, no vendor servers and no internet. It runs on your own computer and
+talks to the printer over your LAN. Nothing here flashes or modifies firmware.
+The printer stays stock.
+
+![Unanchored's Print page in the dark theme, connected to a simulated M5](docs/img/print-dark.png)
+
+*The Print page. This is the simulated M5 from the project's lab, not a real
+printer.*
+
+Free and open source under the MIT license. No account, no subscription, no
+telemetry. The dashboard binds to `127.0.0.1`.
+
+> **Status: experimental.** The LAN session and the live camera work on a
+> stock M5. Starting, pausing and stopping a print, and the other printer
+> controls, have only been tested in simulation. The honest state of every
+> feature is in [What works today](#what-works-today).
+
+**Current status** — Ten upstream source histories and 30 release assets have
+passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
+frames and temperatures via optional vendor MQTT. Print start and control
+have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
+The connection tools have not been run against an M5C. M5C support is built in
+simulation only and needs a tester: see [docs/m5c.md](docs/m5c.md). The G-code check,
+presets and guides cover both models.
+
+## Why
+
+Anker paused the AnkerMake line in 2025. The printers still work, but they
+lean on an app, an account and servers that nobody has promised to keep
+running. Unanchored is for owners of an M5 or M5C who want to keep printing
+after those are gone, including after a cold start or a replacement of the
+host computer.
 
 It does three jobs:
 
@@ -21,15 +47,27 @@ It does three jobs:
 - **Connects to the printer over your LAN** for setup, camera, monitoring and
   sending jobs. This part is experimental and Mac-first.
 
-Nothing here flashes or modifies firmware. The printer stays stock.
+| | |
+|---|---|
+| ![The Files page: a sliced model drawn on an M5 bed, with a layer slider](docs/img/viewer-dark.png) | ![The Move and heat page: temperature, fan, jog, bed levelling and the guarded console](docs/img/control-dark.png) |
+| The G-code viewer and file library. It opens from disk with no server. | Move and heat, with the guarded console. Simulation only so far. |
 
-**Current status** — Ten upstream source histories and 30 release assets have
-passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
-frames and temperatures via optional vendor MQTT. Print start and control
-have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
-The connection tools have not been run against an M5C. M5C support is built in
-simulation only and needs a tester: see [docs/m5c.md](docs/m5c.md). The G-code check,
-presets and guides cover both models.
+Both from the same simulated lab setup.
+
+## Help wanted: a report from a real printer
+
+The most useful thing anyone can add is a report from real hardware. If you
+own an M5 or an M5C and can spare twenty minutes, each control has a short
+manual checklist in its guide, and the list of what still needs a printer is in
+[pain points](docs/pain-points.md#left-for-later-in-priority-order). M5C
+support is built in simulation only and needs a tester: see
+[docs/m5c.md](docs/m5c.md). Open an issue with what worked and what did not.
+
+## The name
+
+Formerly AnkerMake Liberator. "Anker" is German for anchor: this cuts the
+printer loose. Some file names, settings keys and MQTT topics still say
+`Liberator` so that existing setups keep working.
 
 ## Contents
 
