@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Pause, resume and stop](docs/print-control.md) | What the three buttons send, why there is no emergency stop, the command form test, and the manual M5 checklist |
 | [Bed levelling](docs/levelling.md) | Starting auto levelling, progress, why there is no mesh view, and the manual M5 checklist |
 | [Live tuning](docs/tuning.md) | Speed and flow overrides, Z babystep, saving, what the numbers mean, and the manual M5 checklist |
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
@@ -270,8 +271,9 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
 - Choose **Vendor MQTT · Internet** and **Monitor** for vendor readings, or
   use **Broker setup → Start broker** for local MQTT. The printer needs
   separate DNS routing to send notices locally. No automatic vendor fallback. The camera
-  works independently. Pause, resume and stop require a matching print-state
-  event less than 60 seconds old. Verify the result on the M5.
+  works independently. Pause, resume and stop require a matching print state
+  less than 60 seconds old, which Liberator asks the printer for. There is no
+  emergency stop. See the [print control guide](docs/print-control.md).
 - **Bed levelling** appears once the monitor is subscribed. It replaces the
   saved mesh and is untested on a real M5. See the
   [levelling guide](docs/levelling.md).

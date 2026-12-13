@@ -25,6 +25,7 @@ feature works.
   - `motion.py` home, jog and motors off. Position comes from `M114` only.
   - `tuning.py` speed, flow, Z babystep and save. The Z total is host-side.
   - `levelling.py` starts auto levelling (MQTT 1007) and tracks progress.
+  - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by

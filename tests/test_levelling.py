@@ -71,9 +71,10 @@ class Start(unittest.TestCase):
         with self.assertRaises(ValueError):
             lev.run("mesh", {}, False)
 
-    def test_backend_sends_only_levelling(self):
-        with self.assertRaises(PermissionError):
-            levelling.Backend(None, None).command(1008, {"value": 4})
+    def test_backend_sends_only_levelling_and_print_control(self):
+        for kind in (1026, 1009, 1043, 1000):
+            with self.subTest(kind=kind), self.assertRaises(PermissionError):
+                levelling.Backend(None, None).command(kind, {"value": 0})
 
 
 class Notices(unittest.TestCase):

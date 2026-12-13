@@ -220,7 +220,8 @@ class ThroughLiberator(Scorer):
         return w.run(args, sleep=sleep, out=self.out)
 
     def commands(self):
-        return [json.loads(call.args[1])["data"]["value"] for call in self.feed.packet.call_args_list]
+        sent = [json.loads(call.args[1]) for call in self.feed.packet.call_args_list]
+        return [body["data"]["value"] for body in sent if body["commandType"] != 1027]     # 1027 is a state read
 
     def test_pauses_once_and_sees_the_printer_confirm(self):
         self.scores.extend([[]] * 40 + [FAIL] * 20)

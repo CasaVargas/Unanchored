@@ -823,6 +823,14 @@
               <button disabled id="resume">Resume</button>
               <button disabled id="stop">Stop print</button>
             </div>
+            <label class="mini" style="display:block;margin-top:10px"><input id="stopCool" type="checkbox" checked> Send Cooldown after Stop</label>
+            <p class="mini">There is no emergency stop here. Stop can take a while. The power switch is the only fast stop.</p>
+            <details class="mini"><summary>Testing</summary>
+              <label>Command form <select id="jobForm" aria-label="Print control command form">
+                <option value="nested" selected>nested (default)</option><option value="flat">flat</option>
+              </select></label>
+              Two forms of the pause, resume and stop command are known. Use this to find which one your printer obeys.
+            </details>
             <p id="actionMessage" class="mini" role="status"></p>
           </div>
           <div id="heatBox" hidden>
@@ -1490,10 +1498,13 @@
       window.addEventListener("pagehide", () => {closeLive(true); closeLive(false);});
       for (const action of ["pause", "resume", "stop"]) {
         $(action).onclick = async () => {
-          if (!feed || !confirm($(action).textContent + " on " + printers.selectedOptions[0].text + "?")) return;
+          const cool = action === "stop" && $("stopCool").checked;
+          if (!feed || !confirm($(action).textContent + " on " + printers.selectedOptions[0].text + "?" +
+              (action === "stop" ? "\n\nThe print cannot be continued afterwards. The printer may take a while to stop. " +
+                "Use the power switch if it must stop now." + (cool ? "\n\nCooldown is sent after Stop." : "") : ""))) return;
           renderReadings();
           try {
-            const result = await printerAPI(action, {id:feed.id, confirm:action});
+            const result = await printerAPI(action, {id:feed.id, confirm:action, form:$("jobForm").value, cooldown:cool});
             $("actionMessage").textContent = result.status;
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
