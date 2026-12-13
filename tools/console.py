@@ -69,8 +69,9 @@ class Console:
         except transport.Unknown:
             return dict(result, seconds=round(time.monotonic() - began, 2), reply="", complete=False,
                         note="No reply. The printer may still have run it. Not sent again.")
+        raw = scrub(reply.text, self.secrets)
         result.update(seconds=round(time.monotonic() - began, 2), complete=reply.complete,
-                      reply=scrub(reply.text, self.secrets))
+                      reply=transport.clean(raw), raw=raw)
         if not reply.complete:
             result["note"] = "The M5 returns a short slice of its serial output. This reply is probably cut."
         return result

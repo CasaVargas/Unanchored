@@ -47,10 +47,24 @@ class Unknown(Exception):
     """The command was sent and no complete reply came. The printer may have acted."""
 
 
+ACK = re.compile(r"^ok\s*\n\s*\+ringbuf:\d+,\d+,\d+[ \t]*\n")
+TAIL = re.compile(r"\n\s*\+r[ingbuf:\d,]*\s*$")
+
+
+def clean(text):
+    """Drop the queue status the M5 wraps around a reply.
+
+    Seen on one M5: a reply is a 32 or 64 byte window. It either starts with
+    "ok", a blank line and "+ringbuf:n,328,n", or ends with the start of that
+    same text. Neither is part of the answer.
+    """
+    return TAIL.sub("", ACK.sub("", text.replace("\r", ""))).strip("\n")
+
+
 def finished(text):
-    """Best guess that a reply is whole: it ends with Marlin's ok line."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return bool(lines) and lines[-1].lower().startswith("ok")
+    """A reply is whole when the answer is followed by Marlin's ok line."""
+    lines = [line.strip() for line in clean(text).splitlines() if line.strip()]
+    return bool(lines) and lines[-1].lower() == "ok"
 
 
 class Link:

@@ -24,11 +24,16 @@ the local broker, on 2026-12-13. Results from that run are below.
 - G-code passes through the local broker. All five reads got a reply.
 - The reply arrives on the `command/reply` topic as one message, about 0.1
   seconds after sending.
-- A reply is **not** the whole answer. It is a 32-byte slice of the printer's
-  serial output (64 bytes once). It often starts with the tail of earlier
-  output, such as `ok` and a `+ringbuf:` line, so little of the real answer fits.
-- `M114` returned a full position line. `M105` and `M851` returned only the
-  first few characters of their answer.
+- A reply is **not** the whole answer. It is a window of 32 bytes, or 64 for
+  `M114`. The window includes the printer's queue status (`ok`, a blank line,
+  `+ringbuf:1,328,0`), which takes 21 of the 32 bytes. Liberator strips that
+  status before showing the reply and keeps the raw text in the report.
+- `M114` returned the full position line, every time.
+- `M105` returned `ok T:21.99` and nothing more. `M851` returned `echo:M851-O`
+  and nothing more, so the Z offset value cannot be read this way.
+- Sending `M114` afterwards does not return the rest of an earlier reply. Each
+  reply was a fresh window, the same on every repeat.
+- Waiting five seconds brought no second message.
 - `M115` and `M119` each returned text starting `Unknown com`. The shipped
   firmware seems to reject them, unlike the published source. The firmware
   version is therefore still unknown.
@@ -38,11 +43,14 @@ the local broker, on 2026-12-13. Results from that run are below.
 
 - Anything about vendor MQTT. That printer's DNS points at the local broker,
   so the vendor run reached nothing.
-- Whether a longer or later slice can be fetched. No way is known yet.
+- Whether commands with long output (`M503`, `M420 V`) return a larger
+  window. They are not on this console's list, so they were not sent. One
+  other tool reports larger windows for those.
 - Whether other M5 firmware versions behave the same.
 
 Liberator waits for one second of quiet after the first reply message. It
-marks a reply that does not end in `ok` as probably cut. It waits 10 seconds
+strips the queue status, then marks a reply whose last line is not `ok` as
+probably cut. It waits 10 seconds
 for a first reply, then reports "No reply". It never sends a command twice.
 
 ## The probe

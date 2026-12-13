@@ -58,6 +58,38 @@ class ReadOnly(unittest.TestCase):
         self.assertIn("Not sent again", lost["note"])
         self.assertEqual(sim.received, ["M115", "M114"])
 
+    def test_replies_shaped_like_the_real_m5(self):
+        sim = Sim(shipped=True)
+        desk = make(sim)
+        where = desk.ask("M114", False)
+        self.assertEqual((where["complete"], where["reply"]),
+                         (True, "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0\nok"))
+        self.assertIn("+ringbuf", where["raw"])
+        self.assertEqual(len(where["raw"]), 64)
+        temps = desk.ask("M105", False)
+        self.assertEqual((temps["complete"], temps["reply"]), (False, "ok T:21.00 "))
+        offset = desk.ask("M851", False)
+        self.assertEqual((offset["complete"], offset["reply"]), (False, "Probe Offse"))
+        self.assertIn("Unknown com", desk.ask("M115", False)["reply"])
+        wire = desk.link
+        wire.believe(printing=False)
+        wire.gcode("G28", confirmed=True)
+        wire.gcode("M114")
+        # A cut home reply cannot confirm homing, so the position stays unknown and
+        # moves stay refused. Slice 4 has to settle how homing is confirmed.
+        self.assertEqual(wire.state.position, {})
+        with self.assertRaises(transport.Blocked):
+            wire.gcode("G1 X10", confirmed=True)
+
+    def test_real_captured_replies(self):
+        position = "X:-1.00 Y:248.00 Z:-0.02 E:0.00 Count X:-128 Y:31744 Z:0\nok\n\n+ri"
+        self.assertTrue(transport.finished(position))
+        self.assertEqual(transport.clean(position).splitlines()[-1], "ok")
+        for cut in ("ok\n\n+ringbuf:1,328,0\nok T:21.99 ", "ok\n\n+ringbuf:1,328,0\necho:M851-O",
+                    "ok\n\n+ringbuf:0,328,1\nUnknown com"):
+            self.assertFalse(transport.finished(cut))
+            self.assertNotIn("ringbuf", transport.clean(cut))
+
     def test_identifiers_are_removed(self):
         text = console.scrub(f"FIRMWARE_NAME:Marlin UUID:cede2a2f-41a2 SN={SERIAL} at 192.168.1.10 {SERIAL}",
                              (SERIAL, "192.168.1.10"))

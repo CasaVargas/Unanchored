@@ -76,9 +76,10 @@ second command while one is in flight is refused. When no complete reply
 comes, the result is reported as unknown, because the printer may have acted.
 Nothing is retried automatically.
 
-A reply counts as complete only when it ends with the firmware's `ok` line.
-On one real M5 a reply was a 32-byte slice of the serial output, so most
-replies are cut and are marked incomplete. See [console.md](console.md).
+A reply counts as complete only when the answer is followed by the firmware's
+`ok` line, after the printer's queue status is stripped. On one real M5 a
+reply was a 32 or 64 byte window, so only `M114` came back complete. See
+[console.md](console.md).
 
 ## There is no emergency stop
 

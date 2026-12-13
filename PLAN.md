@@ -78,15 +78,18 @@ milestones on GitHub.
       `experiments/printer_sim.py`, one transport interface.
 - [x] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
 - [ ] 3 (#11) Temperatures and fan, presets and Cooldown.
-- [ ] 4 (#12) Move and home, with a homed interlock.
-- [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset.
-- [ ] 6 (#14) Levelling and mesh view.
+- [ ] 4 (#12) Move and home, with a homed interlock. A cut `G28` reply cannot
+      confirm homing. Settle that first.
+- [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset. Send only. `M851`
+      cannot be read on a real M5. Try notice 1021.
+- [ ] 6 (#14) Levelling and mesh view. Mesh view waits on an `M503` window test.
 - [ ] 7 (#15) Console and macros with the denylist on by default.
 - [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
 - [ ] 10 (#18) Host file library with a metadata card.
 - [ ] 11 (#19) Printer files: list and print stored.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
+      Reading waits on the same `M503` test.
 - [ ] 14 (#22) Profile studio: resolve and compare.
 - [ ] 15 (#23) Profile studio: edit and export.
 - [ ] 16 (#24) Calibration kit.

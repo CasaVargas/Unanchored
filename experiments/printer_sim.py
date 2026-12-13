@@ -26,7 +26,8 @@ IDLE, PRINTING, PAUSED, HEATING = 0, 1, 2, 8                       # notice 1000
 class Sim:
     """One printer. Call gcode() and command() as a transport backend would."""
 
-    def __init__(self, model="m5", reply_limit=None, mesh_format=None, control_form="both"):
+    def __init__(self, model="m5", reply_limit=None, mesh_format=None, control_form="both", shipped=False):
+        self.shipped = shipped                    # answer the way one real M5 did over MQTT
         self.model = model
         self.limits = dict(safety.MODELS[model], hotend=260 if model == "m5" else 310)
         self.reply_limit = reply_limit            # bytes. None means replies arrive whole
@@ -128,6 +129,17 @@ class Sim:
         text = self.run(code, p, line)
         if self.killed:
             raise TimeoutError
+        if self.shipped:
+            # Seen on one M5: a 32 byte window that starts with the queue status,
+            # except M114, which comes first in a 64 byte window. No M115 or M119.
+            ack = "ok\n\n+ringbuf:1,328,0\n"
+            if code in ("M115", "M119"):
+                text = f'Unknown command: "{code}"'
+            text = (text + "\n" + ack)[:64] if code == "M114" else (ack + ("ok " if code == "M105" else "") + text)[:32]
+            if self.drop:
+                self.drop -= 1
+                return Reply()
+            return Reply(text, True)
         text = (text + "\n" if text else "") + "ok"
         if self.drop:
             self.drop -= 1
