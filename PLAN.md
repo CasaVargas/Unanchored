@@ -104,7 +104,7 @@ milestones on GitHub.
 - [x] 16 (#24) Calibration kit. No generated file has been printed.
 - [x] 17 (#25) Notifications and history. Replayed telemetry only. Records
       only while Monitor is on.
-- [ ] 18 (#26) Timelapse.
+- [x] 18 (#26) Timelapse. Made-up frames only. No real print captured.
 - [ ] 19 (#27) Spool ledger and print plan.
 - [ ] 20 (#28) Home Assistant, read-only.
 - [ ] 21 (#29) M5C transport. Needs a tester.

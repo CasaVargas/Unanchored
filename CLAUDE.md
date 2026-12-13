@@ -35,6 +35,9 @@ feature works.
   - `stored.py` lists files on the printer (MQTT 1009) and starts one (1010,
     wait for 1044, then 1008 value 1). No delete.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
+  - `timelapse.py` saves camera frames under `data/timelapse` while the
+    camera view is open and renders them with FFmpeg. Opt-in. Never opens
+    the camera itself.
   - `history.py` turns monitor values into print events and a log in
     `data/history.jsonl`. `notify.py` sends events to macOS, ntfy, Gotify or
     a webhook, off by default, once each, settings in `data/notify.json`.
