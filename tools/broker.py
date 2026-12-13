@@ -149,7 +149,7 @@ class Manager:
         if not modules:
             raise ValueError("Install the workflow dependencies first.")
         config, index = live.profile(target[1], modules[0])
-        telemetry.profile(config, index)
+        telemetry.profile(config, index, tuple(live.packet.MODELS))
         serial = config["printers"][index]["sn"]
         domain = HOSTS[config["account"]["region"]]
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:

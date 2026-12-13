@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from tools import local, telemetry
+from tools import local, packet, telemetry
 from docker import setup_server as setup
 
 PROFILE = Path.home() / "Library/Application Support/ankerctl/default.json"
@@ -25,7 +25,7 @@ def profile(fingerprint, wire):
         config = json.loads(PROFILE.read_text())
         matches = []
         for index, printer in enumerate(config["printers"]):
-            if printer.get("model") != "V8111":
+            if printer.get("model") not in packet.MODELS:
                 continue
             identity = printer.get("p2p_duid") or printer.get("p2p_did")
             packed = wire.Duid.from_string(identity).pack()
@@ -35,7 +35,7 @@ def profile(fingerprint, wire):
             return config, matches[0]
     except Exception:
         raise ValueError("Cannot read this local ankerctl profile.") from None
-    raise ValueError("No unique M5 in the local profile matches the selected printer.")
+    raise ValueError("No unique M5 or M5C in the local profile matches the selected printer.")
 
 
 def decode(stream, receive):
@@ -102,6 +102,8 @@ class Camera:
         if self.running():
             raise ValueError("Close the current camera first.")
         config, index = profile(target[1], modules[0])
+        if not packet.CAMERA[packet.MODELS[config["printers"][index]["model"]]]:
+            raise ValueError("The M5C has no camera.")
         self.owner = target
         self.frame = None
         self.until = time.monotonic() + 8
@@ -158,6 +160,7 @@ class Feed:
     """One explicit subscription, discarded when the viewing tab stops polling."""
     def __init__(self):
         self.thread = None
+        self.model = "m5"           # set from the saved profile when a monitor starts
         self.lock = threading.RLock()
         self.target = None
         self.until = 0
@@ -178,7 +181,9 @@ class Feed:
         if self.thread and self.thread.is_alive():
             raise ValueError("A monitor is running for another printer or broker. Disconnect it first.")
         config, index = profile(target[1], modules[0])
-        topic, key = telemetry.profile(config, index)
+        topic, key = telemetry.profile(config, index, tuple(packet.MODELS))
+        model = packet.MODELS[config["printers"][index]["model"]]
+        build = packet.sender(model, AnkerMQTTBaseClient.make_mqtt_pkt)
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
         client.connect_timeout = 6
         if source == "vendor":
@@ -199,16 +204,16 @@ class Feed:
         client.tls_set_context(context)
         self.target, self.source = target, source
         self.topic, self.key = topic, key
-        self.packet = AnkerMQTTBaseClient.make_mqtt_pkt
+        self.packet, self.model = build, model
         self.values = {}
         self.status = "Connecting…"
         self.until = time.monotonic() + 15
-        readings = telemetry.Readings(topic, key, codec)
+        readings = telemetry.Readings(topic, key, codec, formats=packet.ACCEPT[model])
 
         # One stock M5 answered G-code on command/reply. The others are kept in case firmware differs.
         extra = [topic.replace("/notice", "/command/reply"), topic.replace("/notice", "/query/reply")]
         required = []
-        answers = {name: telemetry.Readings(name, key, codec) for name in extra}   # status query replies
+        answers = {name: telemetry.Readings(name, key, codec, formats=packet.ACCEPT[model]) for name in extra}   # status query replies
 
         def connected(c, userdata, flags, reason, properties):
             rc, mid = c.subscribe(topic)
@@ -424,7 +429,7 @@ class Feed:
             if active:
                 self.until = time.monotonic() + 15
             if action == "read":
-                return {"active": active, "status": self.status, "source": self.source,
+                return {"active": active, "status": self.status, "source": self.source, "model": self.model,
                         "values": self.current() if active else {},
                         "job": self.job() if active else None}
             if action.startswith("auto-"):

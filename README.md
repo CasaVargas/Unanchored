@@ -23,7 +23,8 @@ Nothing here flashes or modifies firmware. The printer stays stock.
 passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
 frames and temperatures via optional vendor MQTT. Print start and control
 have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
-The connection tools have not been run against an M5C. The G-code check,
+The connection tools have not been run against an M5C. M5C support is built in
+simulation only and needs a tester: see [docs/m5c.md](docs/m5c.md). The G-code check,
 presets and guides cover both models.
 
 ## Contents
@@ -221,6 +222,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
 | [Firmware settings](docs/firmware-settings.md) | Single-value changes to probe Z offset, linear advance and X/Y limits, with a guarded save and a local log. No reading. Simulator only so far |
 | [Files on the printer](docs/printer-files.md) | Listing onboard and USB files and starting one with a typed confirmation. Simulator only so far |
+| [M5C support](docs/m5c.md) | What is built for the M5C, what is unknown, and a checklist for an M5C owner. Simulation only |
 | [Home Assistant](docs/home-assistant.md) | Read-only sensors published to your own MQTT broker. No control |
 | [Spools and print plan](docs/spools.md) | A filament ledger and a list of next prints. Never starts a print |
 | [Timelapse](docs/timelapse.md) | Camera frames saved during a print and joined into a video. M5 only, untested on hardware |

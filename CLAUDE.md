@@ -35,6 +35,9 @@ feature works.
   - `stored.py` lists files on the printer (MQTT 1009) and starts one (1010,
     wait for 1044, then 1008 value 1). No delete.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
+  - `packet.py` per-model MQTT packet choices and a plain copy of the 64-byte
+    (M5) and 24-byte (M5C) formats for tests. The live path uses the pinned
+    codec. M5C is simulation only. Change it and `docs/m5c.md` together.
   - `homeassistant.py` publishes read-only sensors to the user's own MQTT
     broker. Opt-in. Publish-only client, no subscribe, no control entities,
     no serial or device ID in topics or payloads.

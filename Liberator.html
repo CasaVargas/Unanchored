@@ -2028,7 +2028,7 @@
       function syncButtons() {
         const disabled = !printers.value || busySession;
         printers.disabled = $("addM5").disabled = busySession || !!video || !!feed;
-        $("cameraToggle").disabled = disabled;
+        $("cameraToggle").disabled = disabled || document.body.dataset.model === "m5c";
         $("manageBroker").disabled = $("watchToggle").disabled = !printers.value;
         $("broker").disabled = !!feed;
         $("connectM5").disabled = disabled || !!video;
@@ -2096,9 +2096,16 @@
               $("videoFrame").hidden = !data.jpeg;
               if (data.jpeg) $("videoFrame").src = "data:image/jpeg;base64," + data.jpeg;
             } else {
-              $("mqttState").textContent = data.source + " · " + data.status;
+              const c = data.model === "m5c";
+              $("mqttState").textContent = data.source + " · " + data.status + (c ? " · M5C, untested on hardware" : "");
               if (data.status === "Subscribed" && !Object.keys(data.values).length)
-                $("mqttState").textContent = data.source + " · Waiting for M5 notices";
+                $("mqttState").textContent = data.source + " · Waiting for " + (c ? "M5C" : "M5") + " notices";
+              if (data.model && document.body.dataset.model !== data.model) {      // limits and parts differ per model
+                document.body.dataset.model = data.model;
+                $("heatNozzle").max = c ? 300 : 260; $("heatBed").max = c ? 115 : 100;
+                $("cameraToggle").disabled = c; $("cameraToggle").title = c ? "The M5C has no camera." : "";
+                $("lapseStart").disabled = c; $("lapseStart").title = c ? "The M5C has no camera." : "";
+              }
               if ($("consoleBox").hidden && data.status === "Subscribed") setTimeout(() => consoleRun("console", {action:"status"}), 0);
               $("consoleBox").hidden = data.status !== "Subscribed";
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }

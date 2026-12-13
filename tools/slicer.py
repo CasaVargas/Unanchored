@@ -153,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
         held = getattr(self.server, "console", None)
         if not held or held[0] != (target, state["source"]):
             serial = feed.topic.split("/")[3]
-            wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
+            wire = transport.Link(levelling.Backend(feed, target), getattr(feed, "model", "m5"), target[1])
             held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
             self.server.console = held
         return held
@@ -292,7 +292,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "presets":
                     result = {"presets": control.presets()}
                 elif action == "save-preset":
-                    result = {"presets": control.save_preset(body.get("name"), body.get("nozzle"), body.get("bed"))}
+                    result = {"presets": control.save_preset(body.get("name"), body.get("nozzle"), body.get("bed"),
+                                                                 held[1].link.model)}
                 elif action == "delete-preset":
                     result = {"presets": control.delete_preset(body.get("name"))}
                 else:
@@ -311,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "lock":
                     result = held[1].lock()
                 elif action == "save-macro":
-                    result = {"macros": macros.save(body.get("name"), body.get("macro"))}
+                    result = {"macros": macros.save(body.get("name"), body.get("macro"), held[1].link.model)}
                 elif action == "delete-macro":
                     result = {"macros": macros.delete(body.get("name"))}
                 elif action == "run-macro":
@@ -419,6 +420,10 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "start":
                 if body.get("confirm") is not True:
                     raise ValueError("Confirm that camera frames may be saved on this computer.")
+                watched = getattr(self.server, "feed", None)
+                if (watched and watched.thread and watched.thread.is_alive()
+                        and not live.packet.CAMERA[getattr(watched, "model", "m5")]):
+                    raise ValueError("The M5C has no camera, so there are no frames to save.")
                 result = lapse.start(body.get("mode"), body.get("seconds", 10))
             elif action == "stop":
                 result = lapse.stop()

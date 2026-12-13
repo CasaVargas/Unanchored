@@ -169,6 +169,8 @@ def classify(raw, model="m5", state=None, unlocked=False):
     number = int(code[1:])
     if code in NEVER_CODES:
         return verdict(NEVER, NEVER_CODES[code])
+    if code == "M112" and model == "m5c":
+        return verdict(NEVER, "halts an M5C until it is switched off and on")     # unlock does not apply
     if code[0] == "M" and (2000 <= number <= 3999 or number in (2201, 2202, 2203, 2204)):
         return verdict(NEVER, "Anker factory and calibration commands are not sent")
 
