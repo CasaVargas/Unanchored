@@ -191,8 +191,9 @@ bed size and firmware limits before sending it.
     python3 tools/gcode_check.py part.gcode --model m5
 
 Turn calibration results into slicer presets with `tools/filament_preset.py`.
-[Local failure detection](docs/failure-detection.md) scores camera snapshots
-with a pinned open source model and alerts you without the vendor app.
+[Local failure detection](docs/failure-detection.md) scores camera frames with
+a pinned open source model on your computer. **Start-Watch.command** alerts you
+and can pause a failing print through local MQTT, without the vendor app.
 [Firmware and Wi-Fi](docs/firmware-and-wifi.md) covers what can and can't be
 done without vendor servers, including USB-drive printing.
 

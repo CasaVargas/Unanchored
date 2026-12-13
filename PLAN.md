@@ -49,3 +49,14 @@ printer access or implied print readiness.
       hostname site-wide. Verified gateway DNS and rollback preflight.
 - [ ] Await an idle M5 restart to verify real local notices. Vendor MQTT
       is affected for every client using the gateway override.
+
+## Local failure watch
+
+- [x] Score Liberator's own camera frames with the pinned Obico model. Open
+      the camera only while a job is reported and release it afterwards.
+- [x] Pause or stop on request through the monitor's command path, with a
+      watcher-only rule that accepts progress notices as running-job evidence.
+      Confirm the new state, resend at most three times, report blind periods.
+- [x] Verify with the real model in Docker, recorded frames and the real
+      slicer handler. No physical printer involved.
+- [ ] Hardware run: M5 camera view, progress notice cadence, obeyed pause.

@@ -123,7 +123,8 @@ class Handler(BaseHTTPRequestHandler):
                 camera.start(target, self.server.modules)
             result = camera.poll(target, self.path == "/printer/close")
         elif self.path in ("/printer/monitor", "/printer/read", "/printer/disconnect",
-                           "/printer/pause", "/printer/resume", "/printer/stop"):
+                           "/printer/pause", "/printer/resume", "/printer/stop",
+                           "/printer/auto-pause", "/printer/auto-stop"):
             target = link.target(db, pid)
             feed = self.server.feed
             action = self.path.split("/")[-1]
@@ -135,7 +136,8 @@ class Handler(BaseHTTPRequestHandler):
                 except (KeyError, TypeError, OSError, ImportError):
                     raise ValueError("Check your broker settings, profile and Python dependencies.")
                 action = "read"
-            if action in ("pause", "resume", "stop") and body.get("confirm") != action:
+            if (action in ("pause", "resume", "stop", "auto-pause", "auto-stop")
+                    and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
         elif self.path == "/printer/list":
@@ -180,7 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         if not match and not self.path.startswith("/printer/"):
             return self.send(400, b"Invalid settings")
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
-                       "/printer/pause", "/printer/resume", "/printer/stop")
+                       "/printer/pause", "/printer/resume", "/printer/stop",
+                       "/printer/auto-pause", "/printer/auto-stop")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
