@@ -221,6 +221,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
 | [Firmware settings](docs/firmware-settings.md) | Single-value changes to probe Z offset, linear advance and X/Y limits, with a guarded save and a local log. No reading. Simulator only so far |
 | [Files on the printer](docs/printer-files.md) | Listing onboard and USB files and starting one with a typed confirmation. Simulator only so far |
+| [Print history and notifications](docs/history.md) | A log of prints and optional macOS, ntfy, Gotify or webhook notices. Only while Monitor is on |
 | [Calibration kit](docs/calibration.md) | Generated pressure advance, max flow and temperature tower prints. Untested on hardware |
 | [Profile studio](docs/profile-studio.md) | Where each slicer setting comes from, what differs between two presets, and making and exporting your own |
 | [File library](docs/file-library.md) | Stored G-code with the slicer's time, filament, layers and picture, the check result, Open and Delete |

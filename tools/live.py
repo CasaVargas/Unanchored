@@ -165,6 +165,7 @@ class Feed:
         self.replies = []
         self.listed = (0, [])       # (count, entries) from the printer's last file list
         self.picked = (0, None)     # (count, path) from the printer's last file notice
+        self.watcher = None         # tools/history.Tracker. Only told what was seen and sent
 
     def start(self, target, modules, source):
         import ssl
@@ -236,6 +237,11 @@ class Feed:
                 with self.lock:
                     for name, value in changes.items():
                         self.values[name] = time.monotonic(), value
+                if self.watcher:
+                    try:
+                        self.watcher.observe(changes)
+                    except Exception:
+                        pass            # history must never break the monitor
 
         def run():
             try:
@@ -324,6 +330,8 @@ class Feed:
         with self.lock:
             self.values.pop("print_state", None)
         self.post(target, {"commandType": 1008, "value": 1, "printMode": 1, "filePath": path})
+        if self.watcher:
+            self.watcher.named(path)
 
     settle = 1.0     # seconds of quiet that end a reply. One M5 sent a single message within 0.2 s
 
@@ -449,3 +457,5 @@ class Feed:
         self.values.pop("print_state", None)
         if self.client.publish(topic, packet, qos=0, retain=False).rc:
             raise ValueError("Command not confirmed. Check the M5.")
+        if value == 4 and self.watcher:
+            self.watcher.stop_sent()

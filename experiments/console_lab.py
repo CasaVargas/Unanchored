@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiments.printer_sim import Sim
-from tools import console, control, live, macros, printer_link as link, settings, slicer, uploads
+from tools import console, control, history, live, macros, notify, printer_link as link, settings, slicer, uploads
 
 SERIAL = "SIMULATED0000001"
 
@@ -41,6 +41,18 @@ class SimFeed(live.Feed):
         self.sim.advance((now - getattr(self, "ticked", now)) * 5)      # five times real speed
         self.ticked = now
         nozzle, bed = self.sim.temps["nozzle"], self.sim.temps["bed"]
+        if self.sim.job == 1:                   # the lab's own progress: a print takes about 40 seconds
+            self.pct = min(100.0, getattr(self, "pct", 0.0) + (now - getattr(self, "paced", now)) * 2.5)
+            if self.pct >= 100:
+                self.sim.set_job(0)
+        elif self.sim.job == 0:
+            self.pct = 0.0
+        self.paced = now
+        state = {0: "ended", 2: "paused"}.get(self.sim.job, "printing")
+        if self.watcher:
+            self.watcher.observe({"bed_c": round(bed[0], 1), "reported_progress_pct": round(getattr(self, "pct", 0.0), 1),
+                                  **({"print_state": state} if state != getattr(self, "told", None) else {})})
+            self.told = state
         return {"nozzle_c": round(nozzle[0], 1), "nozzle_target_c": nozzle[1],
                 "bed_c": round(bed[0], 1), "bed_target_c": bed[1], **self.extra, **self.levelling(now)}
 
@@ -103,11 +115,14 @@ if __name__ == "__main__":
         macros.STORE = Path(tmp) / "macros.json"
         settings.LOG = Path(tmp) / "settings-log.jsonl"
         uploads.FOLDER, uploads.KEY = Path(tmp) / "uploads", Path(tmp) / "upload-key"
+        history.STORE, notify.STORE = Path(tmp) / "history.jsonl", Path(tmp) / "notify.json"
         print("Upload API key for this run:", uploads.key(), flush=True)
         with slicer.ThreadingHTTPServer(("127.0.0.1", 4473), slicer.Handler) as server:
             server.registry, server.job, server.verified = db, None, None
             server.modules, server.camera = True, live.Camera()
             server.feed = SimFeed(Sim(shipped=True))
+            server.notifier = notify.Notifier()
+            server.tracker = server.feed.watcher = history.Tracker(emit=server.notifier.send)
             server.feed.sim.homing_reads = 3
             server.motion_pause = 0.5
             server.feed.level_rate = 4
