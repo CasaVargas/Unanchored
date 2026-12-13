@@ -75,6 +75,19 @@ Calibrate per filament and save the result in a filament preset. OrcaSlicer's
 6. **Max volumetric speed.** Orca presets start at 12 mm³/s for PLA and 8 for PETG.
    Lower it if walls go matte or under-extrude at speed.
 
+### Save the results as presets
+
+    python3 tools/filament_preset.py "Brand PLA Black (M5)" --material pla \
+      --nozzle-temp 215 --bed-temp 60 --flow-ratio 0.97 \
+      --pressure-advance 0.035 --retraction-length 1.2 --max-volumetric-speed 14
+
+This writes an OrcaSlicer preset (JSON) and, where an Ankermgmt base exists, a
+PrusaSlicer preset (INI) to `data/presets/`. Each one inherits the stock filament
+profile and changes only the values you give. Use `--printer m5c` or
+`m5-allmetal` for other machines. Values outside the firmware limits are
+refused. Import the JSON in Orca with **File → Import → Import Configs**. Copy
+the INI into PrusaSlicer's `filament` configuration folder.
+
 Skip Orca's **input shaping** test. The firmware ignores `M593`. For ringing,
 lower outer wall acceleration or speed instead.
 
@@ -92,7 +105,7 @@ lower outer wall acceleration or speed instead.
 | Layer shift | Collision with a curled part, loose belt | Z-hop 0.25 mm (the AMCE notes recommend it when the nozzle scrapes), check belt tension |
 | Elephant's foot | First layer squish, bed too hot | Raise Z offset slightly, enable elephant foot compensation |
 | Print exceeds bed or crashes on the M5C | M5 profile used | Use the M5C profile (220 mm). The G-code check reports this |
-| AI camera misses failures | Low contrast filament, vendor-dependent | Watch prints with a local camera stream. See [pain points](pain-points.md) |
+| AI camera misses failures | Low contrast filament, vendor-dependent | Run [local failure detection](failure-detection.md) |
 
 ### Clearing a clog (M5)
 

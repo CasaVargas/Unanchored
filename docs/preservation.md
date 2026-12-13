@@ -23,6 +23,14 @@ known good backup. Never regenerate checksums to silence a failure.
 profiles and the AnkerMake Studio source (about 170 MB). It is sealed
 separately, so existing snapshots of `sources.lock.json` still verify.
 
+It also has a path-limited export of OrcaSlicer's `resources/profiles/Anker`
+folder and license at a pinned commit. The full Orca history is too large to
+bundle. Fetch makes a partial clone, writes `git archive` output for those
+paths to `exports/` and checks it against the pinned SHA-256. Verify checks that
+hash and that every listed path is in the archive. A very different Git version
+could produce different archive bytes. Fetch then refuses the file rather than
+updating the hash.
+
     python3 tools/preserve.py fetch --lock extras.lock.json
     python3 tools/preserve.py verify --lock extras.lock.json
 

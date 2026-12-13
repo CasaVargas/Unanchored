@@ -4,5 +4,15 @@
     "eufymake/eufyMakePrusaSlicer-settings": "045392131c12aec6b0952b5aa8c2cfd1a148d5a1",
     "eufymake/eufyMake-PrusaSlicer-Release": "bcad0b7e484c31362be2de4c4ab8620f59b69650"
   },
-  "assets": {}
+  "assets": {},
+  "exports": {
+    "SoftFever/OrcaSlicer@44305b1178e994178a0de95a355b68b4d7ce9728": {
+      "paths": [
+        "LICENSE.txt",
+        "resources/profiles/Anker",
+        "resources/profiles/Anker.json"
+      ],
+      "sha256": "5809cc06d380d0734e12bb18758603855b333762b038ace422eddf6b0dadfd0c"
+    }
+  }
 }

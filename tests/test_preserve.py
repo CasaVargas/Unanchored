@@ -38,6 +38,28 @@ class Preservation(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p.verify(out, lock)
 
+    def test_path_limited_export_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "snapshot"
+            name = "o/r@" + "1" * 40
+            tar = p.export_path(out, name)
+            tar.parent.mkdir(parents=True)
+            src = root / "LICENSE.txt"
+            src.write_text("license")
+            with p.tarfile.open(tar, "w") as archive:
+                archive.add(src, arcname="LICENSE.txt")
+            lock = {"sources": {}, "assets": {},
+                    "exports": {name: {"paths": ["LICENSE.txt"], "sha256": p.digest(tar)}}}
+            spec = root / "lock"
+            spec.write_text(json.dumps(lock))
+            with patch.object(p, "LOCK", spec):
+                p.fetch(out, lock)
+                p.verify(out, lock)
+                lock["exports"][name]["paths"].append("resources/profiles/Anker")
+                with self.assertRaises(ValueError):
+                    p.verify(out, lock, sealing=True)
+
     def test_extras_lock_uses_its_own_snapshot_directory(self):
         calls = []
         original = p.LOCK

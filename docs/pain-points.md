@@ -11,13 +11,13 @@ community troubleshooting guides.
 
 | Pain point | Open source answer | Liberator | Status |
 |---|---|---|---|
-| Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle and AnkerMake Studio source | ✅ |
+| Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles | ✅ |
 | Cloud account needed for setup, monitoring and printing | ankerctl (Ankermgmt, Django1982 forks), ankerctl-ng, Go remake | LAN discovery and registry, read-only local telemetry and a direct LAN client. Print execution is still disabled | 🟡 |
-| New printer Wi-Fi needs the vendor app over Bluetooth | No open implementation found | Points to the official pairing steps | ❌ |
+| New printer Wi-Fi needs the vendor app over Bluetooth | No open implementation found | [Research and a capture plan](firmware-and-wifi.md#wi-fi-setup-for-a-new-or-reset-printer). USB-drive printing documented as a fallback that needs no network | 🟡 |
 | Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
-| Firmware updates offline | eufyMake Marlin release archives | Archives preserved. No offline update procedure is documented | 🟡 |
+| Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
 | Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
-| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) works from any camera stream | Camera capture exists in ankerctl. No failure detection yet | ❌ |
+| AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker plus `tools/watch.py` alerts. Alerts only, no auto-pause | ✅ |
 | Klipper conversion | Community attempts only, no maintained M5 config | — | ⛔ |
 | Firmware modification | Marlin source published under GPL | Source preserved only | ⛔ |
 
@@ -34,24 +34,21 @@ community troubleshooting guides.
 | Pressure advance | Firmware `LIN_ADVANCE`, Orca PA test | Documented with the caveat that `M4899 T3` changes the algorithm | ✅ |
 | Ringing, ghosting at speed | Input shaping in newer Marlin and Klipper | Published firmware lacks input shaping. The guide says to skip Orca's test, and the check warns on `M593` | ✅ |
 | Temperatures the firmware refuses | — | G-code check uses the firmware limits | ✅ |
-| Tuned per-filament profiles from the community | Orca and AMCE presets | Not shipped: no hardware validation yet | ❌ |
+| Tuned per-filament profiles | Orca and AMCE presets | `tools/filament_preset.py` turns your calibration results into Orca and PrusaSlicer presets. No pre-tuned values shipped | ✅ |
 | Print queue and upload without printing | ankerctl v1.13.0 upload endpoint | Documented in slicer setup. No queue | 🟡 |
 
 ## Left for later, in priority order
 
-1. **Preserve OrcaSlicer's Anker profiles and a pinned Orca release.** The full
-   Orca history is too large for the Git bundle snapshot. A path-limited export
-   of `resources/profiles/Anker*` (AGPL-3.0, keep the license) or
-   pinned release assets would need a new snapshot type. If Orca ever drops the
-   Anker vendor folder, the profiles linked from here would disappear.
-2. **Local failure detection.** Feed the ankerctl camera stream to a self-hosted
-   Obico server.
-3. **Hardware-validated filament presets** for PLA, PETG and TPU, once printing
-   through Liberator is enabled and tested.
-4. **Offline firmware update procedure** using the preserved archives, after
-   confirming the update path on hardware.
-5. **Bluetooth Wi-Fi provisioning** without the vendor app. This needs protocol
-   research.
+1. **Hardware runs.** Test the presets in each slicer's import dialog, the G-code
+   check on real slicer output, and the watcher with the M5 camera.
+2. **Over-the-air firmware capture.** Archive the full vendor update package for
+   each model while the servers still answer. Needs an account and a printer.
+3. **Bluetooth Wi-Fi provisioning.** Follow the capture plan in
+   [firmware and Wi-Fi](firmware-and-wifi.md). Needs a printer and a phone.
+4. **Auto-pause on failure.** Needs Liberator print control, which is still
+   disabled.
+5. **Pinned OrcaSlicer release.** The profiles are now archived. A pinned
+   installer would also keep the slicer itself.
 
 ## Sources
 

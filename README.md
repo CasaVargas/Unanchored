@@ -116,6 +116,12 @@ bed size and firmware limits before sending it.
 
     python3 tools/gcode_check.py part.gcode --model m5
 
+Turn calibration results into slicer presets with `tools/filament_preset.py`.
+[Local failure detection](docs/failure-detection.md) scores camera snapshots
+with a pinned open source model and alerts you without the vendor app.
+[Firmware and Wi-Fi](docs/firmware-and-wifi.md) covers what can and can't be
+done without vendor servers, including USB-drive printing.
+
 [Pain points](docs/pain-points.md) tracks which common problems Liberator
 covers and what is still open.
 
@@ -126,7 +132,8 @@ Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
 
     python3 tools/preserve.py verify
 
-Add the M5C firmware, eufyMake's PrusaSlicer profiles and AnkerMake Studio source
+Add the M5C firmware, eufyMake's PrusaSlicer profiles, AnkerMake Studio source
+and OrcaSlicer's Anker profiles
 with `python3 tools/preserve.py fetch --lock extras.lock.json`, which writes a
 separate snapshot to `data/extras`. See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.

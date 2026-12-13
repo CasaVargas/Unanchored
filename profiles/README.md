@@ -2,7 +2,8 @@
 
 These presets only add the Liberator upload host, `127.0.0.1:4470` (ankerctl's
 OctoPrint-compatible API), on top of each slicer's own M5 profiles. They
-contain no tuned print settings. See [print quality](../docs/print-quality.md)
+contain no tuned print settings. To make filament presets from your own
+calibration, use `tools/filament_preset.py`. See [print quality](../docs/print-quality.md)
 for calibration. They have not been tested in each slicer's import dialog yet.
 Report any import problems.
 
@@ -35,7 +36,7 @@ to the start G-code.
 
 | Slicer | Source | License | Backed up |
 |---|---|---|---|
-| OrcaSlicer | `resources/profiles/Anker` (built in) | AGPL-3.0 | No, see [pain points](../docs/pain-points.md) |
+| OrcaSlicer | `resources/profiles/Anker` (built in) | AGPL-3.0 | `extras.lock.json` (path-limited export) |
 | PrusaSlicer family | `Ankermgmt/prusaslicer-ankermake-ce-profiles` | AGPL-3.0 | Phase 0 snapshot |
 | PrusaSlicer (vendor) | `eufymake/eufyMakePrusaSlicer-settings` | AGPL-3.0 | `extras.lock.json` |
 | AnkerMake Studio source | `eufymake/eufyMake-PrusaSlicer-Release` | AGPL-3.0 | `extras.lock.json` |

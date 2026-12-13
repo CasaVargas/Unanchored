@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import urllib.request
 
@@ -26,6 +27,24 @@ def git(*args):
 
 def bundle_path(root, repo):
     return root / "repos" / (repo + ".bundle")
+
+
+def export_path(root, name):
+    return root / "exports" / (name + ".tar")
+
+
+def export(stage, name, spec):
+    """Archive selected paths of one commit without cloning the full history."""
+    repo, sha = name.rsplit("@", 1)
+    clone = stage / (repo + ".partial")
+    git("clone", "-q", "--filter=blob:none", "--no-checkout",
+        f"https://github.com/{repo}.git", clone)
+    git("-C", clone, "cat-file", "-e", sha + "^{commit}")
+    out = stage / "export.tar"
+    subprocess.check_call(["git", "-C", str(clone), "archive", "--format=tar",
+                           "-o", str(out), sha, "--", *spec["paths"]])
+    shutil.rmtree(clone)
+    return out
 
 
 def fetch(root, lock):
@@ -60,6 +79,16 @@ def fetch(root, lock):
                 raise ValueError(f"Unexpected release bytes for {name}")
             out.parent.mkdir(parents=True, exist_ok=True)
             tmp.replace(out)
+        for name, spec in lock.get("exports", {}).items():
+            out = export_path(root, name)
+            if out.exists():
+                continue
+            print("Exporting", name, flush=True)
+            tmp = export(stage, name, spec)
+            if digest(tmp) != spec["sha256"]:
+                raise ValueError(f"Unexpected export bytes for {name}")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp.replace(out)
         shutil.copyfile(LOCK, root / LOCK.name)
         sums = verify(root, lock, sealing=True)
         (stage / "sums").write_text(sums)
@@ -75,6 +104,16 @@ def verify(root, lock, sealing=False):
         if digest(path) != expected:
             raise ValueError(f"Release checksum mismatch for {name}")
         paths.append(path)
+    for name, spec in lock.get("exports", {}).items():
+        path = export_path(root, name)
+        if digest(path) != spec["sha256"]:
+            raise ValueError(f"Export checksum mismatch for {name}")
+        with tarfile.open(path) as archive:
+            names = archive.getnames()
+        for wanted in spec["paths"]:
+            if not any(n == wanted or n.startswith(wanted.rstrip("/") + "/") for n in names):
+                raise ValueError(f"Export {name} lacks {wanted}")
+        paths.append(path)
     for repo, sha in lock["sources"].items():
         path = bundle_path(root, repo)
         paths.append(path)
@@ -86,7 +125,8 @@ def verify(root, lock, sealing=False):
     sums = "".join(f"{digest(p)}  {p.relative_to(root)}\n" for p in sorted(paths))
     if not sealing and sums != (root / "SHA256SUMS").read_text():
         raise ValueError("Snapshot checksum mismatch")
-    print(f"Verified {len(lock['sources'])} Git restores and {len(lock['assets'])} assets")
+    extra = f" and {len(lock['exports'])} exports" if lock.get("exports") else ""
+    print(f"Verified {len(lock['sources'])} Git restores, {len(lock['assets'])} assets{extra}")
     return sums
 
 
