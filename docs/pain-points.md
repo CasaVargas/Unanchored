@@ -18,6 +18,8 @@ community troubleshooting guides.
 | Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
 | Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
 | AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker scores Liberator's own camera frames. `tools/watch.py` alerts and can pause or stop through local MQTT. Tested with the real model and recorded frames, not yet on an M5 | ✅ |
+| No local way to heat, move, level or tune without the vendor app | ankerctl sends G-code through MQTT. OctoPrint, Mainsail and Fluidd show the control patterns | [Research and roadmap](research-printer-management.md): feature matrix, firmware command support, risks and 21 slices. Nothing built yet | ❌ |
+| No emergency stop from a computer | None. The published M5 firmware ignores `M112` and `M410` | Documented in the [research](research-printer-management.md#risks). Use the power switch | ❌ |
 | Klipper conversion | Community attempts only, no maintained M5 config | — | ⛔ |
 | Firmware modification | Marlin source published under GPL | Source preserved only | ⛔ |
 
@@ -36,6 +38,9 @@ community troubleshooting guides.
 | Temperatures the firmware refuses | — | G-code check uses the firmware limits | ✅ |
 | Tuned per-filament profiles | Orca and AMCE presets | `tools/filament_preset.py` turns your calibration results into Orca and PrusaSlicer presets. No pre-tuned values shipped | ✅ |
 | Print queue and upload without printing | ankerctl v1.13.0 upload endpoint | Documented in slicer setup. No queue | 🟡 |
+| Bed mesh view, Z offset and firmware settings | ankerctl reads the mesh with `M420 V`. EEPROM Marlin Editor and Bed Level Visualizer for OctoPrint | Planned as slices 5, 6 and 12 of the [roadmap](research-printer-management.md#roadmap). Printer replies are cut short, so settings reading is partial | ❌ |
+| Comparing and editing slicer profiles across slicers | Each slicer's own editor. No cross-slicer tool found | Planned as slices 13 to 16: lint, resolve, compare, edit, export, calibration kit | ❌ |
+| Generated Orca presets may not import | — | `tools/filament_preset.py` writes no `version` key, which current OrcaSlicer source requires. Not yet tested in OrcaSlicer. Slice 13 | ❌ |
 
 ## Left for later, in priority order
 
@@ -48,6 +53,11 @@ community troubleshooting guides.
 4. **Auto-pause on hardware.** The watcher can pause a failing print through
    local MQTT. Confirm on an M5 that the camera view triggers the model, that
    progress notices arrive every minute and that the pause is obeyed.
+
+5. **Local printer management.** Run the manual checklist in the
+   [research](research-printer-management.md#manual-test-checklist-for-slice-2)
+   once slice 2 exists. It settles whether G-code passthrough works through the
+   local broker and how much of each reply arrives.
 
 ## Sources
 
