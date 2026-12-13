@@ -1,7 +1,7 @@
 # Launch post draft
 
 A draft for Reddit. Not posted anywhere. The project is now called
-Unanchored. The repository and some file names still say Liberator.
+Unanchored. Some file names still say Liberator.
 Every claim below matches the "What works today" table in the README. Check
 it against that table again before posting.
 

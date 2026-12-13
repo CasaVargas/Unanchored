@@ -1,7 +1,7 @@
 # Unanchored
 
 Formerly AnkerMake Liberator. "Anker" is German for anchor: this cuts the
-printer loose. Some file names, the repository, settings keys and MQTT topics
+printer loose. Some file names, settings keys and MQTT topics
 still say `Liberator` so that existing setups keep working.
 
 Unanchored is for people who own an AnkerMake (now eufyMake) **M5 or M5C** and
@@ -73,8 +73,8 @@ no Docker and no Python packages.
 
 1. **Get the code.**
 
-       git clone https://github.com/prjoni99/AnkerMake-Liberator.git
-       cd AnkerMake-Liberator
+       git clone https://github.com/prjoni99/Unanchored.git
+       cd Unanchored
 
 2. **Make your offline archive while the downloads still exist.** This needs
    internet once, then verifies with none.
