@@ -1062,8 +1062,8 @@
             <p class="mini">Slice an STL for transfer or open existing G-code for inspection.</p>
           </div>
           <div id="uploadsBox" hidden style="padding:12px 5% 0">
-            <div class="row"><h3>Received from a slicer</h3><span class="tag">Never starts a print</span></div>
-            <p class="mini">Set your slicer's upload host to OctoPrint at <b id="uploadHost"></b> with the API key below. Files are kept on this computer in data/uploads.</p>
+            <div class="row"><h3>File library</h3><span class="tag">Never starts a print</span></div>
+            <p class="mini">Files your slicer uploads, or that you copy into data/uploads, are kept on this computer. Set the slicer's upload host to OctoPrint at <b id="uploadHost"></b> with the API key below. Times and filament are the slicer's estimates.</p>
             <div class="group" style="flex-wrap:wrap">
               <button id="uploadKeyShow">Show API key</button>
               <button id="uploadRefresh">Refresh</button>
@@ -1368,16 +1368,39 @@
           if (!files.length) list.textContent = "Nothing received yet.";
           for (const file of files) {
             const row = document.createElement("div"), open = document.createElement("button"),
-              text = document.createElement("span");
+              text = document.createElement("span"), drop = document.createElement("button"), f = file.facts || {};
             row.className = "group";
-            row.style.cssText = "flex-wrap:wrap;align-items:center;margin-top:8px";
-            open.type = "button";
+            row.style.cssText = "flex-wrap:wrap;align-items:center;margin-top:10px";
+            if (f.thumbnail && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(f.thumbnail)) {
+              const picture = document.createElement("img");
+              picture.src = f.thumbnail;
+              picture.alt = "";
+              picture.style.cssText = "width:56px;height:56px;object-fit:contain;border-radius:8px;background:#0c1014";
+              row.append(picture);
+            }
+            open.type = drop.type = "button";
             open.textContent = "Open";
-            const worst = file.findings.find(f => f.level === "error") || file.findings[0];
-            text.textContent = file.name + " · " + (file.bytes / 1048576).toFixed(1) + " MiB · " +
-              (file.ok == null ? "not checked" : file.ok ? "check passed" : "check FAILED") +
+            drop.textContent = "Delete";
+            const worst = file.findings.find(x => x.level === "error") || file.findings[0];
+            const about = [
+              f.seconds == null ? null : (f.seconds >= 3600 ? Math.floor(f.seconds / 3600) + " h " : "") + Math.round(f.seconds % 3600 / 60) + " min",
+              f.filament_mm == null ? null : (f.filament_mm / 1000).toFixed(2) + " m",
+              f.filament_g == null ? null : f.filament_g.toFixed(1) + " g",
+              f.layers == null ? null : f.layers + " layers",
+              f.slicer, (file.bytes / 1048576).toFixed(1) + " MiB"].filter(Boolean).join(" · ");
+            text.style.cssText = "flex:1 1 220px;min-width:0;overflow-wrap:anywhere";
+            text.append(Object.assign(document.createElement("b"), {textContent:file.name}), document.createElement("br"),
+              about, document.createElement("br"),
+              (file.ok == null ? "Not checked" : file.ok ? "Check passed" : "Check FAILED") +
               (worst ? (file.ok ? ". Note: " : ": ") + worst.message : "") +
-              (file.print_requested ? " · the slicer asked to print. Not started." : "");
+              (file.fast_mode == null ? "" : file.fast_mode ? " · Sends M4899 T3 (600 mm/s mode)." : " · No M4899 T3: legacy speed limits.") +
+              (file.print_requested ? " · The slicer asked to print. Not started." : ""));
+            drop.onclick = async () => {
+              if (!confirm("Delete " + file.name + " from this computer? This cannot be undone. Nothing on the printer changes.")) return;
+              try { await printerAPI("uploads", {action:"delete", name:file.name, confirm:file.name}); }
+              catch (e) { alert(e.message); }
+              uploadsLoad();
+            };
             open.onclick = async () => {
               try {
                 const res = await fetch("/printer/uploads", {method:"POST", headers:{"X-Liberator":"slice"},
@@ -1391,7 +1414,7 @@
                 $("message").textContent = error.message;
               }
             };
-            row.append(open, text);
+            row.append(text, open, drop);
             list.append(row);
           }
         } catch (e) { $("uploadList").textContent = e.message; }

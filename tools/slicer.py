@@ -304,6 +304,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"key": uploads.key(), "host": f"127.0.0.1:{self.server.server_port}"}
             elif action == "open":
                 return self.send(200, uploads.read(body.get("name")))
+            elif action == "delete":
+                result = {"files": uploads.delete(body.get("name"), body.get("confirm"))}
             elif action == "list":
                 result = {"files": uploads.listing()}
             else:

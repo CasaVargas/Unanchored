@@ -91,7 +91,8 @@ milestones on GitHub.
       hardware. The working 1008 payload form is still to be found.
 - [x] 9 (#17) Slicer upload endpoint. Never auto-start. Checked with curl,
       not yet from a real slicer.
-- [ ] 10 (#18) Host file library with a metadata card.
+- [x] 10 (#18) Host file library with a metadata card. Parsers tested on
+      sample comments, not yet on real slicer exports.
 - [ ] 11 (#19) Printer files: list and print stored.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
       No reading: `M503` returns 11 useful bytes on a real M5. Setters only.
