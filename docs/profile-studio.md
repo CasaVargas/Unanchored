@@ -6,8 +6,9 @@ slicer presets:
 - Where does each setting in this preset come from?
 - What differs between these two presets?
 
-It is read-only. It never writes a preset and never contacts a printer.
-Editing and export are a later step.
+It can also make your own preset from an existing one, and export it for
+the slicer. It never contacts a printer and never changes a slicer's own
+files.
 
 ## Where presets are read from
 
@@ -47,6 +48,48 @@ as "slicer default".
 Comparing an OrcaSlicer preset with a PrusaSlicer one works but is rarely
 useful: the two slicers name their settings differently.
 
+## Make and edit your own preset
+
+Press **Show values** on a preset. The **Edit as my preset** form appears.
+
+1. Give your preset a name. The default is the old name with "(mine)".
+2. Pick a setting, type the new value, press **Change**. Repeat as needed.
+   **Back to parent** drops your value so the parent's applies again.
+3. Pick M5 or M5C limits and press **Save my preset**.
+
+Your preset inherits from the one you started with and stores only the
+settings you changed. It is saved under `data/profiles/mine`. Liberator
+writes nowhere else.
+
+- A save is refused when a nozzle or bed temperature is above the firmware
+  limit for the chosen model, or when `tools/preset_lint.py` finds another
+  problem. Only temperatures are checked against the firmware.
+- Saving again keeps every key already in the file, including ones the
+  studio does not know. The old file is copied to `data/profile-backups`
+  first. The new file is written beside it, checked, then moved into place.
+- A name that already exists in the source is refused.
+- Settings with several values, and values over 400 characters such as
+  start G-code, cannot be edited here. Edit those in the slicer.
+
+## Export
+
+Exports are written to `data/exports`. Import them from the slicer's own
+menu. **No slicer has imported one of these files yet.**
+
+| Button | File | Contains |
+|---|---|---|
+| Export for OrcaSlicer, on your filament preset | `NAME.orca_filament` | That preset |
+| Export for OrcaSlicer, on your printer preset | `NAME.orca_printer` | That preset and all your OrcaSlicer filament and process presets |
+| Export PrusaSlicer bundle | `Liberator presets.ini` | All your PrusaSlicer presets |
+
+The OrcaSlicer files follow the layout OrcaSlicer's own export writes, read
+from its source. Your preset still inherits from its parent, so the parent
+must exist in the slicer you import into.
+
+The PrusaSlicer bundle is flattened: each preset carries every value from
+its parents and no `inherits` line. PrusaSlicer cannot inherit from an
+imported bundle. A preset with a missing parent is refused.
+
 ## Command line
 
     python3 tools/profiles.py SOURCE... --kind filament                 # list names
@@ -82,3 +125,14 @@ No printer is needed.
    exactly those two rows.
 5. Report any preset that shows a missing parent while the slicer opens it
    fine. That means a source folder is not being read.
+6. **Show values** on a filament preset. Change the nozzle temperature to
+   300 with M5 limits. **Save my preset**. Expect a refusal.
+7. Change it to a sane value and save. Expect your preset in the list, with
+   "Set by" naming it for that setting.
+8. **Export for OrcaSlicer**. In OrcaSlicer use File → Import → Import
+   Configs and pick the `.orca_filament` from `data/exports`. Note whether
+   it imports, and whether the preset shows your value.
+9. Make a printer preset and export it. Import the `.orca_printer` the same
+   way. Note the result.
+10. With PrusaSlicer presets: **Export PrusaSlicer bundle**, then File →
+    Import → Import Config Bundle. Note the result.

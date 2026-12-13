@@ -464,7 +464,7 @@
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -1104,8 +1104,8 @@
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
           <div id="profBox" hidden style="padding:12px 5% 0">
-            <div class="row"><h3>Profile studio</h3><span class="tag">Read-only</span></div>
-            <p class="mini">See where each slicer setting comes from, or compare two presets. Reads presets on this computer. To add your own, copy them into data/profiles.</p>
+            <div class="row"><h3>Profile studio</h3><span class="tag">Changes only your presets</span></div>
+            <p class="mini">See where each slicer setting comes from, compare two presets, or make your own from one. Reads presets on this computer. To add more, copy them into data/profiles.</p>
             <div class="group" style="flex-wrap:wrap">
               <select id="profSource" aria-label="Profile source"></select>
               <select id="profKind" aria-label="Preset type">
@@ -1121,6 +1121,26 @@
               <button id="profDiff">Compare</button>
             </div>
             <p id="profNote" class="mini" role="status"></p>
+            <div id="profEdit" hidden>
+              <p class="mini"><b>Edit as my preset.</b> Saved in data/profiles/mine on this computer. The slicer's own files are never changed.</p>
+              <div class="group" style="flex-wrap:wrap">
+                <input id="profName" autocomplete="off" aria-label="My preset name" placeholder="My preset name">
+                <select id="profModel" aria-label="Printer model for limits"><option value="m5">M5 limits</option><option value="m5c">M5C limits</option></select>
+              </div>
+              <form id="profChange" class="group" style="flex-wrap:wrap">
+                <input id="profKey" list="profKeys" autocomplete="off" aria-label="Setting" placeholder="Setting">
+                <datalist id="profKeys"></datalist>
+                <input id="profVal" autocomplete="off" aria-label="New value" placeholder="New value">
+                <button>Change</button>
+                <button type="button" id="profReset">Back to parent</button>
+              </form>
+              <p id="profPending" class="mini"></p>
+              <div class="group" style="flex-wrap:wrap">
+                <button id="profSave">Save my preset</button>
+                <button id="profExportOrca">Export for OrcaSlicer</button>
+                <button id="profExportPrusa">Export PrusaSlicer bundle</button>
+              </div>
+            </div>
             <div id="profOut" class="mini" style="max-height:420px;overflow:auto"></div>
           </div>
           <div id="fileTools" class="group" style="padding:12px 5% 0">
@@ -1438,7 +1458,60 @@
       async function profCall(body) {
         return printerAPI("profiles", {source:$("profSource").value, kind:$("profKind").value, ...body});
       }
+      let profNow = null, profChanges = {};
+      function profPending() {
+        const parts = Object.entries(profChanges).map(([k, v]) => v === null ? k + " → back to parent" : k + " → " + v);
+        $("profPending").textContent = parts.length ? "Not saved yet: " + parts.join(" · ") : "No changes yet.";
+      }
+      function profEditor(r) {
+        profNow = r; profChanges = {};
+        $("profEdit").hidden = !r;
+        if (!r) return;
+        $("profName").value = r.mine ? r.name : r.name + " (mine)";
+        $("profName").readOnly = r.mine;
+        $("profKeys").replaceChildren(...r.values.filter(v => !v.fixed).map(v => new Option(v.key, v.key)));
+        $("profExportOrca").hidden = r.family !== "orca" || !r.mine || $("profKind").value === "process";
+        $("profExportPrusa").hidden = r.family !== "prusa";
+        $("profKey").value = $("profVal").value = "";
+        profPending();
+      }
+      $("profKey").onchange = () => {
+        const v = profNow && profNow.values.find(x => x.key === $("profKey").value);
+        if (v) $("profVal").value = v.value;
+      };
+      $("profChange").onsubmit = (event) => {
+        event.preventDefault();
+        const key = $("profKey").value.trim(), known = profNow.values.find(x => x.key === key);
+        if (!key) return;
+        if (known && known.fixed) { $("profNote").textContent = key + " is too long or has several values. Edit it in the slicer."; return; }
+        profChanges[key] = $("profVal").value;
+        profPending();
+      };
+      $("profReset").onclick = () => {
+        const key = $("profKey").value.trim();
+        if (key) { profChanges[key] = null; profPending(); }
+      };
+      $("profSave").onclick = async () => {
+        try {
+          const name = $("profName").value.trim();
+          const r = await profCall({action:"save", family:profNow.family, name, parent:profNow.name,
+            changes:profChanges, model:$("profModel").value});
+          await profNames();
+          $("profA").value = name;
+          await profShowNow();
+          $("profNote").textContent = "Saved " + r.saved + " in " + r.folder + ". " + $("profNote").textContent;
+        } catch (e) { $("profNote").textContent = e.message; }
+      };
+      async function profExport(format) {
+        try {
+          const r = await profCall({action:"export", format, name:profNow.name});
+          $("profNote").textContent = "Exported " + r.exported + " to " + r.folder + ". Import it in the slicer. No slicer has imported one of these yet.";
+        } catch (e) { $("profNote").textContent = e.message; }
+      }
+      $("profExportOrca").onclick = () => profExport("orca");
+      $("profExportPrusa").onclick = () => profExport("prusa");
       async function profNames() {
+        profEditor(null);
         $("profOut").replaceChildren();
         $("profA").replaceChildren(); $("profB").replaceChildren();
         if (!$("profSource").value) return;
@@ -1460,16 +1533,19 @@
         } catch (e) { $("profNote").textContent = e.message; }
       }
       $("profSource").onchange = $("profKind").onchange = profNames;
-      $("profShow").onclick = async () => {
+      $("profShow").onclick = () => profShowNow();
+      async function profShowNow() {
         try {
           const r = await profCall({action:"resolve", name:$("profA").value});
+          profEditor(r);
           profTable(["Setting", "Value", "Set by"], r.values.map(v => ({category:v.category, cells:[v.key, v.value, v.source]}))
             .sort((x, y) => x.category.localeCompare(y.category)));
           $("profNote").textContent = "Inherits: " + r.chain.join(" ← ") + ". " + r.values.length + " setting" + (r.values.length === 1 ? "" : "s") + ". " +
             "Settings not listed use the slicer default. " + r.problems.join(" ");
         } catch (e) { $("profNote").textContent = e.message; }
-      };
+      }
       $("profDiff").onclick = async () => {
+        profEditor(null);
         try {
           const r = await profCall({action:"diff", a:$("profA").value, b:$("profB").value});
           profTable(["Setting", $("profA").value, $("profB").value], r.rows.map(v => ({category:v.category,

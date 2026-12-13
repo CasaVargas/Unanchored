@@ -99,7 +99,8 @@ milestones on GitHub.
       log. No reading: `M503` returns 11 useful bytes on a real M5. Simulator only.
 - [x] 14 (#22) Profile studio: resolve and compare. Tested on made-up
       presets only, not on real slicer profiles.
-- [ ] 15 (#23) Profile studio: edit and export.
+- [x] 15 (#23) Profile studio: edit and export. No slicer has imported an
+      export yet.
 - [ ] 16 (#24) Calibration kit.
 - [ ] 17 (#25) Notifications and history.
 - [ ] 18 (#26) Timelapse.
