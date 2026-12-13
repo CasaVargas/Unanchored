@@ -67,6 +67,17 @@ class SimFeed(live.Feed):
 
     def publish(self, topic, packet, qos=0, retain=False):
         sent = json.loads(self.packet.call_args.args[1])
+        if sent["commandType"] == 1009:
+            try:
+                self.hear([{"commandType": 1009, "fileLists": self.sim.command(1009, sent)}])
+            except TimeoutError:
+                pass
+            return Mock(rc=0)
+        if sent["commandType"] == 1010:
+            chosen = self.sim.command(1010, sent)
+            if chosen:
+                self.hear([{"commandType": 1044, "filePath": chosen}])
+            return Mock(rc=0)
         if sent["commandType"] == 1008:
             self.sim.command(1008, {k: v for k, v in sent.items() if k != "commandType"})
             self.extra = dict(self.extra, print_state={0: "ended", 2: "paused"}.get(self.sim.job, "printing"))

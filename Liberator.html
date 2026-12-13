@@ -887,6 +887,22 @@
             <p class="mini">Levelling replaces the saved mesh. The mesh cannot be shown: a real M5 does not send it.</p>
             <p id="levelNote" class="mini" role="status"></p>
           </div>
+          <div id="filesBox" hidden>
+            <div class="row"><h3>Files on the printer</h3><span class="tag">Untested on a real M5</span></div>
+            <div class="group">
+              <button id="filesOnboard">List onboard</button>
+              <button id="filesUsb">List USB</button>
+            </div>
+            <div id="filesList" class="mini" style="margin-top:8px"></div>
+            <form id="filesStart" class="group" hidden style="flex-wrap:wrap;margin-top:8px">
+              <span id="filesChosen" class="mini" style="flex:1 1 100%;overflow-wrap:anywhere"></span>
+              <input autocomplete="off" id="filesWord" placeholder="Type PRINT" aria-label="Type PRINT to start this file">
+              <button id="filesGo" disabled>Start print</button>
+              <button type="button" id="filesCancel">Cancel</button>
+            </form>
+            <p class="mini">Starting heats and moves the printer. Clear the bed first. Liberator cannot delete files on the printer.</p>
+            <p id="filesNote" class="mini" role="status"></p>
+          </div>
           <div id="tuneBox" hidden>
             <div class="row"><h3>Live tuning</h3><span class="tag">Untested on a real M5</span></div>
             <form id="tuneSpeedForm" class="group">
@@ -1520,7 +1536,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1560,6 +1576,7 @@
               if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
               if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status", refresh:true}); }
+              if ($("filesBox").hidden && data.status === "Subscribed") { $("filesBox").hidden = false; filesRun({action:"status"}); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -1631,6 +1648,67 @@
       $("levelDismiss").onclick = () => {
         if (confirm("Only press this after checking the printer has stopped levelling. It unblocks the other controls and sends nothing."))
           levelRun({action:"dismiss"});
+      };
+      let filesBusy = false, filesPath = null;
+      function filesChoose(file) {
+        filesPath = file ? file.path : null;
+        $("filesStart").hidden = !file;
+        $("filesWord").value = "";
+        $("filesGo").disabled = true;
+        if (file) {
+          $("filesChosen").textContent = "Start " + file.name + " on " + printers.selectedOptions[0].text +
+            "? It heats and moves at once. Type PRINT to confirm.";
+          $("filesWord").focus();
+        }
+      }
+      function filesRender(state) {
+        const list = $("filesList");
+        list.replaceChildren();
+        for (const [source, {files, age}] of Object.entries(state.lists || {})) {
+          const head = document.createElement("div");
+          head.textContent = (source === "usb" ? "USB" : "Onboard") + " · " + files.length + " file" +
+            (files.length === 1 ? "" : "s") + " · read " + (age < 60 ? "just now" : Math.round(age / 60) + " min ago");
+          head.style.marginTop = "6px";
+          list.append(head);
+          for (const file of files) {
+            const row = document.createElement("div"), text = document.createElement("span"),
+              go = document.createElement("button");
+            row.className = "group";
+            row.style.cssText = "align-items:center;margin-top:6px";
+            text.style.cssText = "flex:1 1 180px;min-width:0;overflow-wrap:anywhere";
+            text.textContent = file.name + (file.timestamp ? " · " + new Date(file.timestamp * 1000).toLocaleDateString() : "");
+            go.type = "button";
+            go.textContent = "Print…";
+            go.onclick = () => filesChoose(file);
+            row.append(text, go);
+            list.append(row);
+          }
+        }
+      }
+      async function filesRun(body) {
+        if (!feed || filesBusy) return;
+        filesBusy = true;
+        $("filesOnboard").disabled = $("filesUsb").disabled = $("filesGo").disabled = true;
+        if (body.action !== "status") $("filesNote").textContent = body.action === "print" ? "Sending…" : "Asking the printer…";
+        try {
+          const result = await printerAPI("files", {id:feed.id, ...body});
+          filesRender(result);
+          if (body.action !== "status") $("filesNote").textContent = result.note || "";
+          if (body.action === "print") filesChoose(null);
+        } catch (e) {
+          $("filesNote").textContent = e.message;
+        }
+        filesBusy = false;
+        $("filesOnboard").disabled = $("filesUsb").disabled = false;
+        $("filesGo").disabled = $("filesWord").value !== "PRINT";
+      }
+      $("filesOnboard").onclick = () => filesRun({action:"list", source:"onboard"});
+      $("filesUsb").onclick = () => filesRun({action:"list", source:"usb"});
+      $("filesCancel").onclick = () => filesChoose(null);
+      $("filesWord").oninput = () => { $("filesGo").disabled = filesBusy || $("filesWord").value !== "PRINT"; };
+      $("filesStart").onsubmit = (event) => {
+        event.preventDefault();
+        if (filesPath && $("filesWord").value === "PRINT") filesRun({action:"print", path:filesPath, confirm:"PRINT"});
       };
       let tuneBusy = false, tuneState = {}, tuneTimer;
       function tuneRender(state) {

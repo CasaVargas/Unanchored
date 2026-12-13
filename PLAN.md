@@ -93,7 +93,8 @@ milestones on GitHub.
       not yet from a real slicer.
 - [x] 10 (#18) Host file library with a metadata card. Parsers tested on
       sample comments, not yet on real slicer exports.
-- [ ] 11 (#19) Printer files: list and print stored.
+- [x] 11 (#19) Printer files: list and print stored. Simulator only. The
+      message shapes are unconfirmed for the M5.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
       No reading: `M503` returns 11 useful bytes on a real M5. Setters only.
 - [ ] 14 (#22) Profile studio: resolve and compare.

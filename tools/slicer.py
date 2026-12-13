@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, job, levelling, live, macros, motion, transport, tuning, uploads
+from tools import broker, console, control, job, levelling, live, macros, motion, stored, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -220,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         pass
         elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                           "/printer/tuning", "/printer/levelling"):
+                           "/printer/tuning", "/printer/levelling", "/printer/files"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -241,6 +241,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise motion.Refused("Levelling is running. Nothing was sent.")
             if self.path == "/printer/levelling":
                 result = leveller[1].run(body.get("action"), state["values"], printing, body.get("confirm"))
+            elif self.path == "/printer/files":
+                keeper = getattr(self.server, "stored", None)
+                if not keeper or keeper[0] is not held[1].link:
+                    keeper = (held[1].link, stored.Stored(held[1].link))
+                    self.server.stored = keeper
+                result = keeper[1].run(body.get("action"), body, printing, leveller[1].running(state["values"]))
             elif self.path == "/printer/motion":
                 mover = getattr(self.server, "motion", None)
                 if not mover or mover[0] is not held[1].link:
@@ -357,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads")
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")

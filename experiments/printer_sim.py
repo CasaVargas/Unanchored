@@ -52,6 +52,14 @@ class Sim:
         self.received = []                         # every line that reached the controller
         self.hidden = []                           # lines run out of band
         self.commands = []                         # MQTT commands other than G-code
+        self.stored = {"onboard": [{"name": "Benchy_PLA.gcode", "path": "/usr/data/local/model/Benchy_PLA.gcode",
+                                    "timestamp": 1796000000},
+                                   {"name": "Clip.gcode", "path": "/usr/data/local/model/Clip.gcode",
+                                    "timestamp": 1795000000}],
+                       "usb": [{"name": "Bracket.gcode", "path": "/tmp/udisk/Bracket.gcode", "timestamp": 1794000000}]}
+        self.selected = self.printing_file = None
+        self.files_silent = self.select_silent = False
+        self.select_answers = None                 # a different path to name in the 1044 notice
         self.notices = []                          # (type, data) the printer published
         self.queued = []                           # lines waiting behind print moves
         self.files = [{"name": "cube.gcode", "path": "/usr/data/local/model/cube.gcode"}]
@@ -306,10 +314,26 @@ class Sim:
                 self.temps["nozzle"][1] = self.temps["bed"][1] = 0.0
                 self.queued.clear()
                 self.set_job(IDLE)
+            elif value == 1 and data.get("filePath"):
+                if self.job == IDLE and data["filePath"] == self.selected:
+                    self.printing_file = self.selected             # starts only the file just selected
+                    self.set_job(PRINTING)
             elif value in (0, 1):
                 self.set_job(PRINTING)                             # 0 prints the last job again
         elif kind == 1007 and self.job == IDLE:
             self.level()
+        elif kind == 1009:
+            # The reply shape follows community notes. Not seen on a real printer.
+            if self.files_silent:
+                raise TimeoutError("No file list arrived.")
+            return [dict(entry) for entry in self.stored["onboard" if value == 1 else "usb"]]
+        elif kind == 1010:
+            path = data.get("filePath")
+            if self.job != IDLE or self.select_silent or not any(
+                    entry["path"] == path for entries in self.stored.values() for entry in entries):
+                return None
+            self.selected = self.select_answers or path
+            return self.selected
         elif kind == 1026 and self.job == IDLE:
             self.run("G28", {}, "G28")
         elif kind == 1009:

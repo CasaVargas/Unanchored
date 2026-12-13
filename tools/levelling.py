@@ -24,14 +24,20 @@ SUMMARY = ("Level the bed. The printer heats, homes and probes 49 points. This t
 
 
 class Backend(console.Backend):
-    """The G-code path plus the two MQTT commands Liberator sends: levelling and print control."""
+    """The G-code path plus the MQTT commands Liberator sends: levelling, print control and stored files."""
     def command(self, kind, data):
         if kind == 1007:
             self.feed.level(self.target)
+        elif kind == 1008 and data.get("value") == 1:
+            self.feed.begin(self.target, data.get("filePath"))
         elif kind == 1008:
             self.feed.control(self.target, data.get("value"), data.get("form", "nested"))
+        elif kind == 1009:
+            return self.feed.files(self.target, data.get("value"))
+        elif kind == 1010:
+            return self.feed.select(self.target, data.get("filePath"))
         else:
-            raise PermissionError("Only levelling and print control are sent this way.")
+            raise PermissionError("Only levelling, print control and stored files are sent this way.")
 
 
 class Levelling:

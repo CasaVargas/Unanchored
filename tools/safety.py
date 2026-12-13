@@ -335,10 +335,14 @@ def classify_mqtt(kind, data=None, model="m5", state=None, unlocked=False):
             return Verdict(REFUSE, "unknown print control value", code=code)
         if value == 1 and state.printing is not False:
             return Verdict(REFUSE, "start needs a confirmed idle printer", code=code)
-        return Verdict(CONFIRM, code=code)
+        if value == 1 and not (isinstance(data.get("filePath"), str) and data["filePath"]):
+            return Verdict(REFUSE, "start needs the stored file it starts", code=code)
+        return Verdict(CONFIRM, code=code, effects=("moves", "heats", "long") if value == 1 else ())
     if kind in (1007, 1026, 1010):
         if state.printing is not False:
             return Verdict(REFUSE, "needs a confirmed idle printer", code=code)
+        if kind == 1010 and not (isinstance(data.get("filePath"), str) and data["filePath"]):
+            return Verdict(REFUSE, "needs a stored file path", code=code)
         if kind == 1026 and value not in (0, 2):
             return Verdict(REFUSE, "home takes 0 (X and Y) or 2 (all)", code=code)
         if kind == 1007:
