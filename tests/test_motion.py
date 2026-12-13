@@ -9,7 +9,7 @@ from experiments.console_lab import SimFeed
 from experiments.printer_sim import Sim
 from tools import live, motion, printer_link as link, slicer, transport
 
-HOME = {"X": -1.0, "Y": 248.0, "Z": 0.0}
+HOME = {"X": 117.0, "Y": 117.0, "Z": 2.0}          # where one real M5 parked after G28
 
 
 def make(model="m5", homing_reads=0):
@@ -36,18 +36,18 @@ class Interlock(unittest.TestCase):
         self.assertEqual(mover.run("home", {}, False, 25.0, "yes")["confirm"], "G28")
         done = home(mover)
         self.assertEqual((done["homed"], done["position"], done["sent"]), (True, HOME, ["G28"]))
-        self.assertEqual(sim.received, ["G28", "M114", "M114"])
+        self.assertEqual(sim.received, ["G28", "M114", "M114", "M114"])
 
     def test_home_warns_when_the_nozzle_is_hot_or_unknown(self):
         for nozzle in (200.0, None):
             sim, mover, _ = make()
             self.assertIn("purges 15 mm", mover.run("home", {}, False, nozzle)["summary"])
 
-    def test_position_is_trusted_only_when_two_reads_agree(self):
+    def test_position_is_trusted_only_when_three_reads_are_identical(self):
         sim, mover, _ = make(homing_reads=3)
         done = home(mover)
         self.assertEqual(done["position"], HOME)
-        self.assertEqual(sim.received.count("M114"), 5)        # three moving, then two that agree
+        self.assertEqual(sim.received.count("M114"), 6)        # three moving, then three identical
         self.assertEqual(sim.received.count("G28"), 1)
 
     def test_no_steady_position_means_unknown(self):
@@ -71,36 +71,33 @@ class Interlock(unittest.TestCase):
         self.assertEqual(sim.received, [])
         home(mover)
         done = mover.run("jog", {"axis": "X", "distance": 10}, False, 25.0)
-        self.assertEqual((done["position"]["X"], sim.position["X"]), (9.0, 9.0))
-        self.assertEqual(sim.received[-4:], ["G90", "G1 X9 F3000", "M114", "M114"])
+        self.assertEqual((done["position"]["X"], sim.position["X"]), (127.0, 127.0))
+        self.assertEqual(sim.received[-5:], ["G90", "G1 X127 F3000", "M114", "M114", "M114"])
         done = mover.run("jog", {"axis": "Z", "distance": 0.1}, False, 25.0)
-        self.assertEqual((done["position"]["Z"], sim.received[-3]), (0.1, "G1 Z0.1 F600"))
+        self.assertEqual((done["position"]["Z"], sim.received[-4]), (2.1, "G1 Z2.1 F600"))
         clock[0] += 301
         with self.assertRaises(ValueError):
             mover.run("jog", {"axis": "X", "distance": 1}, False, 25.0)       # arming ran out
-        self.assertEqual(sim.position["X"], 9.0)
+        self.assertEqual(sim.position["X"], 127.0)
 
     def test_travel_limits_per_model(self):
-        for model, axis, distance, edge in (("m5", "X", -1, -1.0), ("m5", "Y", 1, 248.0), ("m5", "Z", -0.1, 0.0),
-                                            ("m5c", "X", -1, -15.0), ("m5c", "Y", 1, 232.5)):
+        for model, last_ok, top in (("m5", 217.0, 235), ("m5c", 212.0, 225)):
             sim, mover, _ = make(model)
             home(mover)
             arm(mover)
+            mover.run("jog", {"axis": "X", "distance": 50}, False, 25.0)
+            mover.run("jog", {"axis": "X", "distance": 50}, False, 25.0)
             before = len(sim.received)
-            with self.subTest(model=model, axis=axis), self.assertRaises(ValueError) as caught:
-                mover.run("jog", {"axis": axis, "distance": distance}, False, 25.0)
+            with self.subTest(model=model), self.assertRaises(ValueError) as caught:
+                mover.run("jog", {"axis": "X", "distance": 50}, False, 25.0)
             self.assertNotIsInstance(caught.exception, motion.Refused)
-            self.assertIn("outside", str(caught.exception))
-            self.assertEqual((len(sim.received), sim.position[axis]), (before, edge))
-        sim, mover, _ = make()
-        home(mover)
-        arm(mover)
-        for step in (50, 50, 50, 50):
-            mover.run("jog", {"axis": "Z", "distance": step}, False, 25.0)
-        mover.run("jog", {"axis": "Z", "distance": 50}, False, 25.0)
-        with self.assertRaises(ValueError):
-            mover.run("jog", {"axis": "Z", "distance": 0.1}, False, 25.0)
-        self.assertEqual(sim.position["Z"], 250.0)
+            self.assertIn(f"outside", str(caught.exception))
+            self.assertIn(str(top), str(caught.exception))
+            self.assertEqual((len(sim.received), sim.position["X"]), (before, last_ok))
+            with self.assertRaises(ValueError):                    # 2 mm above the bed: 10 down is too far
+                mover.run("jog", {"axis": "Z", "distance": -10}, False, 25.0)
+            mover.run("jog", {"axis": "Z", "distance": -1}, False, 25.0)
+            self.assertEqual(sim.position["Z"], 1.0)
 
     def test_bad_jog_requests(self):
         sim, mover, _ = make()
@@ -198,8 +195,10 @@ class Route(unittest.TestCase):
         self.assertEqual(self.post(action="jog", axis="X", distance=10)[0], 400)      # not armed
         self.assertIn(self.post(action="arm", confirm="arm")[1]["armed"], (299, 300))
         status, done = self.post(action="jog", axis="X", distance=10)
-        self.assertEqual((status, done["position"]["X"]), (200, 9.0))
-        status, message = self.post(action="jog", axis="X", distance=-50)
+        self.assertEqual((status, done["position"]["X"]), (200, 127.0))
+        self.post(action="jog", axis="X", distance=50)
+        self.post(action="jog", axis="X", distance=50)
+        status, message = self.post(action="jog", axis="X", distance=50)
         self.assertEqual(status, 400)
         self.assertIn("outside", message)
 

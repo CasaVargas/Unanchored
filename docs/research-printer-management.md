@@ -489,7 +489,7 @@ Effect on the roadmap above:
 | Slice | Was | Now |
 |---|---|---|
 | 3 Temperatures and fan | Set and read | Unchanged. Temperatures come from MQTT notices, not `M105` |
-| 4 Move and home | Homed interlock from the `G28` reply | Built. Homed means an acknowledged `G28`. Position comes from `M114`, trusted when two reads in a row agree. Idle is learned with status query 1027, which one M5 answered. See [motion.md](motion.md). Still to check on hardware: what `M114` reports during homing |
+| 4 Move and home | Homed interlock from the `G28` reply | Built. Homed means an acknowledged `G28`. Position comes from `M114`, trusted when two reads in a row agree. Idle is learned with status query 1027, which one M5 answered. Position is trusted when three `M114` lines in a row are identical. Ran on one M5. See [motion.md](motion.md) |
 | 5 Live tuning | Z offset read with `M851` | Send only. `M851` cannot be read. Try MQTT notice 1021 for the offset. If that fails, show "unknown" and only the steps sent this session |
 | 6 Levelling and mesh view | Read the mesh with `M420 V` | Start levelling with 1007 and show progress. No mesh view. The `M503` test below failed, so the mesh cannot be read |
 | 7 Console and macros | Show replies | Replies are a short preview. Say so in the panel |

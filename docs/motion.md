@@ -3,8 +3,35 @@
 The dashboard served by `Slice.command` has a **Move** panel. It appears after
 **Monitor** connects.
 
-**No motion command has been sent to a real M5.** The panel was tested against
-a simulated printer that answers the way one real M5 answered read commands.
+The dashboard panel has only been run against a simulated printer. The same
+motion code was run from a script on one real M5 through the local broker,
+on 2026-12-13, with the owner at the printer. Results are below.
+
+## Seen on one real M5, local broker
+
+- `G28` homed the printer. A home took about 54 seconds and ran its sequence
+  twice: X, Y, then Z at the bed centre, then all of it again.
+- The printer parked at X 117, Y 117, Z 2. Not at the X and Y end stops.
+- The reply to `G28` came after about 3 seconds, while the printer was still
+  moving. It was long, was not cut to 32 bytes, and did not start with the
+  usual queue status.
+- `M114` was answered during homing, every time, with the position at that
+  moment. The position alone repeated between reads while the stepper counts
+  still changed. The whole line, counts included, stayed identical only once
+  the printer had stopped.
+- Liberator reported the position 60 seconds after sending, about 6 seconds
+  after the printer stopped.
+- `G90` then `G1 Z12 F600` raised the head from Z 2 to Z 12. `M114` showed
+  Z 12 on the next read.
+- `M84` was accepted. Liberator then showed the position as unknown.
+- Before each step the status query reported the printer idle.
+
+Two mistakes in the first version showed up in the first home and were
+fixed before the second: the `G28` reply was not counted as an answer, and
+two reads with the same position were trusted while the printer still moved.
+
+Not run on hardware: the dashboard panel itself, X and Y jogs, a move at a
+travel limit, a home with a hot nozzle, and the refusal during a print.
 
 ## What it sends
 
@@ -35,19 +62,21 @@ No answer means unknown, and motion is refused.
 
 ## How the position is known
 
-A real M5 cuts G-code replies to 32 bytes, so the reply to `G28` cannot show
-that homing finished. `M114` does come back whole. So:
+The reply to `G28` arrives while the printer is still moving, so it cannot
+show that homing finished. `M114` comes back whole and is answered during a
+move. So:
 
-1. Homed means a `G28` was acknowledged in this session. `M84`, a lost
+1. Homed means the printer answered a `G28` in this session. `M84`, a lost
    reply, a new monitor session or a restart clears it.
-2. After every move Liberator asks for the position with `M114` until two
-   reads in a row agree, up to 45 reads after a home and 8 after a jog.
+2. After every move Liberator reads `M114` about every 3 seconds until three
+   reads in a row are identical, stepper counts included. It tries up to 55
+   times after a home and 12 after a jog.
 3. Jog stays disabled until that steady position exists.
 
-Not known: whether an M5 answers `M114` while it is still homing, and what
-it reports then. If it reports the final position early, Liberator would
-show a position before the move ends. The firmware source has its own
-must-home check and travel limits, which do not depend on Liberator.
+A pause of more than 6 seconds in the middle of a home would look steady too
+early. None was seen in two homes. A move sent early would wait in the
+printer's queue behind the home. The firmware source has its own must-home
+check and travel limits, which do not depend on Liberator.
 
 ## Hot nozzle
 
@@ -68,15 +97,15 @@ Stay at the printer with a hand on the power switch.
 
 1. **Monitor**. Wait for temperatures. The Move panel shows "Position unknown".
 2. Press a jog button. Expect nothing: they are disabled.
-3. **Home all**. Read the confirmation. Confirm. Expect the printer to home
-   once. Note how long it takes and when the position appears in the panel.
-   It must not appear before the printer stops moving.
-4. Expect a position near X -1, Y 248.
+3. **Home all**. Read the confirmation. Confirm. Expect the printer to run
+   its home sequence twice, about a minute in all. The position must not
+   appear in the panel before the printer stops moving.
+4. Expect a position near X 117, Y 117, Z 2.
 5. **Enable jog**, confirm. Step 10 mm. Press **Z + up**. Expect the head to
-   rise 10 mm and Z to read about 10.
-6. Press **X +**. Expect 10 mm to the right and X to read about 9.
-7. Press **X −** twice. Expect the first to move back and the second to be
-   refused with "outside".
+   rise 10 mm and Z to read about 12.
+6. Press **X +**. Expect 10 mm to the right and X to read about 127.
+7. Step 50 mm. Press **X +** until one is refused with "outside". Expect two
+   moves and then the refusal, with no movement on the third.
 8. **Motors off**, confirm. Expect the motors to release and the panel to
    show "Position unknown". Jog buttons are disabled again.
 9. Start a print from the printer's screen, then press **Home all**. Expect a

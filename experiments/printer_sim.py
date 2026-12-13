@@ -139,7 +139,13 @@ class Sim:
                 text = "Deal M104\n\n"
             if code in ("M115", "M119"):
                 text = f'Unknown command: "{code}"'
-            text = (text + "\n" + ack)[:64] if code == "M114" else (ack + ("ok " if code == "M105" else "") + text)[:32]
+            if code == "G28":                                      # long, late, and without the queue status
+                text = f"X:{self.limits['x'][0]:.2f} Y:{self.limits['y'][1]:.2f} Z:10.00 E:0.00 Count X:0 Y:0 Z:0\n" \
+                       "echo: start-sensorless=500 0 0 0\nX-STOPDDD!\n\necho: end-sensorless=0 0 0 0"
+            elif code == "M114":
+                text = (text + "\n" + ack)[:64]
+            else:
+                text = (ack + ("ok " if code == "M105" else "") + text)[:32]
             if self.drop:
                 self.drop -= 1
                 return Reply()
@@ -174,9 +180,11 @@ class Sim:
             if self.temps["nozzle"][0] >= lim["min_extrude"]:
                 pos["E"] += 15.0                                   # purge at the bed edge
             pos.update(X=lim["x"][0], Y=lim["y"][1], Z=0.0)
+            if self.shipped:                                       # one real M5 parked at the bed centre, Z 2
+                pos.update(X=float(int(lim["x"][1] / 2)), Y=float(int(lim["x"][1] / 2)), Z=2.0)
             self.homed = True
             self.moving = self.homing_reads
-            return "" if self.shipped else self.position_text()
+            return self.position_text()
         if code == "G29":
             if self.model == "m5":
                 self.temps["nozzle"][1] = max(self.temps["nozzle"][1], 180)

@@ -132,9 +132,10 @@ class Link:
             self.state.relative = True
         elif code in ("M18", "M84"):
             self.homed = False
-        if code == "G28" and acknowledged(reply.text):
-            # An acknowledged home. A real M5 does not answer with the position,
-            # so the position stays unknown until M114 reports it.
+        if code == "G28" and reply.text.strip():
+            # The printer answered a home. On a real M5 the answer comes seconds
+            # later, while it is still moving, so the position stays unknown
+            # until M114 reports it.
             self.homed = True
         if not reply.complete:
             return

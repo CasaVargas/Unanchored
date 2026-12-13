@@ -5,13 +5,13 @@ motors off need a confirmation each time. Jog needs motion to be enabled for
 this printer first, then each button press is one move. Nothing is sent
 twice. All motion is refused while a print runs or the print state is unknown.
 
-A real M5 cuts G-code replies, so a home reply cannot prove the home
-finished. The position is therefore always read from the printer with M114,
-which does come back whole, and is trusted only after a home was acknowledged
-in this session and two reads in a row agree.
+On a real M5 the reply to a home arrives while the printer is still moving,
+and a home takes over a minute. The position is therefore always read from
+the printer with M114, and is trusted only after a home was answered in this
+session and three reads in a row are identical, stepper counts included.
 
-Tested against experiments/printer_sim.py only. No motion command has been
-sent to a printer.
+Tested against experiments/printer_sim.py. See docs/motion.md for what ran
+on one real M5.
 """
 import threading
 import time
@@ -45,24 +45,30 @@ class Motion:
         return verdict
 
     def locate(self, polls):
-        """Ask for the position until two reads in a row agree. Reads only."""
-        last = None
+        """Ask for the position until three reads in a row are identical. Reads only.
+
+        The whole M114 line is compared, stepper counts included. On a real M5
+        the position alone repeated while the counts were still changing.
+        """
+        last, same = None, 0
         for attempt in range(polls):
             if attempt:
                 time.sleep(self.pause)
             try:
                 reply = self.link.gcode("M114")
             except (transport.Unknown, transport.Busy):
-                last = None
+                last, same = None, 0
                 continue
-            found = {a: float(v) for a, v in transport.POSITION.findall(reply.text.split("Count")[0])}
-            if not reply.complete or len(found) != 3:
-                last = None
-            elif found == last:
+            line = transport.clean(reply.text).splitlines()[0] if reply.complete else None
+            found = {a: float(v) for a, v in transport.POSITION.findall((line or "").split("Count")[0])}
+            if len(found) != 3:
+                last, same = None, 0
+                continue
+            same = same + 1 if line == last else 1
+            last = line
+            if same >= 3:
                 self.link.state.position = found
                 return found
-            else:
-                last = found
         self.link.state.position = {}
         return None
 
@@ -98,7 +104,7 @@ class Motion:
                 if confirm != "G28":
                     summary = "Home all axes" + (f". Warning: {verdict.reason}" if verdict.reason else "")
                     return self.status(confirm="G28", summary=summary)
-                return self.send("G28", polls=45)
+                return self.send("G28", polls=55)
             if action == "motors-off":
                 self.check("M84")
                 if confirm != "M84":
@@ -123,7 +129,7 @@ class Motion:
                 except transport.Unknown:
                     self.link.state.position = {}
                     return self.status(sent=["G90"], note="No reply. The move was not sent. Check the printer.")
-                return self.send(line, polls=8)
+                return self.send(line, polls=12)
             raise ValueError("Unknown motion action.")
         finally:
             self.lock.release()

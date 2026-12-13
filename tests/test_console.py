@@ -79,7 +79,7 @@ class ReadOnly(unittest.TestCase):
         with self.assertRaises(transport.Blocked):
             wire.gcode("G1 X10", confirmed=True)
         wire.gcode("M114")
-        self.assertEqual(wire.state.position, {"X": -1.0, "Y": 248.0, "Z": 0.0})
+        self.assertEqual(wire.state.position, {"X": 117.0, "Y": 117.0, "Z": 2.0})
 
     def test_real_captured_replies(self):
         position = "X:-1.00 Y:248.00 Z:-0.02 E:0.00 Count X:-128 Y:31744 Z:0\nok\n\n+ri"
