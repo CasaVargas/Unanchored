@@ -202,6 +202,7 @@ class Feed:
         # One stock M5 answered G-code on command/reply. The others are kept in case firmware differs.
         extra = [topic.replace("/notice", "/command/reply"), topic.replace("/notice", "/query/reply")]
         required = []
+        answers = {name: telemetry.Readings(name, key, codec) for name in extra}   # status query replies
 
         def connected(c, userdata, flags, reason, properties):
             rc, mid = c.subscribe(topic)
@@ -228,7 +229,7 @@ class Feed:
                     self.hear(content if isinstance(content, list) else [content])
                 except Exception:
                     pass                # never print packet bytes
-            changes = readings.accept(msg)
+            changes = answers[msg.topic].accept(msg) if msg.topic in answers else readings.accept(msg)
             if changes:
                 with self.lock:
                     for name, value in changes.items():
@@ -295,6 +296,17 @@ class Feed:
             while self.heard.wait(settle) and time.monotonic() < end + settle:
                 pass
             return "".join(self.replies)
+
+    def query(self, target):
+        """Ask the printer to report its state (MQTT 1027). A read. Sent once."""
+        with self.lock:
+            active = self.thread and self.thread.is_alive() and self.until > time.monotonic()
+            if self.target != target or not active or not self.client:
+                raise ValueError("Start the monitor for this M5 first.")
+            body = json.dumps({"commandType": 1027}).encode()
+            packet = self.packet(str(uuid.uuid4()), body).pack(key=self.key)
+            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/query")
+            self.client.publish(topic, packet, qos=0, retain=False)
 
     def current(self):
         now = time.monotonic()

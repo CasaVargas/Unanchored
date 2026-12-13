@@ -78,8 +78,8 @@ milestones on GitHub.
       `experiments/printer_sim.py`, one transport interface.
 - [x] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
 - [x] 3 (#11) Temperatures and fan, presets and Cooldown.
-- [ ] 4 (#12) Move and home, with a homed interlock. A cut `G28` reply cannot
-      confirm homing. Settle that first.
+- [x] 4 (#12) Move and home, with a homed interlock. Position comes from
+      `M114`, never from the `G28` reply. Motion is untested on hardware.
 - [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset. Send only. `M851`
       cannot be read on a real M5. Try notice 1021.
 - [ ] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read

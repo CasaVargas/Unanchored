@@ -45,6 +45,8 @@ class Sim:
         self.speed, self.flow, self.mode = 100, 100, 0
         self.babysteps = 0.0
         self.job = IDLE
+        self.homing_reads = 0                      # M114 reads that still show motion after G28
+        self.moving = 0
         self.killed = False
         self.drop = 0                              # swallow this many replies
         self.received = []                         # every line that reached the controller
@@ -157,7 +159,7 @@ class Sim:
             return f'echo:Unknown command: "{line}"'
         if code in ("G0", "G1"):
             if any(a in p for a in "XYZ") and not self.homed:
-                return "echo:Home XYZ first"
+                return "" if self.shipped else "echo:Home XYZ first"      # refused either way
             for axis in "XYZ":
                 if axis in p:
                     low, high = lim[axis.lower()]
@@ -173,7 +175,8 @@ class Sim:
                 pos["E"] += 15.0                                   # purge at the bed edge
             pos.update(X=lim["x"][0], Y=lim["y"][1], Z=0.0)
             self.homed = True
-            return self.position_text()
+            self.moving = self.homing_reads
+            return "" if self.shipped else self.position_text()
         if code == "G29":
             if self.model == "m5":
                 self.temps["nozzle"][1] = max(self.temps["nozzle"][1], 180)
@@ -194,6 +197,11 @@ class Sim:
             self.fan = 0 if code == "M107" else int(p.get("S", 255))
             return ""
         if code == "M114":
+            if self.moving:                                        # still travelling to the home position
+                self.moving -= 1
+                p = self.position
+                return (f"X:{p['X'] + 40 * (self.moving + 1):.2f} Y:{p['Y']:.2f} Z:{p['Z'] + 5:.2f} "
+                        f"E:{p['E']:.2f} Count X:0 Y:0 Z:0")
             return self.position_text()
         if code == "M115":
             parser = int(self.model == "m5")

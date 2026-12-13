@@ -46,6 +46,9 @@ class SimFeed(live.Feed):
 
     extra = {}
 
+    def query(self, target):
+        self.extra = {"print_state": "printing" if self.sim.job else "ended"}
+
     def publish(self, topic, packet, qos=0, retain=False):
         sent = json.loads(self.packet.call_args.args[1])
         try:
@@ -70,7 +73,9 @@ if __name__ == "__main__":
             server.registry, server.job, server.verified = db, None, None
             server.modules, server.camera = True, live.Camera()
             server.feed = SimFeed(Sim(shipped=True))
-            print("Console lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
+            server.feed.sim.homing_reads = 3
+            server.motion_pause = 0.5
+            print("Dashboard lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

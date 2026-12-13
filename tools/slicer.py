@@ -1,8 +1,8 @@
 """Local Mac STL slicer. Only the bundled dashboard can submit jobs.
 
 Also serves the printer routes for that dashboard, including a read-only
-G-code console (tools/console.py) and temperature and fan control
-(tools/control.py).
+G-code console (tools/console.py), temperature and fan control
+(tools/control.py) and home and jog (tools/motion.py).
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,7 +13,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, live, transport
+from tools import broker, console, control, live, motion, transport
 import os
 import re
 import subprocess
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
-        elif self.path in ("/printer/console", "/printer/probe", "/printer/control"):
+        elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -157,8 +157,24 @@ class Handler(BaseHTTPRequestHandler):
                 wire = transport.Link(console.Backend(feed, target), "m5", target[1])
                 held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
                 self.server.console = held
+            if (self.path == "/printer/motion" and body.get("action") != "status"
+                    and "print_state" not in state["values"]):
+                # The M5 reports its state only on change. Ask once, then wait briefly.
+                feed.query(target)
+                for _ in range(15):
+                    time.sleep(0.1)
+                    state = feed.request(target, "read")
+                    if "print_state" in state["values"]:
+                        break
             printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
-            if self.path == "/printer/control":
+            if self.path == "/printer/motion":
+                mover = getattr(self.server, "motion", None)
+                if not mover or mover[0] is not held[1].link:
+                    mover = (held[1].link, motion.Motion(held[1].link, getattr(self.server, "motion_pause", 2.0)))
+                    self.server.motion = mover
+                result = mover[1].run(body.get("action"), body, printing,
+                                      state["values"].get("nozzle_c"), body.get("confirm"))
+            elif self.path == "/printer/control":
                 action = body.get("action")
                 if action == "presets":
                     result = {"presets": control.presets()}
@@ -221,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
-                       "/printer/console", "/printer/probe", "/printer/control")
+                       "/printer/console", "/printer/probe", "/printer/control", "/printer/motion")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -236,6 +252,8 @@ class Handler(BaseHTTPRequestHandler):
             token = secrets.token_urlsafe(24)
             self.server.job = (token, code)
             self.send(200, code, token=token)
+        except motion.Refused as exc:
+            self.send(409, str(exc).encode())
         except link.setup.SetupError as exc:
             self.send(400, str(exc).encode())
         except OSError:

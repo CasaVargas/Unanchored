@@ -20,6 +20,7 @@ feature works.
     Change the table and the doc together.
   - `console.py` read-only G-code console and probe report. Five reads only.
   - `control.py` nozzle, bed and fan control with host-side presets.
+  - `motion.py` home, jog and motors off. Position comes from `M114` only.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by

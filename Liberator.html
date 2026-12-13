@@ -452,7 +452,10 @@
       #heatBox input[type="number"] { width:84px; }
       #heatBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
       #heatFan { flex:1 1 120px; min-width:0; }
-      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset {
+      #moveBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #moveJog button { min-width:64px; }
+      #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
+      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -838,6 +841,24 @@
             </form>
             <div class="group"><button id="heatCooldown" class="primary">Cooldown</button></div>
             <p id="heatNote" class="mini" role="status"></p>
+          </div>
+          <div id="moveBox" hidden>
+            <div class="row"><h3>Move</h3><span class="tag">Untested on a real M5</span></div>
+            <p id="movePosition" role="status">Position unknown. Home first.</p>
+            <div class="group">
+              <button id="moveHome">Home all</button>
+              <button id="moveArm">Enable jog</button>
+              <button id="moveOff">Motors off</button>
+            </div>
+            <div class="group">
+              <label for="moveStep" class="mini">Step</label>
+              <select id="moveStep" aria-label="Jog step in mm">
+                <option value="0.1">0.1 mm</option><option value="1">1 mm</option>
+                <option value="10" selected>10 mm</option><option value="50">50 mm</option>
+              </select>
+            </div>
+            <div id="moveJog" class="group"></div>
+            <p id="moveNote" class="mini" role="status"></p>
           </div>
           <div id="consoleBox" hidden>
             <div class="row"><h3>Console</h3><span class="tag">Read-only</span></div>
@@ -1265,7 +1286,7 @@
       const printers = $("printers");
       async function printerAPI(action, body = {}) {
         const res = await fetch("/printer/" + action, {
-          signal: AbortSignal.timeout(["broker", "start", "transfer", "probe"].includes(action) ? 195000 :
+          signal: AbortSignal.timeout(["broker", "start", "transfer", "probe", "motion"].includes(action) ? 195000 :
             ["frame", "read"].includes(action) ? 4000 : 30000),
           method: "POST", headers: { "X-Liberator": "slice" }, body: JSON.stringify(body)
         });
@@ -1349,7 +1370,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1385,6 +1406,7 @@
                 $("mqttState").textContent = data.source + " · Waiting for M5 notices";
               $("consoleBox").hidden = data.status !== "Subscribed";
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
+              if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
               renderReadings(data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
@@ -1410,6 +1432,56 @@
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
       }
+      let moveBusy = false, moveState = {}, moveTimer;
+      function moveRender(state) {
+        if (state) moveState = state;
+        const p = moveState.position, armed = (moveState.armedUntil || 0) > Date.now();
+        $("movePosition").textContent = p ? "X " + p.X + "   Y " + p.Y + "   Z " + p.Z + " mm"
+          : moveState.homed ? "Position unknown. Check the printer, then home again." : "Position unknown. Home first.";
+        $("moveArm").textContent = armed ? "Jog enabled" : "Enable jog";
+        $("moveHome").disabled = $("moveOff").disabled = $("moveArm").disabled = moveBusy;
+        for (const b of $("moveJog").children) b.disabled = moveBusy || !p || !armed;
+        clearTimeout(moveTimer);
+        if (armed) moveTimer = setTimeout(() => moveRender(), moveState.armedUntil - Date.now() + 50);
+      }
+      async function moveRun(body) {
+        if (!feed || moveBusy) return;
+        const quiet = body.action === "status";
+        moveBusy = true;
+        moveRender();
+        if (!quiet) $("moveNote").textContent = body.action === "home" ? "" : "";
+        try {
+          let result = await printerAPI("motion", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + " on " + printers.selectedOptions[0].text +
+                "?\n\nKeep hands and tools clear of the printer.")) {
+              $("moveNote").textContent = body.action === "home" ? "Homing. Waiting for a steady position…" : "";
+              result = await printerAPI("motion", {id:feed.id, ...body, confirm:result.confirm});
+            } else result.cancelled = true;
+          }
+          result.armedUntil = Date.now() + result.armed * 1000;
+          moveBusy = false;
+          moveRender(result);
+          if (!quiet && !result.cancelled)
+            $("moveNote").textContent = result.note || (result.sent ? "Sent " + result.sent.join(", ") + "." : "");
+        } catch (e) {
+          moveBusy = false;
+          moveRender();
+          $("moveNote").textContent = e.message;
+        }
+      }
+      for (const [axis, sign, label] of [["X", -1, "X −"], ["X", 1, "X +"], ["Y", -1, "Y −"], ["Y", 1, "Y +"],
+                                         ["Z", -1, "Z − down"], ["Z", 1, "Z + up"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.disabled = true;
+        button.onclick = () => moveRun({action:"jog", axis, distance:sign * Number($("moveStep").value)});
+        $("moveJog").append(button);
+      }
+      $("moveHome").onclick = () => moveRun({action:"home"});
+      $("moveArm").onclick = () => moveRun({action:"arm"});
+      $("moveOff").onclick = () => moveRun({action:"motors-off"});
       let heatBusy = false, heatSaved = {};
       function heatFill(presets) {
         heatSaved = presets;

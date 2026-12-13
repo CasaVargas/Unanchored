@@ -132,11 +132,14 @@ class Link:
             self.state.relative = True
         elif code in ("M18", "M84"):
             self.homed = False
+        if code == "G28" and acknowledged(reply.text):
+            # An acknowledged home. A real M5 does not answer with the position,
+            # so the position stays unknown until M114 reports it.
+            self.homed = True
         if not reply.complete:
             return
         found = {axis: float(value) for axis, value in POSITION.findall(reply.text.split("Count")[0])}
         if code == "G28":
-            self.homed = True
             self.state.position = found if len(found) == 3 else {}
         elif code == "M114" and self.homed and len(found) == 3:
             self.state.position = found     # only trusted for bounds after a home in this session

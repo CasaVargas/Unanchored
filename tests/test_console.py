@@ -74,12 +74,12 @@ class ReadOnly(unittest.TestCase):
         wire = desk.link
         wire.believe(printing=False)
         wire.gcode("G28", confirmed=True)
-        wire.gcode("M114")
-        # A cut home reply cannot confirm homing, so the position stays unknown and
-        # moves stay refused. Slice 4 has to settle how homing is confirmed.
-        self.assertEqual(wire.state.position, {})
+        # The real M5 only acknowledges a home. The position is unknown until M114 reports it.
+        self.assertEqual((wire.homed, wire.state.position), (True, {}))
         with self.assertRaises(transport.Blocked):
             wire.gcode("G1 X10", confirmed=True)
+        wire.gcode("M114")
+        self.assertEqual(wire.state.position, {"X": -1.0, "Y": 248.0, "Z": 0.0})
 
     def test_real_captured_replies(self):
         position = "X:-1.00 Y:248.00 Z:-0.02 E:0.00 Count X:-128 Y:31744 Z:0\nok\n\n+ri"

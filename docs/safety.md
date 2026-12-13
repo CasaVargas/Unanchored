@@ -48,7 +48,8 @@ MQTT 1007 always save, and `M420 V` saves when the mesh is invalid.
 - One extrude command moves at most 100 mm, in relative mode only.
 - Feedrates stay inside the legacy limits: 250 mm/s for X and Y, 50 mm/s for Z.
 - A move needs a known position. Liberator knows the position only after a
-  home in the same session. Motors off or a lost reply makes it unknown again.
+  home in the same session, read back with `M114`. Motors off or a lost reply
+  makes it unknown again. See [motion.md](motion.md).
 
 ## Line rules
 
