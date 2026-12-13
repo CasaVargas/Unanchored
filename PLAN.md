@@ -89,7 +89,8 @@ milestones on GitHub.
       sends, unlock and macros are untested on hardware.
 - [x] 8 (#16) Print control tidy-up. Stop never sends restart. Untested on
       hardware. The working 1008 payload form is still to be found.
-- [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
+- [x] 9 (#17) Slicer upload endpoint. Never auto-start. Checked with curl,
+      not yet from a real slicer.
 - [ ] 10 (#18) Host file library with a metadata card.
 - [ ] 11 (#19) Printer files: list and print stored.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.

@@ -7,6 +7,13 @@ calibration, use `tools/filament_preset.py`. See [print quality](../docs/print-q
 for calibration. They have not been tested in each slicer's import dialog yet.
 Report any import problems.
 
+## Two upload hosts
+
+Presets with **direct** in the name point at Liberator's own upload host,
+`127.0.0.1:4472`. It keeps the file on this computer and never prints. Paste
+the API key from the dashboard into the preset's API key field. The other
+presets point at ankerctl on `127.0.0.1:4470`, which sends to the printer.
+
 ## OrcaSlicer
 
 `orcaslicer/Liberator M5 0.4 nozzle.json` and `orcaslicer/Liberator M5C 0.4 nozzle.json`

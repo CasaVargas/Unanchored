@@ -1,4 +1,57 @@
-# Connecting slicers to the M5 (via ankerctl)
+# Connecting slicers
+
+There are two local upload hosts. Both look like OctoPrint to a slicer.
+
+| Host | Address | What happens to the file |
+|---|---|---|
+| Liberator | `127.0.0.1:4472` | Kept on this computer and checked. Never sent to the printer, never printed |
+| ankerctl | `127.0.0.1:4470` | Sent to the printer. Can start a print. Its status path still uses vendor MQTT |
+
+## Liberator's own upload host
+
+Start the dashboard with `Slice.command`. In the slicer choose host type
+**OctoPrint**, host `127.0.0.1:4472`, and paste the API key. Get the key
+from **Received from a slicer → Show API key** in the dashboard. It is made
+on first use and kept in `data/upload-key`.
+
+- The slicer's **Test** button asks `/api/version`. It passes only with the
+  right key.
+- **Upload** stores the file in `data/uploads/` and runs
+  `tools/gcode_check.py` on it. The dashboard lists it with the result.
+  **Open** shows it in the viewer.
+- **Upload and print** stores the file the same way and marks it "the
+  slicer asked to print". Nothing is sent to the printer. The answer to the
+  slicer says the print was not started. Some slicers still show "print
+  started".
+- Plain `.gcode` only, up to 128 MiB. Binary G-code (`.bgcode`) is refused.
+  Turn it off in PrusaSlicer under Printer Settings → General.
+- A file with the same name replaces the earlier one. At most 100 files.
+- Requests with a browser `Origin`, a wrong `Host` or a wrong key get 403.
+
+Getting a received file onto the printer is not part of this yet. Use the
+existing **Slice STL** flow, a USB stick, or ankerctl below.
+
+Ready-made presets with this host are in [profiles](../profiles/README.md).
+
+Checked with `curl`, which uses the same upload library as PrusaSlicer and
+OrcaSlicer. Not yet checked from a real slicer window.
+
+### Manual checks
+
+No printer is needed.
+
+1. Start `Slice.command`. Open the dashboard. **Show API key**.
+2. OrcaSlicer: printer **Connection** → Host Type OctoPrint, host
+   `127.0.0.1:4472`, paste the key. Press **Test**. Expect success.
+3. Change one character of the key. **Test** again. Expect failure. Put it back.
+4. Slice something small. **Upload**. Expect it in the dashboard list after
+   **Refresh**, with a check result. Press **Open**. Expect the toolpath.
+5. **Upload and print**. Expect the list to say "the slicer asked to print.
+   Not started." The printer must not react.
+6. Repeat steps 2, 4 and 5 in PrusaSlicer with a physical printer entry.
+   Note what each slicer shows after "upload and print".
+
+# The ankerctl upload host
 
 ankerctl exposes an **OctoPrint-compatible** print-host API on port **4470**. Any slicer
 that can "upload to an OctoPrint host" can therefore send jobs to your AnkerMake/eufyMake

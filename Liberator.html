@@ -1061,6 +1061,16 @@
             <h2>Prepare a job</h2>
             <p class="mini">Slice an STL for transfer or open existing G-code for inspection.</p>
           </div>
+          <div id="uploadsBox" hidden style="padding:12px 5% 0">
+            <div class="row"><h3>Received from a slicer</h3><span class="tag">Never starts a print</span></div>
+            <p class="mini">Set your slicer's upload host to OctoPrint at <b id="uploadHost"></b> with the API key below. Files are kept on this computer in data/uploads.</p>
+            <div class="group" style="flex-wrap:wrap">
+              <button id="uploadKeyShow">Show API key</button>
+              <button id="uploadRefresh">Refresh</button>
+              <code id="uploadKey" class="mini" style="user-select:all;overflow-wrap:anywhere"></code>
+            </div>
+            <div id="uploadList" class="mini" style="margin-top:10px"></div>
+          </div>
           <div id="fileTools" class="group" style="padding:12px 5% 0">
             <button class="primary" id="sliceMenu" hidden>Slice STL</button>
             <button class="primary" id="openJob">Open G-code</button>
@@ -1350,6 +1360,55 @@
           $("message").textContent = error.message;
         }
       };
+      async function uploadsLoad() {
+        try {
+          const {files} = await printerAPI("uploads", {action:"list"});
+          const list = $("uploadList");
+          list.replaceChildren();
+          if (!files.length) list.textContent = "Nothing received yet.";
+          for (const file of files) {
+            const row = document.createElement("div"), open = document.createElement("button"),
+              text = document.createElement("span");
+            row.className = "group";
+            row.style.cssText = "flex-wrap:wrap;align-items:center;margin-top:8px";
+            open.type = "button";
+            open.textContent = "Open";
+            const worst = file.findings.find(f => f.level === "error") || file.findings[0];
+            text.textContent = file.name + " · " + (file.bytes / 1048576).toFixed(1) + " MiB · " +
+              (file.ok == null ? "not checked" : file.ok ? "check passed" : "check FAILED") +
+              (worst ? (file.ok ? ". Note: " : ": ") + worst.message : "") +
+              (file.print_requested ? " · the slicer asked to print. Not started." : "");
+            open.onclick = async () => {
+              try {
+                const res = await fetch("/printer/uploads", {method:"POST", headers:{"X-Liberator":"slice"},
+                  body:JSON.stringify({action:"open", name:file.name}), signal:AbortSignal.timeout(30000)});
+                if (!res.ok) throw Error(await res.text());
+                const data = parseJob(await res.text());
+                if (!monitoring && !imported) showJob(data, file.name);
+              } catch (error) {
+                dialog(true);
+                $("dialogTitle").textContent = "Cannot preview file";
+                $("message").textContent = error.message;
+              }
+            };
+            row.append(open, text);
+            list.append(row);
+          }
+        } catch (e) { $("uploadList").textContent = e.message; }
+      }
+      $("uploadRefresh").onclick = uploadsLoad;
+      $("uploadKeyShow").onclick = async () => {
+        if ($("uploadKey").textContent) { $("uploadKey").textContent = ""; $("uploadKeyShow").textContent = "Show API key"; return; }
+        try {
+          $("uploadKey").textContent = (await printerAPI("uploads", {action:"key"})).key;
+          $("uploadKeyShow").textContent = "Hide API key";
+        } catch (e) { $("uploadKey").textContent = e.message; }
+      };
+      if (document.body.dataset.slicer) {
+        $("uploadsBox").hidden = false;
+        $("uploadHost").textContent = location.host;
+        setTimeout(uploadsLoad, 0);
+      }
       let sliceToken, ticket, connected;
       const printers = $("printers");
       async function printerAPI(action, body = {}) {

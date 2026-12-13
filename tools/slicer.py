@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, job, levelling, live, macros, motion, transport, tuning
+from tools import broker, console, control, job, levelling, live, macros, motion, transport, tuning, uploads
 import os
 import re
 import subprocess
@@ -97,7 +97,34 @@ class Handler(BaseHTTPRequestHandler):
     def valid(self):
         return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
+    def slicer_request(self):
+        """An upload-host request from a slicer: right Host, no browser Origin, the API key."""
+        if not self.valid() or self.headers.get("Origin") is not None:
+            self.send(403, b"Forbidden")
+            return False
+        if not uploads.allowed(self.headers.get("X-Api-Key")):
+            self.send(403, b"Wrong or missing API key. Copy it from the Liberator dashboard.")
+            return False
+        return True
+
+    def upload(self):
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= size <= uploads.LIMIT + 65536:
+                raise uploads.Rejected(413, "Send one G-code file up to 128 MiB.")
+            self.connection.settimeout(60)
+            answer = uploads.receive(self.headers.get("Content-Type"), self.rfile.read(size))
+            self.send(201, json.dumps(answer).encode(), "application/json")
+        except uploads.Rejected as exc:
+            self.send(exc.status, str(exc).encode())
+        except (OSError, ValueError):
+            self.send(400, b"Upload failed.")
+
     def do_GET(self):
+        if self.path == "/api/version":
+            if self.slicer_request():
+                self.send(200, json.dumps(uploads.VERSION).encode(), "application/json")
+            return
         if self.path != "/" or not self.valid():
             return self.send(404, b"Not found")
         html = (ROOT / "Liberator.html").read_bytes()
@@ -271,6 +298,16 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path == "/printer/uploads":
+            action = body.get("action") or "list"
+            if action == "key":
+                result = {"key": uploads.key(), "host": f"127.0.0.1:{self.server.server_port}"}
+            elif action == "open":
+                return self.send(200, uploads.read(body.get("name")))
+            elif action == "list":
+                result = {"files": uploads.listing()}
+            else:
+                raise ValueError("Unknown uploads action.")
         elif self.path == "/printer/list":
             result = {"printers": db.listing()}
         elif self.path in ("/printer/check", "/printer/save", "/printer/forget"):
@@ -306,6 +343,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps(result).encode(), "application/json")
 
     def do_POST(self):
+        if self.path == "/api/files/local":
+            return self.upload() if self.slicer_request() else None
         if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
@@ -316,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling")
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
