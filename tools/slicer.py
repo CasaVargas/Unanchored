@@ -2,8 +2,8 @@
 
 Also serves the printer routes for that dashboard, including a read-only
 G-code console (tools/console.py), temperature and fan control
-(tools/control.py), home and jog (tools/motion.py) and live tuning
-(tools/tuning.py).
+(tools/control.py), home and jog (tools/motion.py), live tuning
+(tools/tuning.py) and bed levelling (tools/levelling.py).
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, live, motion, transport, tuning
+from tools import broker, console, control, levelling, live, motion, transport, tuning
 import os
 import re
 import subprocess
@@ -147,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
         elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                           "/printer/tuning"):
+                           "/printer/tuning", "/printer/levelling"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -156,10 +156,11 @@ class Handler(BaseHTTPRequestHandler):
             held = getattr(self.server, "console", None)
             if not held or held[0] != (target, state["source"]):
                 serial = feed.topic.split("/")[3]
-                wire = transport.Link(console.Backend(feed, target), "m5", target[1])
+                wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
                 held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
                 self.server.console = held
-            if (self.path in ("/printer/motion", "/printer/tuning") and body.get("action") != "status"
+            if (self.path in ("/printer/motion", "/printer/tuning", "/printer/levelling")
+                    and body.get("action") != "status"
                     and "print_state" not in state["values"]):
                 # The M5 reports its state only on change. Ask once, then wait briefly.
                 feed.query(target)
@@ -169,7 +170,17 @@ class Handler(BaseHTTPRequestHandler):
                     if "print_state" in state["values"]:
                         break
             printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
-            if self.path == "/printer/motion":
+            leveller = getattr(self.server, "levelling", None)
+            if not leveller or leveller[0] is not held[1].link:
+                leveller = (held[1].link, levelling.Levelling(held[1].link))
+                self.server.levelling = leveller
+            if (self.path in ("/printer/motion", "/printer/tuning", "/printer/control")
+                    and body.get("action") not in ("status", "presets", "save-preset", "delete-preset")
+                    and leveller[1].running(state["values"])):
+                raise motion.Refused("Levelling is running. Nothing was sent.")
+            if self.path == "/printer/levelling":
+                result = leveller[1].run(body.get("action"), state["values"], printing, body.get("confirm"))
+            elif self.path == "/printer/motion":
                 mover = getattr(self.server, "motion", None)
                 if not mover or mover[0] is not held[1].link:
                     mover = (held[1].link, motion.Motion(held[1].link, getattr(self.server, "motion_pause", 2.0)))
@@ -248,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning")
+                       "/printer/tuning", "/printer/levelling")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")

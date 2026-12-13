@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Bed levelling](docs/levelling.md) | Starting auto levelling, progress, why there is no mesh view, and the manual M5 checklist |
 | [Live tuning](docs/tuning.md) | Speed and flow overrides, Z babystep, saving, what the numbers mean, and the manual M5 checklist |
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
 | [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
@@ -271,6 +272,9 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
   separate DNS routing to send notices locally. No automatic vendor fallback. The camera
   works independently. Pause, resume and stop require a matching print-state
   event less than 60 seconds old. Verify the result on the M5.
+- **Bed levelling** appears once the monitor is subscribed. It replaces the
+  saved mesh and is untested on a real M5. See the
+  [levelling guide](docs/levelling.md).
 - **Live tuning** appears once the monitor is subscribed. Speed, flow and Z
   babystep. One babystep ran on a real M5, nothing during a print. See the
   [tuning guide](docs/tuning.md).

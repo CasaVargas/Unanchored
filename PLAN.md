@@ -83,8 +83,8 @@ milestones on GitHub.
 - [x] 5 (#13) Live tuning: speed, flow, Z babystep, save. Send only. `M851`
       cannot be read on a real M5. The status reply's Z value follows `M290` on one real M5
       and is shown as the Z offset. Nothing tested during a print.
-- [ ] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
-      over MQTT on a real M5.
+- [x] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
+      over MQTT on a real M5. Untested on hardware.
 - [ ] 7 (#15) Console and macros with the denylist on by default.
 - [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.

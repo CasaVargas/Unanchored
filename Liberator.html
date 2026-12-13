@@ -452,7 +452,8 @@
       #heatBox input[type="number"] { width:84px; }
       #heatBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
       #heatFan { flex:1 1 120px; min-width:0; }
-      #moveBox .group, #tuneBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #levelBar { width:100%; height:8px; margin-top:10px; }
+      #moveBox .group, #tuneBox .group, #levelBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
       #tuneBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
       #tuneBox input[type="number"] { width:84px; }
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
@@ -862,6 +863,17 @@
             </div>
             <div id="moveJog" class="group"></div>
             <p id="moveNote" class="mini" role="status"></p>
+          </div>
+          <div id="levelBox" hidden>
+            <div class="row"><h3>Bed levelling</h3><span class="tag">Untested on a real M5</span></div>
+            <p id="levelState" class="mini" role="status"></p>
+            <progress id="levelBar" max="50" value="0" hidden aria-label="Levelling progress"></progress>
+            <div class="group">
+              <button id="levelStart">Level bed…</button>
+              <button id="levelDismiss" hidden>Levelling is over</button>
+            </div>
+            <p class="mini">Levelling replaces the saved mesh. The mesh cannot be shown: a real M5 does not send it.</p>
+            <p id="levelNote" class="mini" role="status"></p>
           </div>
           <div id="tuneBox" hidden>
             <div class="row"><h3>Live tuning</h3><span class="tag">Untested on a real M5</span></div>
@@ -1400,7 +1412,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1438,6 +1450,7 @@
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
               if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
+              if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status"}); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -1466,6 +1479,47 @@
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
       }
+      let levelBusy = false, levelTimer;
+      function levelRender(s) {
+        const mins = s.seconds == null ? "" : " · " + Math.floor(s.seconds / 60) + " min " + (s.seconds % 60) + " s";
+        $("levelState").textContent = s.running
+          ? (s.point == null ? "Levelling started. Waiting for the printer to report progress" : "Point " + s.point + " of " + s.total) + mins
+          : s.done ? "Levelling finished. Point " + s.point + " of " + s.total + mins
+          : s.levelled == null ? "" : s.levelled ? "Printer reports: levelled." : "Printer reports: not levelled.";
+        $("levelBar").hidden = !(s.running || s.done);
+        $("levelBar").value = s.point || 0;
+        $("levelStart").disabled = levelBusy || s.running;
+        $("levelDismiss").hidden = !s.running;
+        clearTimeout(levelTimer);
+        if (s.running) levelTimer = setTimeout(() => levelRun({action:"status"}), 3000);
+      }
+      async function levelRun(body) {
+        if (!feed || levelBusy) return;
+        const quiet = body.action === "status";
+        levelBusy = true;
+        try {
+          let result = await printerAPI("levelling", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text +
+                "\n\nClear the bed first."))
+              result = await printerAPI("levelling", {id:feed.id, ...body, confirm:result.confirm});
+            else result.cancelled = true;
+          }
+          levelBusy = false;
+          levelRender(result);
+          if (!quiet || result.note)
+            $("levelNote").textContent = result.cancelled ? "" : result.note || (result.sent ? "Sent the levelling command once." : "");
+        } catch (e) {
+          levelBusy = false;
+          $("levelStart").disabled = false;
+          $("levelNote").textContent = e.message;
+        }
+      }
+      $("levelStart").onclick = () => levelRun({action:"start"});
+      $("levelDismiss").onclick = () => {
+        if (confirm("Only press this after checking the printer has stopped levelling. It unblocks the other controls and sends nothing."))
+          levelRun({action:"dismiss"});
+      };
       let tuneBusy = false, tuneState = {}, tuneTimer;
       function tuneRender(state) {
         if (state) tuneState = state;

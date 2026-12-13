@@ -89,6 +89,14 @@ class Readings:
                 raw = event.get("value")
                 if type(raw) is int and -100000 <= raw <= 100000:
                     changes[{1005: "fan_reported", 1006: "speed_reported", 1021: "z_reported"}[cmd]] = raw
+            elif cmd == 1007:
+                # Levelling progress: a point count out of 50. Not seen on hardware yet.
+                point = event.get("value")
+                if type(point) is int and 0 <= point <= 50:
+                    changes["level_point"] = point
+            elif cmd == 1072:
+                if event.get("isLeveled") in (0, 1):
+                    changes["levelled"] = bool(event["isLeveled"])
             elif cmd == 1052:
                 layer = event.get("value", event.get("currentLayer", event.get("layer")))
                 if type(layer) is int and 0 <= layer < 1000000:

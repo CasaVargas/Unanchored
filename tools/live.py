@@ -308,6 +308,18 @@ class Feed:
             topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/query")
             self.client.publish(topic, packet, qos=0, retain=False)
 
+    def level(self, target):
+        """Start bed levelling (MQTT 1007). Sent once. The printer sends no reply."""
+        with self.lock:
+            active = self.thread and self.thread.is_alive() and self.until > time.monotonic()
+            if self.target != target or not active or not self.client:
+                raise ValueError("Start the monitor for this M5 first.")
+            body = json.dumps({"commandType": 1007, "value": 0}).encode()
+            packet = self.packet(str(uuid.uuid4()), body).pack(key=self.key)
+            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
+            if self.client.publish(topic, packet, qos=0, retain=False).rc:
+                raise ValueError("The levelling command could not be sent.")
+
     def current(self):
         now = time.monotonic()
         return {k: v for k, (t, v) in self.values.items() if now - t < 60}

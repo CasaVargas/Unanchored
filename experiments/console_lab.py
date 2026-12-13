@@ -42,9 +42,22 @@ class SimFeed(live.Feed):
         self.ticked = now
         nozzle, bed = self.sim.temps["nozzle"], self.sim.temps["bed"]
         return {"nozzle_c": round(nozzle[0], 1), "nozzle_target_c": nozzle[1],
-                "bed_c": round(bed[0], 1), "bed_target_c": bed[1], **self.extra}
+                "bed_c": round(bed[0], 1), "bed_target_c": bed[1], **self.extra, **self.levelling(now)}
 
     extra = {}
+    level_rate = None           # points per second. None reports all 50 at once
+    level_from = None
+
+    def level(self, target):
+        if self.sim.job == 0:                   # the simulator ignores it during a job
+            self.sim.command(1007, {"value": 0})
+            self.level_from = time.monotonic()
+
+    def levelling(self, now):
+        if self.level_from is None:
+            return {"levelled": bool(self.sim.eeprom.get("mesh"))}
+        point = 50 if not self.level_rate else min(50, int((now - self.level_from) * self.level_rate))
+        return {"level_point": point, "levelled": point >= 50}
 
     def query(self, target):
         # What these three numbers mean on a real M5 is unverified. The lab picks one reading.
@@ -78,6 +91,7 @@ if __name__ == "__main__":
             server.feed = SimFeed(Sim(shipped=True))
             server.feed.sim.homing_reads = 3
             server.motion_pause = 0.5
+            server.feed.level_rate = 4
             print("Dashboard lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
             try:
                 server.serve_forever()
