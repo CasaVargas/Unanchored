@@ -11,7 +11,7 @@ community troubleshooting guides.
 
 | Pain point | Open source answer | Liberator | Status |
 |---|---|---|---|
-| Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles | ✅ |
+| Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles. `slicers.lock.json` pins the OrcaSlicer 2.5.3 installers | ✅ |
 | Cloud account needed for setup, monitoring and printing | ankerctl (Ankermgmt, Django1982 forks), ankerctl-ng, Go remake | LAN discovery and registry, read-only local telemetry and a direct LAN client. Print execution is still disabled | 🟡 |
 | New printer Wi-Fi needs the vendor app over Bluetooth | No open implementation found | [Research and a capture plan](firmware-and-wifi.md#wi-fi-setup-for-a-new-or-reset-printer). USB-drive printing documented as a fallback that needs no network | 🟡 |
 | Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
@@ -48,8 +48,6 @@ community troubleshooting guides.
 4. **Auto-pause on hardware.** The watcher can pause a failing print through
    local MQTT. Confirm on an M5 that the camera view triggers the model, that
    progress notices arrive every minute and that the pause is obeyed.
-5. **Pinned OrcaSlicer release.** The profiles are now archived. A pinned
-   installer would also keep the slicer itself.
 
 ## Sources
 

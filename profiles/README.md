@@ -36,7 +36,7 @@ to the start G-code.
 
 | Slicer | Source | License | Backed up |
 |---|---|---|---|
-| OrcaSlicer | `resources/profiles/Anker` (built in) | AGPL-3.0 | `extras.lock.json` (path-limited export) |
+| OrcaSlicer | `resources/profiles/Anker` (built in) | AGPL-3.0 | `extras.lock.json` (path-limited export). `slicers.lock.json` adds the 2.5.3 installers and their profiles |
 | PrusaSlicer family | `Ankermgmt/prusaslicer-ankermake-ce-profiles` | AGPL-3.0 | Phase 0 snapshot |
 | PrusaSlicer (vendor) | `eufymake/eufyMakePrusaSlicer-settings` | AGPL-3.0 | `extras.lock.json` |
 | AnkerMake Studio source | `eufymake/eufyMake-PrusaSlicer-Release` | AGPL-3.0 | `extras.lock.json` |

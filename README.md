@@ -213,6 +213,11 @@ with `python3 tools/preserve.py fetch --lock extras.lock.json`, which writes a
 separate snapshot to `data/extras`. See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.
 
+Keep OrcaSlicer itself with
+`python3 tools/preserve.py fetch --lock slicers.lock.json`. It writes the pinned
+2.5.3 macOS and Linux installers and the matching Anker profiles to
+`data/slicers` (about 570 MB).
+
 ## Local MQTT telemetry — current experiment
 
 Start with the [MQTT test guide](docs/telemetry.md). You can check an
