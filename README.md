@@ -219,6 +219,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Command safety](docs/safety.md) | Which commands Liberator sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
 | [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
 | [Failure detection](docs/failure-detection.md) | Running the watcher |

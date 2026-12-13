@@ -74,7 +74,7 @@ milestones on GitHub.
       Challenge the claims. Write the feature matrix, risks, architecture
       and roadmap.
 - [x] 13 (#21) Preset fix and lint: Orca `version` key, PrusaSlicer parent name.
-- [ ] 1 (#9) Safety core and simulator: one command table, per-model limits,
+- [x] 1 (#9) Safety core and simulator: one command table, per-model limits,
       `experiments/printer_sim.py`, one transport interface.
 - [ ] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
 - [ ] 3 (#11) Temperatures and fan, presets and Cooldown.
