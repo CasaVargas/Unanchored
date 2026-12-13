@@ -183,6 +183,7 @@
       .pad {
         padding: 24px 26px;
       }
+      .right#jobInfo { display: block; }
       .view {
         position: relative;
         display: flex;
@@ -434,6 +435,44 @@
         width: min(440px, 92vw);
         padding: 26px;
       }
+      .liveGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:24px; }
+      .liveGrid > div { margin-top:20px; min-width:0; }
+      .liveGrid .row { gap:14px; flex-wrap:wrap; }
+      #videoFrame { width:100%; max-height:480px; border-radius:12px; margin-top:14px; object-fit:contain; background:#0d1013; }
+      #stop { color:#ffad91; }
+      #brokerSetup { padding:18px; background:#15191f; border:1px solid #343941; border-radius:14px; margin-top:16px; }
+      #brokerNote { font-size:14px; color:#c9d2dc; line-height:1.5; }
+      #brokerRoute { overflow-wrap:anywhere; line-height:1.6; }
+      #lanPanel { margin-bottom: 18px; }
+      #printers, #broker, #confirmWord, #pair input {
+        max-width: 100%; padding:10px; color:white; background:#252b32;
+        border:1px solid #434a50; border-radius:9px; font:inherit;
+      }
+      body[data-slicer] #preview, body[data-slicer] #import,
+      body[data-slicer] #about, body[data-slicer] #overview > div.right,
+      body[data-slicer].empty #scrub, body[data-slicer].empty #viewtop,
+      body[data-slicer].empty #scene { display:none; }
+      body[data-slicer].empty #overview { grid-template-columns:1fr; }
+      body[data-slicer].empty #view { padding:25px; }
+      body[data-slicer].empty #fileTools { padding:18px 0 0 !important; }
+      body:not(.empty) #prepare { display:none; }
+      #sliceSettings {
+        display: grid;
+        gap: 18px;
+        padding: 0;
+        border: none;
+        min-width: 0;
+      }
+      #modelFile { display:block; margin-top:10px; width:100%; }
+      #sliceSettings select, #modelFile::file-selector-button {
+        background:#30383e;
+        color:white;
+        border:1px solid #55616a;
+        padding:7px 14px;
+        border-radius:7px;
+      }
+      #sliceStatus { color: #ffac8a; margin-top:10px; }
+      #downloadJob { display:inline-block; color:var(--mint); margin:12px 0 18px; }
       dialog::backdrop {
         background: #030407bb;
       }
@@ -490,7 +529,7 @@
       body.full .grid {
         grid-template-columns: 1fr;
       }
-      body.full .right {
+      body.full .right, body.full #jobInfo {
         display: none;
       }
       body.full .scene {
@@ -719,6 +758,81 @@
         <h1>AnkerMake M5</h1>
         <p id="subtitle">Simulated print · No printer connected</p>
       </div>
+      <section class="card pad" hidden id="lanPanel">
+        <div class="group" style="flex-wrap:wrap">
+          <select id="printers" aria-label="Saved M5"></select>
+          <button class="primary" id="connectM5">Connect</button>
+          <button id="addM5">Add or update M5</button>
+        </div>
+        <p id="linkState" class="mini" role="status" style="margin:12px 0 0"></p>
+        <div id="liveTools" class="group" style="flex-wrap:wrap;margin-top:18px">
+          <button id="cameraToggle">Open camera</button>
+          <select id="broker" aria-label="Telemetry source">
+            <option value="local">Local MQTT</option>
+            <option value="vendor">Vendor MQTT · Internet</option>
+          </select>
+          <button id="watchToggle">Monitor</button>
+          <button id="manageBroker">Broker setup</button>
+        </div>
+        <div id="brokerSetup" hidden>
+          <div class="row"><h3>Local MQTT</h3><span id="brokerHealth" class="tag">Checking…</span></div>
+          <p id="brokerNote" role="status"></p>
+          <div id="brokerRoute" class="mini"></div>
+          <div class="group" style="flex-wrap:wrap;margin-top:16px">
+            <button id="startBroker" class="primary">Start broker</button>
+            <button id="checkBroker">Check again</button>
+            <button id="stopBroker" disabled>Stop broker</button>
+          </div>
+        </div>
+        <p id="videoHint" hidden class="mini">Close the camera to connect or transfer. The M5 shares one LAN session.</p>
+        <div class="liveGrid">
+          <div id="cameraBox" hidden>
+            <div class="row"><h3>Camera</h3><span id="videoState" class="mini" role="status"></span></div>
+            <img hidden id="videoFrame" alt="Live M5 camera">
+          </div>
+          <div id="feedBox" hidden>
+            <div class="row"><h3>Printer status</h3><span id="mqttState" class="mini"></span></div>
+            <div class="stats">
+              <div><span>Nozzle</span><b id="actualNozzle">—</b></div>
+              <div><span>Bed</span><b id="actualBed">—</b></div>
+              <div><span>Layer</span><b id="actualLayer">—</b></div>
+            </div>
+            <div class="row detail"><span>Print state</span><b id="actualState">Unknown</b></div>
+            <div class="row detail"><span>Progress</span><b id="actualProgress">—</b></div>
+            <div id="printActions" class="group" style="flex-wrap:wrap;margin-top:14px">
+              <button disabled id="pause">Pause</button>
+              <button disabled id="resume">Resume</button>
+              <button disabled id="stop">Stop print</button>
+            </div>
+            <p id="actionMessage" class="mini" role="status"></p>
+          </div>
+        </div>
+      </section>
+      <dialog id="pair">
+        <h2>Add an M5 on Wi-Fi</h2>
+        <p>Enter your M5’s private IPv4 address. Saving a matching identity updates its address.</p>
+        <input id="printerIP" placeholder="192.168.1.50" aria-label="Printer IP">
+        <input id="printerName" hidden maxlength="48" aria-label="Printer name" value="AnkerMake M5">
+        <p id="pairState" role="status"></p>
+        <div class="group">
+          <button class="primary" id="pairAction">Check address</button>
+          <button id="cancelPair">Cancel</button>
+        </div>
+      </dialog>
+      <dialog id="confirmUpload">
+        <h2 id="uploadTitle">Replace the last upload?</h2>
+        <p id="destination"></p>
+        <p id="uploadWarning">Experimental transfer only. Verify the printer is idle, the bed is clear and the last job is backed up. Storage after disconnect is unverified.</p>
+        <div id="startWarning" hidden>
+          <p>This starts heating and motion. Stay at the M5. Check the sliced paths, PLA, nozzle, bed clearance and prior job backup.</p>
+          <input autocomplete="off" id="confirmWord" placeholder="Type PRINT" aria-label="Type PRINT to start">
+        </div>
+        <label><input type="checkbox" id="idle"> I checked the M5 and accept replacement.</label>
+        <div class="group" style="margin-top:20px">
+          <button class="primary" id="commitUpload" disabled>Transfer only</button>
+          <button id="cancelUpload">Cancel</button>
+        </div>
+      </dialog>
       <div id="monitor" hidden>
         <div class="grid">
           <section class="card pad trend">
@@ -800,11 +914,21 @@
                 layers
               </div>
             </div>
+            <h3 hidden id="jobTitle" style="overflow-wrap:anywhere"></h3>
             <button id="expand" aria-label="Expand model view" class="square">
               <svg viewBox="0 0 24 24">
                 <path d="M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6" />
               </svg>
             </button>
+          </div>
+          <div id="prepare">
+            <h2>Prepare a job</h2>
+            <p class="mini">Slice an STL for transfer or open existing G-code for inspection.</p>
+          </div>
+          <div id="fileTools" class="group" style="padding:12px 5% 0">
+            <button class="primary" id="sliceMenu" hidden>Slice STL</button>
+            <button class="primary" id="openJob">Open G-code</button>
+            <input hidden type="file" id="gcode" accept=".gcode,.gco,.gc" />
           </div>
           <div class="scene" id="scene">
             <canvas
@@ -857,6 +981,22 @@
             <button id="demo" class="primary">Return to demo</button>
           </div>
         </section>
+        <aside hidden class="card pad right" id="jobInfo">
+          <div hidden id="result">
+            <div class="mini" id="recipe"></div>
+            <button class="primary" id="startJob" disabled>Send and print</button>
+            <button id="transfer" disabled style="margin:12px 12px 0 0">Transfer to M5</button>
+            <a id="downloadJob">Download G-code ↓</a>
+          </div>
+          <h2>Extrusion paths</h2>
+          <div class="row detail"><span>XY span</span><b id="extent"></b></div>
+          <div class="row detail"><span>Segments</span><b id="segments"></b></div>
+          <div class="row detail"><span>Z levels</span><b id="levels"></b></div>
+          <div class="row detail"><span>Selected Z</span><b id="height"></b></div>
+          <label class="row detail">Only show selected level<input type="checkbox" id="single" /></label>
+          <p class="mini" style="margin:24px 0;line-height:1.6">Mint highlights the selected level. Orange shows lower levels. Includes skirts and purge lines. This preview cannot verify printer compatibility or bed clearance.</p>
+          <button id="leaveJob">Return to demo</button>
+        </aside>
         <div class="right">
           <section class="card pad">
             <div class="row">
@@ -913,11 +1053,33 @@
             <path
               d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM8 12l3 3 5-6"
             /></svg
-          >Local only · Read-only monitor
+          ><span id="localNote">Local only · Read-only monitor</span>
         </div>
         <button class="link" id="about">About the data</button>
       </div>
     </main>
+    <dialog id="sliceDialog" aria-labelledby="sliceTitle">
+      <div class="row">
+        <h2 id="sliceTitle">Slice for AnkerMake M5</h2>
+        <button id="sliceClose" class="square" aria-label="Close slicer">✕</button>
+      </div>
+      <p>PLA · 1.75 mm filament · 0.4 mm nozzle<br>210 °C nozzle · 60 °C bed</p>
+      <form id="sliceForm">
+        <fieldset id="sliceSettings">
+          <label>STL in millimeters<input required id="modelFile" type="file" accept=".stl"></label>
+          <label class="row">Layer height
+            <select id="quality"><option>0.16</option><option selected>0.20</option><option>0.24</option></select>
+          </label>
+          <label class="row">Line infill
+            <select id="density"><option value="10">10%</option><option selected value="15">15%</option><option value="20">20%</option><option value="25">25%</option></select>
+          </label>
+          <label class="row">Generate supports<input id="supports" type="checkbox"></label>
+          <div class="mini">Centered as oriented · 0.20 mm first layer · Skirt<br>Experimental preset. Inspect the toolpaths before printing.</div>
+          <button class="primary">Slice and preview</button>
+        </fieldset>
+        <div id="sliceStatus" role="status"></div>
+      </form>
+    </dialog>
     <dialog id="info">
       <div class="row">
         <h2 id="dialogTitle">Load report</h2>
@@ -937,6 +1099,450 @@
         range = 0,
         imported = false,
         pending = false;
+      // Plain, single-tool Marlin-style G-code. Never execute file contents.
+      function parseJob(text) {
+        const levels = new Map();
+        let pos = { X: 0, Y: 0, Z: 0, E: 0 };
+        let relative = false, relativeE = false, debt = 0, count = 0;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        let line = 0;
+        for (const [raw] of text.matchAll(/[^\r\n]+/g)) {
+          line++;
+          const code = raw.split(";", 1)[0].trim().toUpperCase();
+          if (!code || code === "T0") continue;
+          const cmd = /^([GM])0*(\d+)/.exec(code);
+          const op = cmd && cmd[1] + cmd[2];
+          if (cmd?.[1] === "M" && !["M82", "M83"].includes(op)) continue;
+          function fail() {
+            throw Error("Unsupported or malformed G-code near nonempty line " +
+              line + ". Use plain linear G-code in millimeters.");
+          }
+          if (op === "G90" || op === "G91") relativeE = relative = op === "G91";
+          else if (op === "M82" || op === "M83") relativeE = op === "M83";
+          else if (["G21", "G4", "G29", "G17"].includes(op)) continue;
+          else if (op === "G28") {
+            const axes = code.match(/[XYZ]/g) || ["X", "Y", "Z"];
+            for (const a of axes) pos[a] = 0;
+          } else {
+            if (!["G0", "G1", "G92"].includes(op)) fail();
+            const next = { ...pos };
+            let rest = code.slice(cmd[0].length).trim();
+            if (op === "G92" && !rest) fail();
+            while (rest) {
+              const token = /^([XYZEF])\s*([+-]?(?:\d+\.?\d*|\.\d+))/.exec(rest);
+              if (!token) fail();
+              const [, a, value] = token;
+              if (op === "G92" && a !== "E") fail();
+              if (a !== "F") {
+                const delta = a === "E" ? relativeE : relative;
+                next[a] = Number(value) + (op !== "G92" && delta ? pos[a] : 0);
+                if (Math.abs(next[a]) > 1e8) fail();
+              }
+              rest = rest.slice(token[0].length).trimStart();
+            }
+            const { X, Y, Z, E } = next;
+            if (op !== "G92") {
+              const feed = E - pos.E - debt;
+              debt = Math.max(0, -feed);
+              if (feed > 1e-7 && (X !== pos.X || Y !== pos.Y)) {
+                if (Math.abs(Z - pos.Z) > 1e-6) fail();
+                const z = +Z.toFixed(4);
+                if (!levels.has(z)) levels.set(z, []);
+                if (++count > 1000000 || levels.size > 10000)
+                  throw Error("Preview limit is 1 million paths and 10,000 Z levels.");
+                levels.get(z).push(pos.X, pos.Y, X, Y);
+                x0 = Math.min(x0, X, pos.X);
+                y0 = Math.min(y0, Y, pos.Y);
+                x1 = Math.max(x1, X, pos.X);
+                y1 = Math.max(y1, Y, pos.Y);
+              }
+            }
+            pos = next;
+          }
+        }
+        if (!count) throw Error("No linear extrusion paths found. Choose a sliced .gcode file.");
+        return { layers: [...levels].sort(([a], [b]) => a - b), count, x0, y0, x1, y1 };
+      }
+      let job = null;
+      const demoTitle = $("viewtop").firstElementChild;
+      const readings = $("overview").querySelector("div.right");
+      const originalLabel = canvas.getAttribute("aria-label");
+      function showJob(data, name) {
+        $("result").hidden = true;
+        if ($("downloadJob").href) URL.revokeObjectURL($("downloadJob").href);
+        $("downloadJob").removeAttribute("href");
+        sliceToken = null;
+        $("transfer").disabled = true;
+        job = data;
+        const active = !!job;
+        readings.hidden = demoTitle.hidden = $("preview").hidden =
+          $("import").hidden = $("about").hidden = active;
+        $("jobInfo").hidden = $("jobTitle").hidden = !active;
+        $("slider").max = active ? job.layers.length : 780;
+        $("slider").value = active ? job.layers.length : 533;
+        $("slider").setAttribute("aria-label", active ? "Extrusion level" : "Simulated layer");
+        canvas.setAttribute("aria-label", active ? "G-code extrusion paths. Drag or use arrows to rotate." : originalLabel);
+        $("single").checked = false;
+        if (active) {
+          $("mode").textContent = "Local file";
+          $("subtitle").textContent = "G-code preview · Nothing sent to printer";
+          $("jobTitle").textContent = name;
+          $("extent").textContent = (job.x1-job.x0).toFixed(2) + " × " +
+            (job.y1-job.y0).toFixed(2) + " mm";
+          $("segments").textContent = job.count.toLocaleString();
+          $("levels").textContent = job.layers.length;
+        } else source(false);
+        if (document.body.dataset.slicer) prepareView(!active);
+        $("reset").click();
+        update();
+      }
+      $("leaveJob").onclick = () => showJob(null);
+      $("single").onchange = request;
+      $("openJob").onclick = () => $("gcode").click();
+      $("gcode").onchange = async (event) => {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+        try {
+          if (!/\.(gcode|gco|gc)$/i.test(file.name) || file.size > 32 * 1024 ** 2)
+            throw Error("Choose a plain G-code file up to 32 MiB.");
+          const data = parseJob(await file.text());
+          if (!monitoring && !imported) showJob(data, file.name);
+        } catch (error) {
+          dialog(true);
+          $("dialogTitle").textContent = "Cannot preview file";
+          $("message").textContent = error.message;
+        }
+      };
+      let sliceToken, ticket, connected;
+      const printers = $("printers");
+      async function printerAPI(action, body = {}) {
+        const res = await fetch("/printer/" + action, {
+          signal: AbortSignal.timeout(["broker", "start", "transfer"].includes(action) ? 195000 :
+            ["frame", "read"].includes(action) ? 4000 : 30000),
+          method: "POST", headers: { "X-Liberator": "slice" }, body: JSON.stringify(body)
+        });
+        if (!res.ok) throw Error(await res.text());
+        return res.json();
+      }
+      async function brokerAction(action) {
+        const buttons = [$("startBroker"), $("checkBroker"), $("stopBroker")];
+        buttons.forEach(b => b.disabled = true);
+        $("brokerHealth").textContent = "Checking…";
+        $("brokerNote").textContent = action === "start" ? "Starting Mosquitto in Docker Desktop…" : "";
+        $("brokerRoute").textContent = "";
+        try {
+          const info = await printerAPI("broker", {id:printers.value, action});
+          $("brokerHealth").textContent = info.running ? "TLS verified" : "Offline";
+          $("brokerNote").textContent = info.running
+            ? "Broker ready. Choose Local MQTT and Monitor to check for readings. Keep Liberator open for the LAN relay."
+            : "Start Docker Desktop, then start the broker. Liberator prepares private certificates automatically.";
+          $("brokerRoute").textContent = "Printer " + info.printer + " only · DNS " + info.domain + " → " + info.host +
+            " · TCP 8789. DNS is managed separately.";
+          $("stopBroker").disabled = !info.running;
+          $("startBroker").disabled = info.running;
+        } catch (error) {
+          $("brokerNote").textContent = error.message;
+          $("brokerHealth").textContent = "Unavailable";
+          $("startBroker").disabled = false;
+        } finally {
+          $("checkBroker").disabled = false;
+        }
+      }
+      $("manageBroker").onclick = () => {
+        $("brokerSetup").hidden = !$("brokerSetup").hidden;
+        if (!$("brokerSetup").hidden) brokerAction("status");
+      };
+      $("startBroker").onclick = () => brokerAction("start");
+      $("checkBroker").onclick = () => brokerAction("status");
+      $("stopBroker").onclick = () => {
+        if (confirm("Stop local MQTT for this M5? Local monitoring and controls will disconnect.")) {
+          if (feed?.source === "local") closeLive(false);
+          brokerAction("stop");
+        }
+      };
+      let connectionExpiry, video, feed, busySession = false, startJob = false;
+      function syncButtons() {
+        const disabled = !printers.value || busySession;
+        printers.disabled = $("addM5").disabled = busySession || !!video || !!feed;
+        $("cameraToggle").disabled = disabled;
+        $("manageBroker").disabled = $("watchToggle").disabled = !printers.value;
+        $("broker").disabled = !!feed;
+        $("connectM5").disabled = disabled || !!video;
+        $("transfer").disabled = $("startJob").disabled =
+          disabled || !!video || connected !== printers.value || !sliceToken;
+        $("videoHint").hidden = !video;
+        $("cameraToggle").textContent = video ? "Close camera" : "Open camera";
+        $("watchToggle").textContent = feed ? "Disconnect monitor" : "Monitor";
+      }
+      function renderReadings(values = {}) {
+        const fmt = (v, unit) => v == null ? "—" : v + unit;
+        $("actualNozzle").textContent = fmt(values.nozzle_c, " °C");
+        $("actualBed").textContent = fmt(values.bed_c, " °C");
+        $("actualLayer").textContent = values.layer ?? "—";
+        $("actualState").textContent = values.print_state || "Unknown";
+        $("actualProgress").textContent = fmt(values.reported_progress_pct, "%");
+        $("pause").disabled = values.print_state !== "printing";
+        $("resume").disabled = values.print_state !== "paused";
+        $("stop").disabled = $("pause").disabled && $("resume").disabled;
+      }
+      function closeLive(camera, message = "") {
+        const session = camera ? video : feed;
+        if (!session) return;
+        clearTimeout(session.timer);
+        if (camera) {
+          video = null;
+          $("videoFrame").hidden = true;
+          $("videoFrame").removeAttribute("src");
+          $("videoState").textContent = message;
+          $("cameraBox").hidden = !message;
+        } else {
+          feed = null;
+          renderReadings();
+          $("mqttState").textContent = message;
+          $("feedBox").hidden = !message;
+        }
+        if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
+        syncButtons();
+      }
+      function openLive(camera) {
+        if (camera ? video : feed) return closeLive(camera);
+        const session = {id:printers.value, source:$("broker").value};
+        if (camera) {
+          video = session;
+          $("cameraBox").hidden = false;
+          $("videoState").textContent = "Connecting…";
+        } else {
+          feed = session;
+          $("feedBox").hidden = false;
+          $("actionMessage").textContent = "";
+          $("mqttState").textContent = "Connecting…";
+        }
+        syncButtons();
+        async function pollLive(first) {
+          const current = () => session === (camera ? video : feed);
+          try {
+            const data = await printerAPI(camera ? (first ? "camera" : "frame") :
+              (first ? "monitor" : "read"), {id:session.id, source:session.source});
+            if (!current()) return;
+            if (!data.active) return closeLive(camera, data.status);
+            if (camera) {
+              $("videoState").textContent = data.status;
+              $("videoFrame").hidden = !data.jpeg;
+              if (data.jpeg) $("videoFrame").src = "data:image/jpeg;base64," + data.jpeg;
+            } else {
+              $("mqttState").textContent = data.source + " · " + data.status;
+              if (data.status === "Subscribed" && !Object.keys(data.values).length)
+                $("mqttState").textContent = data.source + " · Waiting for M5 notices";
+              renderReadings(data.values);
+            }
+            session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
+          } catch (e) {
+            if (current()) closeLive(camera, e.message);
+          }
+        }
+        pollLive(true);
+      }
+      $("cameraToggle").onclick = () => openLive(true);
+      $("watchToggle").onclick = () => openLive(false);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) closeLive(true);
+      });
+      window.addEventListener("pagehide", () => {closeLive(true); closeLive(false);});
+      for (const action of ["pause", "resume", "stop"]) {
+        $(action).onclick = async () => {
+          if (!feed || !confirm($(action).textContent + " on " + printers.selectedOptions[0].text + "?")) return;
+          renderReadings();
+          try {
+            const result = await printerAPI(action, {id:feed.id, confirm:action});
+            $("actionMessage").textContent = result.status;
+          } catch (e) { $("actionMessage").textContent = e.message; }
+        };
+      }
+      function resetConnection() {
+        clearTimeout(connectionExpiry);
+        connected = null;
+        $("transfer").disabled = true;
+        syncButtons();
+        $("linkState").textContent = printers.value
+          ? "Saved address · Connect to verify a short LAN session."
+          : "Add a printer already connected to Wi-Fi.";
+      }
+      async function loadPrinters(ip) {
+        const rows = (await printerAPI("list")).printers;
+        printers.replaceChildren(...rows.map(p => new Option(p.name + " · " + p.ip, p.id)));
+        printers.hidden = !rows.length;
+        if (ip) printers.value = rows.find(p => p.ip === ip)?.id || "";
+        resetConnection();
+      }
+      printers.onchange = () => {
+        $("brokerSetup").hidden = true;
+        resetConnection();
+      };
+      async function sessionAction(upload, start = false) {
+        busySession = true;
+        const id = printers.value;
+        const controls = [printers, $("connectM5"), $("addM5"), $("sliceMenu"), $("transfer"), $("openJob"), $("leaveJob")];
+        resetConnection();
+        controls.forEach(b => b.disabled = true);
+        $("linkState").textContent = upload ? "Transferring… Keep this window open." : "Checking identity and opening LAN session…";
+        try {
+          const result = await printerAPI(start ? "start" : upload ? "transfer" : "connect",
+            upload ? { id, token: sliceToken, replace: true, confirm: start ? $("confirmWord").value : null } : { id });
+          $("linkState").textContent = result.message;
+          if (!upload) {
+            connected = id;
+            connectionExpiry = setTimeout(resetConnection, 300000);
+          }
+          else {
+            sliceToken = null;
+            $("subtitle").textContent = start ? "Start requested · Check the M5" : "Transfer acknowledged · Storage unverified";
+          }
+        } catch (e) {
+          if (upload) $("subtitle").textContent = "Transfer unconfirmed · Check printer";
+          $("linkState").textContent = e.message + (upload ? " Check the printer before retrying." : "");
+        } finally {
+          busySession = false;
+          controls.forEach(b => b.disabled = false);
+          syncButtons();
+        }
+      }
+      $("connectM5").onclick = () => sessionAction(false);
+      $("startJob").onclick = () => confirmJob(true);
+      $("transfer").onclick = () => confirmJob(false);
+      function confirmJob(start) {
+        startJob = start;
+        $("confirmWord").value = "";
+        $("uploadTitle").textContent = start ? "Start this print?" : "Replace the last upload?";
+        $("startWarning").hidden = !start;
+        $("uploadWarning").hidden = start;
+        $("commitUpload").textContent = start ? "Send and start print" : "Transfer only";
+        $("destination").textContent = $("jobTitle").textContent + " → " + printers.selectedOptions[0].text;
+        $("idle").checked = false;
+        $("commitUpload").disabled = true;
+        $("confirmUpload").showModal();
+      };
+      $("idle").onchange = $("confirmWord").oninput = () => {
+        $("commitUpload").disabled = !$("idle").checked || (startJob && $("confirmWord").value !== "PRINT");
+      };
+      $("cancelUpload").onclick = () => $("confirmUpload").close();
+      $("commitUpload").onclick = () => {
+        $("confirmUpload").close();
+        sessionAction(true, startJob);
+      };
+      $("addM5").onclick = () => {
+        ticket = null;
+        $("printerIP").disabled = false;
+        $("printerName").hidden = true;
+        $("pairState").textContent = "";
+        $("pairAction").textContent = "Check address";
+        $("pair").showModal();
+      };
+      $("cancelPair").onclick = () => $("pair").close();
+      $("pairAction").onclick = async () => {
+        const ip = $("printerIP").value.trim();
+        $("pairAction").disabled = $("printerIP").disabled = true;
+        $("pairState").textContent = "Checking…";
+        try {
+          if (!ticket) {
+            const result = await printerAPI("check", { ip });
+            ticket = result.ticket;
+            $("printerName").hidden = false;
+            $("printerName").value = result.existing || "AnkerMake M5";
+            $("pairState").textContent = "Compatible reply. Confirm this address belongs to your M5.";
+            $("pairAction").textContent = "Confirm and save";
+          } else {
+            await printerAPI("save", { ticket, name: $("printerName").value });
+            await loadPrinters(ip);
+            $("pair").close();
+          }
+        } catch (e) {
+          $("pairState").textContent = e.message;
+          $("printerIP").disabled = !!ticket;
+        } finally {
+          $("pairAction").disabled = false;
+        }
+      };
+      function prepareView(empty) {
+        document.body.classList.toggle("empty", empty);
+        if (empty) {
+          $("mode").textContent = "Local slicer";
+          $("subtitle").textContent = "Connect · Slice · Preview · Print";
+        }
+      }
+      if (document.body.dataset.slicer) {
+        prepareView(true);
+        $("localNote").textContent = "LAN video · Optional MQTT · Manual print start";
+        $("leaveJob").textContent = "Close job";
+        document.title = "Liberator · M5 slicer";
+        $("lanPanel").hidden = false;
+        loadPrinters().catch(e => $("linkState").textContent = e.message);
+      }
+      $("sliceMenu").hidden = !document.body.dataset.slicer;
+      $("sliceMenu").onclick = () => $("sliceDialog").showModal();
+      $("sliceClose").onclick = () => $("sliceDialog").close();
+      $("sliceForm").onsubmit = async event => {
+        event.preventDefault();
+        const file = $("modelFile").files[0];
+        const status = $("sliceStatus");
+        if (!file || !/\.stl$/i.test(file.name) || file.size > 32 * 1024 ** 2) {
+          status.textContent = "Choose an STL up to 32 MiB.";
+          return;
+        }
+        const height = $("quality").value, density = $("density").value;
+        const support = $("supports").checked ? "on" : "off";
+        $("sliceSettings").disabled = true;
+        $("sliceClose").disabled = true;
+        $("sliceDialog").oncancel = e => e.preventDefault();
+        status.textContent = "Slicing locally with CuraEngine…";
+        try {
+          const response = await fetch("/slice/" + [height, density, support].join("/"), {
+            method: "POST", headers: { "X-Liberator": "slice" }, body: file
+          });
+          const code = await response.text();
+          if (!response.ok) throw Error(code);
+          const data = parseJob(code);
+          const name = file.name.slice(0, -4) + "-M5.gcode";
+          showJob(data, name);
+          sliceToken = response.headers.get("X-Job");
+          syncButtons();
+          $("downloadJob").href = URL.createObjectURL(new Blob([code], {type:"text/plain"}));
+          $("downloadJob").download = name;
+          $("result").hidden = false;
+          $("recipe").textContent = height + " mm · " + density + "% lines · Supports " + support;
+          $("mode").textContent = "Sliced locally";
+          status.textContent = "";
+          $("sliceDialog").close();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          $("sliceSettings").disabled = false;
+          $("sliceClose").disabled = false;
+          $("sliceDialog").oncancel = null;
+        }
+      };
+      function drawJob(pt) {
+        const last = +$("slider").value - 1;
+        for (let i = $("single").checked ? last : 0; i <= last; i++) {
+          const [z, paths] = job.layers[i];
+          ctx.strokeStyle = i === last ? "#71ffcf" : "#ff934f";
+          ctx.lineWidth = i === last ? 1.8 : 0.85;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          // Center a 235 mm plate, with the origin at the front left.
+          const point = k => pt((paths[k] - 117.5) * 1.5,
+            (117.5 - paths[k + 1]) * 1.5, z * 1.5);
+          for (let j = 0; j < paths.length; j += 4) {
+            ctx.moveTo(...point(j));
+            ctx.lineTo(...point(j+2));
+            if (j % 8192 === 8188) {
+              ctx.stroke();
+              ctx.beginPath();
+            }
+          }
+          ctx.stroke();
+        }
+      }
       function request() {
         if (!pending) {
           pending = true;
@@ -957,7 +1563,7 @@
         let scale =
           Math.min(
             W / 585,
-            H / Math.max(407, ((+$("slider").value / 780) * 283 + 48) / 0.61),
+            H / Math.max(407, (job ? job.layers.at(-1)[0] * 1.4 + 110 : (+$("slider").value / 780) * 283 + 48) / 0.61),
           ) *
           d *
           zoom;
@@ -1018,6 +1624,7 @@
         ctx.fillStyle = "#ffffff85";
         ctx.fillText("M5", 141, 175);
         ctx.restore();
+        if (job) return drawJob(pt);
         let shadow = ctx.createRadialGradient(0, 0, 5, 0, 0, 122);
         shadow.addColorStop(0, "#070503ee");
         shadow.addColorStop(0.55, "#120905b0");
@@ -1181,8 +1788,14 @@
       function update() {
         if (imported) return;
         let i = +$("slider").value,
-          r = i / 780;
+          r = i / +$("slider").max;
         $("slider").style.setProperty("--p", 100 * r + "%");
+        if (job) {
+          $("layer").textContent = i + " / " + job.layers.length;
+          $("height").textContent = job.layers[i-1][0] + " mm";
+          request();
+          return;
+        }
         $("layer").textContent = i + " / 780";
         $("current").textContent = i + " / 780";
         $("state").textContent = i === 780 ? "Complete" : "Printing";
@@ -1263,7 +1876,7 @@
       function source(snapshot) {
         imported = snapshot;
         document.body.classList.remove("full");
-        for (let id of ["viewtop", "scene", "scrub", "chart", "tabs"])
+        for (let id of ["viewtop", "fileTools", "scene", "scrub", "chart", "tabs"])
           $(id).hidden = snapshot;
         $("chart").style.display = snapshot ? "none" : "block";
         $("snapshot").hidden = $("sampleNote").hidden = !snapshot;
@@ -1597,7 +2210,7 @@
             if (sample) drawHistory(sample);
           }),
       );
-      if (serverMode || location.hash === "#monitor") toggleMonitor(true);
+      if (serverMode || (!document.body.dataset.slicer && location.hash === "#monitor")) toggleMonitor(true);
       else update();
     </script>
   </body>

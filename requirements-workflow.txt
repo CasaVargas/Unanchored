@@ -1,0 +1,5 @@
+-r requirements-telemetry.txt
+rich==15.0.0
+requests==2.34.2
+flask-sock==0.7.0
+user-agents==2.2.0

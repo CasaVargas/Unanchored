@@ -136,6 +136,31 @@ class LAN(unittest.TestCase):
         self.assertEqual(result, "h264_headers_observed")
         self.assertEqual(self.frames, [wire.P2PSubCmdType.START_LIVE, wire.P2PSubCmdType.CLOSE_LIVE])
 
+    def test_confirmed_slicer_start(self):
+        self.slicer_exchange(True)
+
+    def test_slicer_exchange(self):
+        self.slicer_exchange(False)
+
+    def slicer_exchange(self, start):
+        from tools import printer_link
+        from contextlib import nullcontext
+        packet = wire.PktPunchPkt(wire.Duid.from_string(ID)).pack()
+        fingerprint = printer_link.setup.identity(packet)
+        self.assertIsNotNone(fingerprint)
+        self.simulate("upload")
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(printer_link.setup, "discover", return_value=packet), \
+                patch.object(local, "protocol", return_value=nullcontext((wire, engine))):
+            path = Path(tmp) / "Liberator.gcode"
+            path.write_bytes(b"; simulated transfer only\n")
+            printer_link.exchange(ADDR, fingerprint, path, start=start)
+        self.worker.join(3)
+        expected = [wire.FileTransfer.BEGIN, wire.FileTransfer.DATA]
+        if start:
+            expected.append(wire.FileTransfer.END)
+        self.assertEqual(self.frames, expected)
+
     def test_udp_upload_only(self):
         self.simulate("upload")
         with tempfile.TemporaryDirectory() as tmp, self.session() as api:

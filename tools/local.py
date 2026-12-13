@@ -31,7 +31,7 @@ def protocol():
     with tempfile.TemporaryDirectory() as tmp:
         git = ["git", "-c", "protocol.allow=never", "-c", "protocol.file.allow=always"]
         subprocess.run([*git, "clone", "-q", "--no-checkout", bundle, tmp], check=True)
-        subprocess.run([*git, "-C", tmp, "checkout", "-q", sha, "--", "cli", "libflagship"],
+        subprocess.run([*git, "-C", tmp, "checkout", "-q", sha, "--", "cli", "libflagship", "ssl/ankermake-mqtt.crt"],
                        check=True)
         sys.path.insert(0, tmp)
         try:

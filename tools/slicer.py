@@ -1,0 +1,237 @@
+"""Local Mac STL slicer. Only the bundled dashboard can submit jobs."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json
+import time
+import secrets
+if __package__:
+    from . import printer_link as link
+else:
+    import printer_link as link
+from tools import broker, live
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import webbrowser
+
+ROOT = Path(__file__).resolve().parents[1]
+CURA = Path("/Applications/UltiMaker Cura.app/Contents/Resources")
+ENGINE = CURA / "CuraEngine"
+DEFS = CURA / "share/cura/resources/definitions"
+LIMIT = 32 * 1024 * 1024
+BUSY = threading.Lock()
+
+
+def validate(code):
+    if (b";TARGET_MACHINE.NAME:AnkerMake M5" not in code or
+            b";LAYER:0" not in code or b";TYPE:WALL-OUTER" not in code or
+            b"{" in code or not code.rstrip().endswith(b";End of Gcode")):
+        raise ValueError("No complete M5 job. Check the STL mesh and scale.")
+    for axis, limit in zip("XYZ", (235, 235, 250)):
+        values = []
+        for key in (b"MIN", b"MAX"):
+            match = re.search(rb"(?m)^;" + key + axis.encode() + rb":([^\n]+)", code)
+            if not match:
+                raise ValueError("Missing toolpath bounds.")
+            values.append(float(match[1]))
+        low, high = values
+        if not 0 <= low <= high <= limit:
+            raise ValueError("Toolpaths exceed the M5 build volume. Scale down the STL.")
+
+
+def slice_stl(data, height, density, supports):
+    if height not in ("0.16", "0.20", "0.24") or density not in ("10", "15", "20", "25"):
+        raise ValueError("Invalid slice settings.")
+    if not (data.lstrip().lower().startswith(b"solid") or
+            len(data) == 84 + 50 * int.from_bytes(data[80:84], "little")):
+        raise ValueError("Choose a binary or ASCII STL file.")
+    # CLI does not evaluate all Cura GUI formulas. Supply derived settings directly.
+    settings = dict(center_object="true", material_diameter=1.75, machine_nozzle_size=0.4,
+                    layer_height=height, layer_height_0=0.2, roofing_layer_count=0,
+                    flooring_layer_count=0, material_print_temperature=210,
+                    material_print_temperature_layer_0=210, material_bed_temperature=60,
+                    material_bed_temperature_layer_0=60, infill_pattern="lines",
+                    infill_sparse_density=density, infill_line_distance=40 / int(density),
+                    infill_line_width=0.4, support_enable=str(supports).lower(),
+                    support_angle=50, support_type="everywhere", adhesion_type="skirt")
+    args = [ENGINE, "slice", "-j", DEFS / "fdmprinter.def.json",
+            "-j", DEFS / "ankermake_m5.def.json"]
+    for key, value in settings.items():
+        args.extend(["-s", f"{key}={value}"])
+    with tempfile.TemporaryDirectory() as folder:
+        model = Path(folder) / "model.stl"
+        output = Path(folder) / "job.gcode"
+        model.write_bytes(data)
+        env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=f"{DEFS}:{DEFS.parent / 'extruders'}")
+        subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       check=True, timeout=120)
+        if output.stat().st_size > LIMIT:
+            raise ValueError("G-code exceeds the 32 MiB preview limit.")
+        code = output.read_bytes()
+        validate(code)
+        return code
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, status, data, mime="text/plain", token=None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+                         "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
+        if token:
+            self.send_header("X-Job", token)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def valid(self):
+        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
+    def do_GET(self):
+        if self.path != "/" or not self.valid():
+            return self.send(404, b"Not found")
+        html = (ROOT / "Liberator.html").read_bytes()
+        html = html.replace(b"default-src 'none';", b"default-src 'none'; connect-src 'self';")
+        self.send(200, html.replace(b"<body>", b'<body data-slicer="true">'), "text/html")
+
+    def printer(self, size):
+        if not 1 <= size <= 2048:
+            raise ValueError("Invalid printer request.")
+        body = json.loads(self.rfile.read(size))
+        if not isinstance(body, dict):
+            raise ValueError("Invalid printer request.")
+        db = self.server.registry
+        pid = body.get("id")
+        camera = getattr(self.server, "camera", None)
+        if self.path == "/printer/broker":
+            action = body.get("action")
+            if action not in ("start", "stop", "status"):
+                raise ValueError("Unknown broker action.")
+            try:
+                result = self.server.broker.action(action, link.target(db, pid), self.server.modules)
+            except (subprocess.SubprocessError, OSError, KeyError, TypeError):
+                raise ValueError("Check Docker Desktop, OpenSSL, the saved M5 and port 8789.")
+        elif self.path in ("/printer/camera", "/printer/frame", "/printer/close"):
+            target = link.target(db, pid)
+            if self.path == "/printer/camera":
+                if not self.server.modules:
+                    raise ValueError("Prepare the local transport first.")
+                camera.start(target, self.server.modules)
+            result = camera.poll(target, self.path == "/printer/close")
+        elif self.path in ("/printer/monitor", "/printer/read", "/printer/disconnect",
+                           "/printer/pause", "/printer/resume", "/printer/stop"):
+            target = link.target(db, pid)
+            feed = self.server.feed
+            action = self.path.split("/")[-1]
+            if action == "monitor":
+                if not self.server.modules:
+                    raise ValueError("Prepare the local transport first.")
+                try:
+                    feed.start(target, self.server.modules, body.get("source"))
+                except (KeyError, TypeError, OSError, ImportError):
+                    raise ValueError("Check your broker settings, profile and Python dependencies.")
+                action = "read"
+            if action in ("pause", "resume", "stop") and body.get("confirm") != action:
+                raise ValueError("Confirm this printer action.")
+            result = feed.request(target, action)
+        elif self.path == "/printer/list":
+            result = {"printers": db.listing()}
+        elif self.path in ("/printer/check", "/printer/save", "/printer/forget"):
+            result = db.action(self.path.split("/")[-1], body)
+        elif camera and camera.running():
+            raise ValueError("Close the camera before opening a transfer session.")
+        elif self.path == "/printer/connect":
+            self.server.verified = None
+            result = link.run_session(db, pid)
+            self.server.verified = (pid, link.target(db, pid), time.monotonic())
+        elif self.path in ("/printer/transfer", "/printer/start"):
+            start = self.path == "/printer/start"
+            if start and body.get("confirm") != "PRINT":
+                raise ValueError("Explicit print confirmation required.")
+            feed = getattr(self.server, "feed", None)
+            if feed and feed.target == link.target(db, pid):
+                with feed.lock:
+                    if feed.current().get("print_state") in ("printing", "paused"):
+                        raise ValueError("M5 reports an active job. Check the printer.")
+            verified = self.server.verified
+            if (not verified or verified[:2] != (pid, link.target(db, pid))
+                    or time.monotonic() - verified[2] > 300):
+                raise ValueError("Connect to this M5 again before transferring.")
+            if (body.get("replace") is not True or not self.server.job
+                    or self.server.job[0] != body.get("token")):
+                raise ValueError("Confirm replacement for the latest slice.")
+            self.server.verified = None
+            _, code = self.server.job
+            self.server.job = None
+            result = link.run_session(db, pid, code, start=True) if start else link.run_session(db, pid, code)
+        else:
+            raise ValueError("Unknown printer action.")
+        self.send(200, json.dumps(result).encode(), "application/json")
+
+    def do_POST(self):
+        if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
+                or self.headers.get("X-Liberator") != "slice"):
+            return self.send(403, b"Forbidden")
+        match = re.fullmatch(r"/slice/(0\.16|0\.20|0\.24)/(10|15|20|25)/(on|off)", self.path)
+        if not match and not self.path.startswith("/printer/"):
+            return self.send(400, b"Invalid settings")
+        independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
+                       "/printer/pause", "/printer/resume", "/printer/stop")
+        lock = threading.Lock() if self.path in independent else BUSY
+        if not lock.acquire(False):
+            return self.send(409, b"Another slice is running.")
+        try:
+            self.connection.settimeout(30)
+            size = int(self.headers.get("Content-Length", "0"))
+            if not match:
+                return self.printer(size)
+            if not 1 <= size <= LIMIT:
+                return self.send(413, b"Choose an STL up to 32 MiB.")
+            code = slice_stl(self.rfile.read(size), match[1], match[2], match[3] == "on")
+            token = secrets.token_urlsafe(24)
+            self.server.job = (token, code)
+            self.send(200, code, token=token)
+        except link.setup.SetupError as exc:
+            self.send(400, str(exc).encode())
+        except OSError:
+            self.send(503, b"Check local network permissions and the M5 address.")
+        except ValueError as exc:
+            self.send(400, str(exc).encode())
+        except subprocess.SubprocessError:
+            self.send(500, b"Slice failed. Check the mesh and UltiMaker Cura installation.")
+        finally:
+            lock.release()
+
+
+if __name__ == "__main__":
+    if not ENGINE.is_file() or not (DEFS / "ankermake_m5.def.json").is_file():
+        raise SystemExit("Install UltiMaker Cura with the M5 definition in /Applications.")
+    with ThreadingHTTPServer(("127.0.0.1", 4472), Handler) as server:
+        server.registry = link.registry()
+        server.job = server.verified = None
+        url = "http://127.0.0.1:4472/"
+        print("Liberator slicer at", url, flush=True)
+        server.camera = live.Camera()
+        server.feed = live.Feed()
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            try:
+                server.modules = stack.enter_context(link.local.protocol())
+            except (ImportError, link.local.LocalError):
+                server.modules = None
+            server.broker = broker.Manager()
+            if live.BROKER.is_file() and broker.HOME.is_dir() and not (broker.HOME / "disabled").exists():
+                try:
+                    options = json.loads(live.BROKER.read_text())
+                    for row in server.registry.listing():
+                        if options.get("managed") and row["ip"] == options["printer"]:
+                            server.broker.action("start", link.target(server.registry, row["id"]), server.modules)
+                            break
+                except (ValueError, OSError, KeyError, subprocess.SubprocessError):
+                    print("Local broker unavailable. Check Broker setup.")
+            webbrowser.open(url)
+            server.serve_forever()

@@ -1,0 +1,264 @@
+"""On-demand, identity-bound M5 video and local MQTT sessions."""
+import base64
+from contextlib import suppress
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+
+from tools import local, telemetry
+from docker import setup_server as setup
+
+PROFILE = Path.home() / "Library/Application Support/ankerctl/default.json"
+BROKER = local.ROOT / "data/broker.json"
+
+
+def profile(fingerprint, wire):
+    if not PROFILE.is_file():
+        raise ValueError("Run Setup-Camera.command in the project folder to sign in once.")
+    try:
+        config = json.loads(PROFILE.read_text())
+        matches = []
+        for index, printer in enumerate(config["printers"]):
+            if printer.get("model") != "V8111":
+                continue
+            identity = printer.get("p2p_duid") or printer.get("p2p_did")
+            packed = wire.Duid.from_string(identity).pack()
+            if hashlib.sha256(packed).hexdigest() == fingerprint:
+                matches.append(index)
+        if len(matches) == 1:
+            return config, matches[0]
+    except Exception:
+        raise ValueError("Cannot read this local ankerctl profile.") from None
+    raise ValueError("No unique M5 in the local profile matches the selected printer.")
+
+
+def decode(stream, receive):
+    """Extract complete JPEGs from FFmpeg without writing camera data to disk."""
+    buffer = bytearray()
+    while chunk := stream.read(16384):
+        buffer.extend(chunk)
+        while (end := buffer.find(b"\xff\xd9")) >= 0:
+            frame = bytes(buffer[:end+2])
+            del buffer[:end+2]
+            if frame.startswith(b"\xff\xd8"):
+                receive(frame)
+        if len(buffer) > 4 * 1024 * 1024:
+            return
+
+
+def video(api, wire, account, printer, receive, active):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise ValueError("Install FFmpeg to decode camera video.")
+    user, key = account.get("user_id"), printer.get("p2p_key")
+    if not user or not key:
+        raise ValueError("Missing camera authorization in the M5 profile.")
+
+    def send(command, **fields):
+        api.send_xzyh(json.dumps(dict(commandType=command, **fields)).encode(),
+                      cmd=wire.P2PCmdType.P2P_JSON_CMD, timeout=3)
+
+    args = [ffmpeg, "-nostdin", "-loglevel", "error", "-threads", "2",
+            "-probesize", "32768", "-analyzeduration", "0", "-f", "h264", "-i", "pipe:0",
+            "-an", "-vf", "fps=6,scale=960:-2", "-q:v", "5", "-f", "mjpeg", "pipe:1"]
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, bufsize=0) as proc:
+        reader = threading.Thread(target=decode, args=(proc.stdout, receive), daemon=True)
+        reader.start()
+        try:
+            send(wire.P2PSubCmdType.START_LIVE, data={"encryptkey": key, "accountId": user})
+            while active() and proc.poll() is None:
+                frame = api.recv_xzyh(chan=1, timeout=0.5)
+                if frame:
+                    data = memoryview(frame.data)
+                    while data:
+                        data = data[os.write(proc.stdin.fileno(), data):]
+        finally:
+            with suppress(Exception):
+                send(wire.P2PSubCmdType.CLOSE_LIVE)
+            proc.kill()
+            reader.join(2)
+
+
+class Camera:
+    def __init__(self):
+        self.worker = None
+        self.frame = None
+        self.status = "Camera off"
+        self.until = 0
+        self.owner = None
+
+    def running(self):
+        return self.worker is not None and self.worker.is_alive()
+
+    def start(self, target, modules):
+        if self.running():
+            raise ValueError("Close the current camera first.")
+        config, index = profile(target[1], modules[0])
+        self.owner = target
+        self.frame = None
+        self.until = time.monotonic() + 8
+        self.status = "Opening camera…"
+        self.worker = threading.Thread(target=self.capture, daemon=True,
+            args=(target, modules, config["account"], config["printers"][index]))
+        self.worker.start()
+
+    def capture(self, target, modules, account, printer):
+        ip, fingerprint = target
+        self.last = time.monotonic()
+
+        def active():
+            now = time.monotonic()
+            return now < self.until and now - self.last < 15
+
+        def receive(frame):
+            self.frame = (time.monotonic(), base64.b64encode(frame).decode("ascii"))
+            self.last = self.frame[0]
+
+        try:
+            packet = setup.discover(ip)
+            if setup.identity(packet) != fingerprint:
+                self.status = "Device identity changed."
+                return
+            duid, _ = modules[0].Duid.parse(packet[4:])
+            with local.session(modules, ip, str(duid), {}, True) as api:
+                if active():
+                    video(api, modules[0], account, printer, receive, active)
+            self.status = "Camera closed." if not self.until else "Camera stream ended. Check other viewers."
+        except Exception:
+            self.status = "Camera unavailable. Check authorization, FFmpeg and other viewers."
+        finally:
+            self.frame = None
+
+    def poll(self, target, stop=False):
+        if self.owner != target:
+            raise ValueError("Camera selection changed.")
+        if stop:
+            self.until = 0
+            return {"status": "Camera off"}
+        frame = self.frame
+        if self.running() and self.until:
+            self.until = time.monotonic() + 8
+            if frame and time.monotonic() - frame[0] < 3:
+                return {"active": True, "status": "Live", "jpeg": frame[1]}
+            return {"active": True, "status": "Waiting for video…"}
+        return {"status": self.status}
+
+
+class Feed:
+    """One explicit subscription, discarded when the viewing tab stops polling."""
+    def __init__(self):
+        self.thread = None
+        self.lock = threading.RLock()
+        self.target = None
+        self.until = 0
+        self.values = {}
+        self.client = None
+        self.status = "Disconnected"
+
+    def start(self, target, modules, source):
+        import ssl
+        import paho.mqtt.client as mqtt
+        from libflagship import mqtt as codec
+        from libflagship.mqttapi import AnkerMQTTBaseClient
+        if self.thread and self.thread.is_alive():
+            raise ValueError("Close the active monitor first.")
+        config, index = profile(target[1], modules[0])
+        topic, key = telemetry.profile(config, index)
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
+        client.connect_timeout = 6
+        if source == "vendor":
+            account = config["account"]
+            host = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}[account["region"]]
+            port = 8789
+            cert = Path(codec.__file__).parents[1] / "ssl/ankermake-mqtt.crt"
+            context = ssl.create_default_context(cafile=str(cert))
+            client.username_pw_set("eufy_" + str(account["user_id"]), account["email"])
+        elif source == "local":
+            if not BROKER.is_file():
+                raise ValueError("Open Broker setup and start the local broker.")
+            options = json.loads(BROKER.read_text())
+            host, port = telemetry.endpoint(options["address"]), int(options["port"])
+            context = telemetry.tls(options["ca"], options["cert"], options["key"])
+        else:
+            raise ValueError("Choose a broker.")
+        client.tls_set_context(context)
+        self.target, self.source = target, source
+        self.topic, self.key = topic, key
+        self.packet = AnkerMQTTBaseClient.make_mqtt_pkt
+        self.values = {}
+        self.status = "Connecting…"
+        self.until = time.monotonic() + 15
+        readings = telemetry.Readings(topic, key, codec)
+
+        def connected(c, userdata, flags, reason, properties):
+            if reason.is_failure or c.subscribe(topic)[0]:
+                raise ConnectionError
+
+        def subscribed(c, userdata, mid, reasons, properties):
+            if not reasons or any(reason.is_failure for reason in reasons):
+                raise ConnectionError
+            self.status = "Subscribed"
+            self.client = c
+
+        def receive(c, userdata, msg):
+            changes = readings.accept(msg)
+            if changes:
+                with self.lock:
+                    for name, value in changes.items():
+                        self.values[name] = time.monotonic(), value
+
+        def run():
+            try:
+                client.connect(host, port)
+                while time.monotonic() < self.until:
+                    if client.loop(0.3):
+                        raise ConnectionError
+                self.status = "Disconnected"
+            except Exception:
+                self.status = "MQTT unavailable. Check network and profile."
+            finally:
+                with self.lock:
+                    self.client = None
+                    self.values.clear()
+                client.disconnect()
+
+        client.on_connect, client.on_subscribe, client.on_message = connected, subscribed, receive
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
+    def current(self):
+        now = time.monotonic()
+        return {k: v for k, (t, v) in self.values.items() if now - t < 60}
+
+    def request(self, target, action):
+        with self.lock:
+            if self.target != target:
+                raise ValueError("Monitor selection changed.")
+            if action == "disconnect":
+                self.until = 0
+                return {"status": "Disconnected"}
+            active = self.thread.is_alive() and self.until > time.monotonic()
+            if active:
+                self.until = time.monotonic() + 15
+            if action == "read":
+                return {"active": active, "status": self.status, "source": self.source,
+                        "values": self.current() if active else {}}
+            state = self.current().get("print_state")
+            allowed = {"printing": ("pause", "stop"), "paused": ("resume", "stop")}
+            if not active or not self.client or action not in allowed.get(state, ()):
+                raise ValueError("No recent matching print state. Check the M5.")
+            value = {"pause": 2, "resume": 3, "stop": 4}[action]
+            body = json.dumps({"commandType": 1008, "data": {"value": value}}).encode()
+            packet = self.packet(str(uuid.uuid4()), body).pack(key=self.key)
+            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
+            self.values.pop("print_state", None)
+            if self.client.publish(topic, packet, qos=0, retain=False).rc:
+                raise ValueError("Command not confirmed. Check the M5.")
+            return {"status": "Request sent. Verify the result on the M5."}

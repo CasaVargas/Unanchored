@@ -1,0 +1,51 @@
+# Offline M5 job preview
+
+Give the existing model view a local file workflow before enabling printer writes.
+Keep the single HTML file usable from disk and Docker. No upload, execution,
+printer access or implied print readiness.
+
+- [x] Parse bounded plain G-code, tracking positioning, extrusion modes, resets
+      and retractions. Reject unsupported geometry and show errors.
+- [x] Render extrusion paths by Z, with rotation, zoom, dimensions and a
+      selected-level view. Hide simulated readings while inspecting a job.
+- [x] Test parsing, verify the running UI and document limits.
+
+## Local Mac slicing
+
+- [x] Use installed CuraEngine and stock M5 definition for a centered, single
+      PLA STL. Reject oversized models and invalid engine output.
+- [x] Provide a loopback-only launcher, slice settings, preview and download.
+      Leave Docker and printer state alone.
+- [x] Exercise the real engine, server and browser with a generated cube.
+
+## Connected Mac workflow
+
+- [x] Reuse saved identities locally, allow adding an M5, and verify a direct
+      LAN session against the selected identity. Keep raw IDs out of storage.
+- [x] Connect from the slicer and transfer only the exact previewed slice
+      with explicit replacement consent. No print start or assumed idle state.
+- [x] Test failures and simulated transfer, document hardware status.
+
+## Camera, monitoring and print actions
+
+- [x] Match the selected LAN identity to an authorized local M5 profile.
+      Decode live H.264 to an in-memory camera view, expire stale frames and
+      stop on disconnect. Offer an explicit profile setup route.
+- [x] Show fresh local broker notices and allow targeted pause, resume and
+      stop only with a fresh matching state. Keep telemetry optional.
+- [x] Separate upload from deliberate print start. Bind start confirmation
+      to one verified device and the latest slice. Never auto-retry.
+- [x] Verify with simulated media, transport and browser tests. No physical
+      job changes during development.
+
+## Managed local MQTT
+
+- [x] Generate private per-device TLS material outside git. Run Mosquitto
+      with separate loopback listeners for printer and authenticated app.
+      Restrict the LAN relay to the saved M5 IP and scope topics to its profile.
+- [x] Add in-app setup, status, stop and recovery. Check TLS, ACLs and
+      subscription before offering a printer-only DNS change.
+- [x] Inspect UniFi routing. With explicit approval, set only the US MQTT
+      hostname site-wide. Verified gateway DNS and rollback preflight.
+- [ ] Await an idle M5 restart to verify real local notices. Vendor MQTT
+      is affected for every client using the gateway override.

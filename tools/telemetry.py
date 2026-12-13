@@ -74,6 +74,9 @@ class Readings:
                 if type(raw) is int and 0 <= raw <= 50000:
                     changes["nozzle_c" if cmd == 1003 else "bed_c"] = raw / 100
             elif cmd in (1000, 1001):
+                if cmd == 1000 and type(event.get("value")) is int:
+                    changes["print_state"] = {1: "printing", 2: "paused", 3: "printing",
+                                              0: "ended"}.get(event["value"], "unknown")
                 value = event.get("progress")
                 if type(value) in (int, float) and 0 <= value <= self.scale:
                     changes["reported_progress_pct"] = round(100 * value / self.scale, 2)

@@ -1,0 +1,181 @@
+"""Manage a single local M5 broker, without changing DNS or system trust."""
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import socketserver
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+
+from tools import live, telemetry
+
+HOME = Path.home() / "Library/Application Support/Liberator/mqtt"
+ROOT = Path(__file__).resolve().parents[1]
+HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
+
+
+def provision(serial, domain, printer_ip, host):
+    if live.BROKER.exists() or HOME.exists():
+        raise ValueError("Existing broker settings preserved. Check the selected M5.")
+    HOME.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=HOME.parent) as tmp:
+        base = Path(tmp)
+        server = base / "server"
+        server.mkdir(mode=0o700)
+
+        def openssl(*args):
+            subprocess.run(["openssl", *args], cwd=base, check=True, timeout=20,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        openssl("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "3650",
+                "-subj", "/CN=Liberator MQTT CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                "-keyout", "ca.key", "-out", "server/ca.pem")
+        for name, cn, ext in [
+                ("server/broker", domain, f"serverAuth\nsubjectAltName=DNS:{domain},IP:127.0.0.1"),
+                ("app", "liberator", "clientAuth")]:
+            (base / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=" + ext + "\n")
+            openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + cn,
+                    "-keyout", name + ".key", "-out", "request.csr")
+            openssl("x509", "-req", "-in", "request.csr", "-CA", "server/ca.pem",
+                    "-CAkey", "ca.key", "-CAcreateserial", "-days", "825", "-extfile",
+                    "extensions", "-out", name + ".pem")
+        (server / "app.acl").write_text(f"user liberator\ntopic read /phone/maker/{serial}/notice\n"
+                                        f"topic write /device/maker/{serial}/command\n")
+        (server / "printer.acl").write_text(f"topic write /phone/maker/{serial}/notice\n"
+                                            f"topic read /device/maker/{serial}/command\n")
+        (server / "mosquitto.conf").write_text("""per_listener_settings true
+persistence false
+log_type error
+log_type warning
+retain_available false
+listener 8883
+certfile /config/broker.pem
+keyfile /config/broker.key
+cafile /config/ca.pem
+require_certificate true
+use_identity_as_username true
+allow_anonymous false
+acl_file /config/app.acl
+listener 8789
+certfile /config/broker.pem
+keyfile /config/broker.key
+allow_anonymous true
+acl_file /config/printer.acl
+""")
+        for path in base.rglob("*"):
+            if path.is_file():
+                path.chmod(0o600)
+        base.rename(HOME)
+    options = dict(address="127.0.0.1", port=8883, ca=str(HOME / "server/ca.pem"),
+                   cert=str(HOME / "app.pem"), key=str(HOME / "app.key"),
+                   domain=domain, printer=printer_ip, host=host, managed=True)
+    with live.BROKER.open("x") as f:
+        json.dump(options, f, indent=2)
+    return options
+
+
+def compose(*args):
+    env = dict(os.environ, BROKER_CONFIG=str(HOME / "server"),
+               BROKER_UID=str(os.getuid()), BROKER_GID=str(os.getgid()))
+    if not (env.get("DOCKER_HOST") or subprocess.check_output(
+            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+            text=True, timeout=5).strip()).startswith("unix://"):
+        raise ValueError("Select your local Docker Desktop context.")
+    subprocess.run(["docker", "compose", "-f", str(ROOT / "compose.broker.yaml"), *args],
+                   env=env, check=True, capture_output=True, timeout=90)
+
+
+def check_tls(options):
+    context = telemetry.tls(options["ca"], options["cert"], options["key"])
+    with socket.create_connection(("127.0.0.1", 8883), timeout=2) as sock:
+        with context.wrap_socket(sock, server_hostname="127.0.0.1") as client:
+            client.sendall(b"\x10\x0e\x00\x04MQTT\x04\x02\x00\x0a\x00\x02ok")
+            return client.recv(4) == b"\x20\x02\x00\x00"
+
+
+class Forward(socketserver.BaseRequestHandler):
+    def handle(self):
+        with socket.create_connection(("127.0.0.1", 18789), timeout=4) as upstream:
+            self.request.settimeout(5)
+            upstream.settimeout(5)
+            peers = {self.request: upstream, upstream: self.request}
+            while not self.server.stopping.is_set():
+                for src in select.select(list(peers), [], [], 1)[0]:
+                    data = src.recv(65536)
+                    if not data:
+                        return
+                    peers[src].sendall(data)
+
+
+class Relay(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, options):
+        self.printer = options["printer"]
+        self.stopping = threading.Event()
+        super().__init__((options["host"], 8789), Forward)
+
+    def verify_request(self, request, peer):
+        return peer[0] == self.printer
+
+
+class Manager:
+    def __init__(self):
+        self.relay = None
+
+    def action(self, op, target, modules):
+        if not modules:
+            raise ValueError("Install the workflow dependencies first.")
+        config, index = live.profile(target[1], modules[0])
+        telemetry.profile(config, index)
+        serial = config["printers"][index]["sn"]
+        domain = HOSTS[config["account"]["region"]]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+            route.connect((target[0], 8789))
+            host = telemetry.endpoint(route.getsockname()[0])
+        result = dict(host=host, printer=target[0], domain=domain, running=False)
+        if not live.BROKER.exists():
+            if op != "start":
+                return result
+            opts = provision(serial, domain, target[0], host)
+        else:
+            opts = json.loads(live.BROKER.read_text())
+        if not opts.get("managed"):
+            raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
+        if op == "stop":
+            if self.relay:
+                self.relay.stopping.set()
+                self.relay.shutdown()
+                self.relay.server_close()
+                self.relay = None
+            compose("stop")
+            (HOME / "disabled").touch()
+            return result
+        if (opts["printer"], opts["host"], opts["domain"]) != (target[0], host, domain) or (
+                f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text().splitlines()):
+            raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
+        if op == "start":
+            compose("up", "-d")
+            for _ in range(20):
+                try:
+                    if check_tls(opts):
+                        break
+                except OSError:
+                    pass
+                time.sleep(.25)
+            else:
+                raise ValueError("MQTT handshake failed. Check Docker Desktop and broker logs.")
+            if not self.relay:
+                self.relay = Relay(opts)
+                threading.Thread(target=self.relay.serve_forever, daemon=True).start()
+            (HOME / "disabled").unlink(missing_ok=True)
+        try:
+            result["running"] = bool(self.relay and check_tls(opts))
+        except OSError:
+            pass
+        return result

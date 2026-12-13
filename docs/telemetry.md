@@ -123,3 +123,58 @@ windows with the printer screen and verify that stopping the source results
 in no readings in a new window. Keep a record of the firmware revision and
 field units. A successful simulation, format check or account-cache restore
 does not prove independent first-time setup.
+
+## Slicer monitor
+
+The Mac slicer on port 4472 has a separate, optional monitor. The older
+read-only dashboard on 4471 and CLI remain read-only. Choose a source
+and click Monitor. The selected device must match the local ankerctl profile.
+
+Vendor MQTT uses the regional endpoint and pinned TLS certificate from the
+transport bundle. It needs internet access. Local MQTT uses a private IPv4
+address and mutual TLS. Place the following structure in data/broker.json,
+substituting your own absolute certificate paths and broker address.
+
+    {
+      "address": "127.0.0.1",
+      "port": 8883,
+      "ca": "/path/to/ca.pem",
+      "cert": "/path/to/client.pem",
+      "key": "/path/to/client.key"
+    }
+
+The broker must already receive notices from the M5. Restrict permissions
+to its notice topic and, if enabling control, its command topic. A read-only
+account cannot control a print. Subscriptions expire when polling stops.
+No command is queued for retry. A sent request does not confirm a state change.
+
+### Managed Mosquitto on macOS
+
+From Start-Slicer.command choose the saved M5, **Broker setup** and
+**Start broker**. Leave Docker Desktop and the Mac launcher running.
+The private CA and TLS material live under
+`~/Library/Application Support/Liberator/mqtt`. The launcher creates
+`data/broker.json` and leaves existing manual configurations alone.
+No certificate is installed into macOS system trust. The generated leaf
+certificates last 825 days. Protect the CA key and renew before expiry.
+
+The managed setup supports one M5. Reserve the Mac and M5 addresses.
+The Mac relay listens on the shown LAN address at TCP 8789 and accepts
+only the configured M5 source IP. IP filtering assumes a trusted LAN.
+Mosquitto binds two ports on loopback. The printer listener on 18789
+has no client certificate requirement. It can write that device's notices
+and read its command topic. The application uses mutual TLS on 8883 and
+has the inverse permissions. Only use this setup on a trusted host.
+
+**TLS verified** means the app authenticated to the broker. Choose **Local
+MQTT → Monitor** and check for fresh temperatures to confirm the M5 is
+publishing. The M5 must resolve its regional MQTT hostname to the relay.
+The app does not change DNS. A gateway-wide DNS override also affects
+other devices using the gateway, including vendor monitoring on the Mac.
+After DNS changes, power cycle only a confirmed idle M5 if needed.
+
+To restore cloud routing, remove only the dedicated override from your DNS
+server, verify public resolution and let the M5 reconnect before selecting
+**Stop broker**. Stopping retains certificates and disables auto-start.
+**Start broker** re-enables it. If the Mac sleeps, quits Liberator or changes
+IP, the relay becomes unavailable. Reopen the launcher after a restart.

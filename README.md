@@ -4,8 +4,71 @@ Keep a stock M5 usable without vendor servers, accounts, or an internet
 connection, including after a cold start or replacement of the host computer.
 
 **Current status** — Ten upstream source histories and 30 release assets have
-passed offline recovery checks. Phase 1 diagnostics are available. Hardware
-results are pending. The reference engine still uses vendor MQTT and HTTPS.
+passed offline recovery checks. On a stock M5, we verified a LAN session, live camera
+frames and temperatures via optional vendor MQTT. Print start and control
+have only been tested in simulation. The reference engine still uses vendor MQTT and HTTPS.
+
+## Connect, watch and print on a Mac
+
+Double-click **Start-Slicer.command** with Python 3.10+ and UltiMaker Cura
+installed in /Applications (tested with Cura 5.14.1). Leave Terminal open.
+At [the local slicer](http://127.0.0.1:4472/) select **Slice STL**, choose a
+trusted STL in millimeters, adjust layer height, line infill and supports,
+then **Slice and preview**. Inspect layers and **Download G-code** before
+leaving the preview. Ctrl-C stops the server. This launcher runs independently
+of Docker. The standalone HTML and Docker viewers cannot run CuraEngine.
+
+A single mesh is centered in its supplied orientation. Input and output
+are each limited to 32 MiB, with a two-minute engine timeout and the preview
+limits below. Files are processed in a temporary directory on this Mac.
+For printer access, prepare the [local transport](docs/local.md) first.
+With an empty native registry the launcher copies saved entries from the
+running local Docker Compose service when available. Later edits are local
+to data/printer-setup. To update an IP, use **Add or update M5** and confirm
+the device. Use a trusted LAN. Discovery is not cryptographic authentication.
+
+### Camera and monitoring
+
+Install FFmpeg and prepare the [transport](docs/local.md) with
+`requirements-workflow.txt` in place of `requirements-local.txt`.
+With no profile, run **Setup-Camera.command** once for the US region.
+This optional step uses the pinned ankerctl CLI to contact the vendor
+and store a private profile in the Mac user's Application Support folder.
+Do not share the profile. The app matches the saved device identity before
+using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
+
+- **Open camera** streams LAN video to this tab. Hiding the tab releases the
+  camera. Close it before connecting or transferring. No recording is made.
+- Choose **Vendor MQTT · Internet** and **Monitor** for vendor readings, or
+  use **Broker setup → Start broker** for local MQTT. The printer needs
+  separate DNS routing to send notices locally. No automatic vendor fallback. The camera
+  works independently. Pause, resume and stop require a matching print-state
+  event less than 60 seconds old. Verify the result on the M5.
+- The direct LAN session and slicer do not need an account.
+
+### Send a job
+
+1. Select the M5 and click **Connect**. This verifies identity, establishes
+   a short session and closes it. The printer's idle state is unknown.
+2. Slice and inspect the job. Only the latest server-generated slice is
+   eligible for transfer. Existing G-code files are preview-only.
+3. Reconnect after five minutes. Both send options can replace the previous
+   upload. Back it up and verify the machine is idle and the bed is clear.
+   **Transfer to M5** sends data only. Storage after disconnect is unverified.
+4. **Send and print** uploads the slice and asks the M5 to start in the same
+   session after data acknowledgment. It requires the checkbox and typing
+   PRINT. Stay with the machine. Check it directly before retrying any failure.
+   The printer may have acted even if a response was lost.
+
+If Docker times out or a direct Python invocation reports no route to host,
+launch via Terminal using `open Start-Slicer.command` and check macOS Local
+Network permissions. This Mac completed an M5 session using that launch path.
+
+This experimental preset uses Cura's M5 definition plus explicit CLI
+settings for 1.75 mm PLA, 0.4 mm nozzle, 210 °C nozzle, 60 °C bed,
+0.20 mm first layer and skirt. It does not load your Cura desktop settings.
+The output has been tested with a generated cube, not a physical M5.
+Check material, orientation, supports, and machine start/end commands before use.
 
 ## Add an M5 on a Mac
 
@@ -44,8 +107,7 @@ browser request. Only the last successful match time persists across reloads.
 ![LAN connection monitor with a simulated M5 during testing](LAN-preview.png)
 
 Setup runs locally without a broker. It sends no print commands and makes no
-changes to the printer's own cloud connections. **Demo dashboard** uses simulated
-data. Saving an address does not supply the keys needed for live telemetry.
+changes to the printer's own cloud connections. **G-code preview & demo** opens the offline viewer. Saving an address does not supply the keys needed for live telemetry.
 
 The UI is bound to the Mac's loopback address. The Compose volume stores names,
 addresses, device ID hashes and last successful check times. Use **Forget** to
@@ -88,6 +150,18 @@ Double-click [Liberator.html](Liberator.html) in your checkout or run
 `open Liberator.html` from Terminal on a Mac. It works offline with no server
 or Python installation. Rotate the demo vase, scrub layers, or change the
 temperature chart interval. Demo geometry and temperatures are simulated.
+
+Choose **Open G-code** to inspect a sliced job without sending it anywhere.
+Rotate, zoom or scrub through distinct extrusion heights. Select **Only show
+selected level** to isolate one height. XY span includes purge lines and
+skirts. The plate is illustrative. This is not a compatibility or safety check.
+
+Use plain single-tool millimeter G-code (.gcode, .gc, .gco) with explicit
+G0/G1 moves, G90/G91 positioning, M82/M83 extrusion and G92 E resets.
+The viewer assumes zero at home and ignores other M commands. Arcs,
+continuous-Z extrusion and coordinate offsets are unsupported. Limits are
+32 MiB, one million extrusion segments and 10,000 distinct heights.
+Large jobs may slow rotation and loading.
 
 **Load report** opens a saved JSON result from the [telemetry reader](docs/telemetry.md).
 Redirect that command's output into `data/report.json` when collecting readings.
@@ -163,6 +237,7 @@ and use vendor services. Keep it out of isolated testing.
 ## Development
 
     python3 -m unittest discover -s tests -v
+    node --test tests/gcode.test.cjs
 
 The tests use temporary local repositories and a loopback HTTP fixture. The
 [original draft](SPEC.md) and kickoff prompt are historical. Further work will

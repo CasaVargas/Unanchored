@@ -50,6 +50,10 @@ class NoReply(SetupError):
 
 
 def probe(host):
+    return identity(discover(host))
+
+
+def discover(host):
     host = address(host)
     replies = 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -67,7 +71,7 @@ def probe(host):
                     last_size = len(packet)
                     result = identity(packet)
                     if result:
-                        return result
+                        return packet
     if replies:
         raise SetupError(f"Received {replies} UDP reply packet(s) from {host}. "
                          f"The last was {last_size} bytes. No recognized printer identity. "
