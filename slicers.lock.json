@@ -1,0 +1,17 @@
+{
+  "sources": {},
+  "assets": {
+    "OrcaSlicer/OrcaSlicer/v2.5.3/OrcaSlicer_Mac_universal_V2.5.3.dmg": "7bc16298bf452f6c497e639c7e87d7f91725c0758ba97828fb48282a129af7bc",
+    "OrcaSlicer/OrcaSlicer/v2.5.3/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.3.AppImage": "9f267beb0d6264d0326c888616d2a5a81461acb847de1c44a5a3178b3049b89a"
+  },
+  "exports": {
+    "OrcaSlicer/OrcaSlicer@40c05129f566f3aef354ef4f9a6b3761fc678365": {
+      "paths": [
+        "LICENSE.txt",
+        "resources/profiles/Anker",
+        "resources/profiles/Anker.json"
+      ],
+      "sha256": "d151625088f8f5e91cb37424b1234ca94a0093991e701c5ef579c6a50a377a5d"
+    }
+  }
+}

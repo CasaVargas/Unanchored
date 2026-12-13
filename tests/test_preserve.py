@@ -76,3 +76,28 @@ class Preservation(unittest.TestCase):
                 json.loads(original.read_text())["sources"]))
         finally:
             p.use_lock(original)
+
+    def test_slicers_lock_pins_orca_release_and_matching_profiles(self):
+        calls = []
+        original = p.LOCK
+        try:
+            with patch.object(p, "verify", lambda root, lock: calls.append((root, lock))), \
+                    patch("sys.argv", ["preserve.py", "verify", "--lock",
+                                       str(p.ROOT / "slicers.lock.json")]):
+                p.main()
+            root, lock = calls[0]
+            self.assertEqual(root, p.ROOT / "data/slicers")
+            self.assertEqual(lock["sources"], {})
+            tags = {name.rsplit("/", 2)[1] for name in lock["assets"]}
+            self.assertEqual(tags, {"v2.5.3"})
+            self.assertTrue(any(name.endswith(".dmg") for name in lock["assets"]))
+            for value in lock["assets"].values():
+                self.assertRegex(value, "^[0-9a-f]{64}$")
+            (name, spec), = lock["exports"].items()
+            self.assertTrue(name.startswith("OrcaSlicer/OrcaSlicer@"))
+            self.assertIn("resources/profiles/Anker", spec["paths"])
+            for other in ("sources.lock.json", "extras.lock.json"):
+                self.assertFalse(set(lock["assets"]) & set(
+                    json.loads((p.ROOT / other).read_text())["assets"]))
+        finally:
+            p.use_lock(original)
