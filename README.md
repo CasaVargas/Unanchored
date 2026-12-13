@@ -106,6 +106,25 @@ For an existing local broker receiving M5 notices, follow the
 displays incoming readings and never starts a print. The printer-to-broker
 connection still needs hardware validation.
 
+## Print quality and slicer profiles
+
+Start with [print quality](docs/print-quality.md) for slicer choice, the
+calibration order and fixes for adhesion, stringing, clogs and warping.
+[Profiles](profiles/README.md) has OrcaSlicer and PrusaSlicer presets with the
+Liberator upload host already set. Check a sliced file against the printer's
+bed size and firmware limits before sending it.
+
+    python3 tools/gcode_check.py part.gcode --model m5
+
+Turn calibration results into slicer presets with `tools/filament_preset.py`.
+[Local failure detection](docs/failure-detection.md) scores camera snapshots
+with a pinned open source model and alerts you without the vendor app.
+[Firmware and Wi-Fi](docs/firmware-and-wifi.md) covers what can and can't be
+done without vendor servers, including USB-drive printing.
+
+[Pain points](docs/pain-points.md) tracks which common problems Liberator
+covers and what is still open.
+
 ## Phase 0 — Preserve
 
 Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
@@ -113,7 +132,10 @@ Use Python 3.10+ and Git. Extract the recovery ZIP under `data/` or run
 
     python3 tools/preserve.py verify
 
-See [recovery instructions](docs/preservation.md) for the exact scope, integrity
+Add the M5C firmware, eufyMake's PrusaSlicer profiles, AnkerMake Studio source
+and OrcaSlicer's Anker profiles
+with `python3 tools/preserve.py fetch --lock extras.lock.json`, which writes a
+separate snapshot to `data/extras`. See [recovery instructions](docs/preservation.md) for the exact scope, integrity
 checks and a source restore with the transwarp dependency.
 
 ## Local MQTT telemetry — current experiment

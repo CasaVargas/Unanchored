@@ -1,0 +1,10 @@
+{
+    "type": "machine",
+    "name": "Liberator M5C 0.4 nozzle",
+    "inherits": "Anker M5C 0.4 nozzle",
+    "from": "User",
+    "instantiation": "true",
+    "host_type": "octoprint",
+    "print_host": "127.0.0.1:4470",
+    "printhost_apikey": ""
+}

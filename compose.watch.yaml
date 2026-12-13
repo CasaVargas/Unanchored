@@ -1,0 +1,21 @@
+# Local print-failure scoring with the Obico ML API (AGPL-3.0), pinned to one
+# upstream commit. The first build needs internet for the base image and the
+# model weights. Afterwards it runs offline. See docs/failure-detection.md.
+name: liberator-watch
+services:
+  ml_api:
+    build:
+      context: https://github.com/TheSpaghettiDetective/obico-server.git#933a685d5592e6f7b35de5b7e829fb9f356c58a2:ml_api
+      args:
+        # The default base is multi-arch (Intel and Apple Silicon). Leave empty.
+        IMAGE_TAG_SUFFIX: ${OBICO_IMAGE_TAG_SUFFIX:-}
+    image: liberator-obico-ml-api:933a685
+    command: bash -c "gunicorn --bind 0.0.0.0:3333 --workers 1 --timeout 120 wsgi"
+    environment:
+      FLASK_APP: server.py
+      ML_API_TOKEN: ${ML_API_TOKEN:-}
+    ports:
+      - "127.0.0.1:3333:3333"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
