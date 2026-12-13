@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
+from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
 import os
 import re
 import shutil
@@ -329,6 +329,20 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path == "/printer/homeassistant":
+            bridge, action = getattr(self.server, "bridge", None), body.get("action")
+            if not bridge:
+                raise ValueError("Home Assistant publishing is not running on this server.")
+            if action == "status":
+                result = bridge.public()
+            elif action == "save":
+                result = bridge.save(body.get("settings"))
+            elif action == "remove":
+                if body.get("confirm") is not True:
+                    raise ValueError("Confirm removing the sensors.")
+                result = bridge.remove()
+            else:
+                raise ValueError("Unknown Home Assistant action.")
         elif self.path in ("/printer/spools", "/printer/plan"):
             ledger, queue = getattr(self.server, "ledger", None), getattr(self.server, "plan", None)
             if not ledger or not queue:
@@ -558,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
                        "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
                            "/printer/history", "/printer/notify", "/printer/timelapse",
-                           "/printer/spools", "/printer/plan")
+                           "/printer/spools", "/printer/plan", "/printer/homeassistant")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -611,6 +625,13 @@ if __name__ == "__main__":
                 server.plan.print_event(event)
             return server.notifier.send(event, info)
         server.tracker = server.feed.watcher = history.Tracker(emit=told)
+
+        def seen():
+            feed = server.feed
+            live_now = feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
+            return (feed.current() if live_now else None), server.tracker.current()
+        server.bridge = homeassistant.Bridge(seen)
+        server.bridge.start()               # only publishes if the user turned it on earlier
         from contextlib import ExitStack
         with ExitStack() as stack:
             try:
