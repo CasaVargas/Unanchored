@@ -24,11 +24,14 @@ SUMMARY = ("Level the bed. The printer heats, homes and probes 49 points. This t
 
 
 class Backend(console.Backend):
-    """The G-code path plus the one MQTT command this module needs."""
+    """The G-code path plus the two MQTT commands Liberator sends: levelling and print control."""
     def command(self, kind, data):
-        if kind != 1007:
-            raise PermissionError("Only levelling is sent this way.")
-        self.feed.level(self.target)
+        if kind == 1007:
+            self.feed.level(self.target)
+        elif kind == 1008:
+            self.feed.control(self.target, data.get("value"), data.get("form", "nested"))
+        else:
+            raise PermissionError("Only levelling and print control are sent this way.")
 
 
 class Levelling:

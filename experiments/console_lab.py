@@ -61,12 +61,16 @@ class SimFeed(live.Feed):
 
     def query(self, target):
         # What these three numbers mean on a real M5 is unverified. The lab picks one reading.
-        self.extra = {"print_state": "printing" if self.sim.job else "ended",
+        self.extra = {"print_state": {0: "ended", 2: "paused"}.get(self.sim.job, "printing"),
                       "z_reported": round(self.sim.babysteps * 100), "speed_reported": int(self.sim.speed),
                       "fan_reported": round(self.sim.fan * 100 / 255)}
 
     def publish(self, topic, packet, qos=0, retain=False):
         sent = json.loads(self.packet.call_args.args[1])
+        if sent["commandType"] == 1008:
+            self.sim.command(1008, {k: v for k, v in sent.items() if k != "commandType"})
+            self.extra = dict(self.extra, print_state={0: "ended", 2: "paused"}.get(self.sim.job, "printing"))
+            return Mock(rc=0)
         try:
             text = self.sim.gcode(sent["cmdData"]).text
         except TimeoutError:
@@ -93,6 +97,8 @@ if __name__ == "__main__":
             server.feed.sim.homing_reads = 3
             server.motion_pause = 0.5
             server.feed.level_rate = 4
+            if "--printing" in sys.argv:
+                server.feed.sim.start_job()         # so pause, resume and stop can be tried
             print("Dashboard lab with a simulated M5 at http://127.0.0.1:4473/", flush=True)
             try:
                 server.serve_forever()

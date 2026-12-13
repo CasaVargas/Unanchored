@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, levelling, live, macros, motion, transport, tuning
+from tools import broker, console, control, job, levelling, live, macros, motion, transport, tuning
 import os
 import re
 import subprocess
@@ -104,6 +104,29 @@ class Handler(BaseHTTPRequestHandler):
         html = html.replace(b"default-src 'none';", b"default-src 'none'; connect-src 'self';")
         self.send(200, html.replace(b"<body>", b'<body data-slicer="true">'), "text/html")
 
+    def held(self, feed, target, state):
+        """The one guarded link for this printer and broker, shared by every panel."""
+        held = getattr(self.server, "console", None)
+        if not held or held[0] != (target, state["source"]):
+            serial = feed.topic.split("/")[3]
+            wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
+            held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
+            self.server.console = held
+        return held
+
+    @staticmethod
+    def fresh(feed, target, state):
+        """The M5 reports its print state only on change. Ask once, then wait briefly."""
+        if "print_state" in state["values"]:
+            return state
+        feed.query(target)
+        for _ in range(15):
+            time.sleep(0.1)
+            state = feed.request(target, "read")
+            if "print_state" in state["values"]:
+                break
+        return state
+
     def printer(self, size):
         if not 1 <= size <= 2048:
             raise ValueError("Invalid printer request.")
@@ -150,7 +173,25 @@ class Handler(BaseHTTPRequestHandler):
             if (action in ("pause", "resume", "stop", "auto-pause", "auto-stop")
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
-            result = feed.request(target, action)
+            if action in ("pause", "resume", "stop"):
+                state = feed.request(target, "read")
+                if not state["active"] or state["status"] != "Subscribed":
+                    raise ValueError("No recent matching print state. Check the M5.")
+                state = self.fresh(feed, target, state)
+                wire = self.held(feed, target, state)[1].link
+                result = job.Job(wire).run(action, state["values"].get("print_state"), body.get("confirm"),
+                                           body.get("form", "nested"), body.get("cooldown") is True)
+            else:
+                result = feed.request(target, action)
+                if (action == "read" and result["active"] and result["status"] == "Subscribed"
+                        and "print_state" not in result["values"]
+                        and time.monotonic() - getattr(self.server, "asked", 0) > 20):
+                    # The M5 reports its state only when it changes. Ask again when it has gone stale.
+                    self.server.asked = time.monotonic()
+                    try:
+                        feed.query(target)
+                    except ValueError:
+                        pass
         elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
                            "/printer/tuning", "/printer/levelling"):
             target = link.target(db, pid)
@@ -158,22 +199,10 @@ class Handler(BaseHTTPRequestHandler):
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
             if not state["active"] or state["status"] != "Subscribed":
                 raise ValueError("Start Monitor for this M5 first.")
-            held = getattr(self.server, "console", None)
-            if not held or held[0] != (target, state["source"]):
-                serial = feed.topic.split("/")[3]
-                wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
-                held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
-                self.server.console = held
+            held = self.held(feed, target, state)
             if (self.path != "/printer/probe" and body.get("action") not in ("macros", "save-macro", "delete-macro")
-                    and (body.get("action") != "status" or body.get("refresh"))
-                    and "print_state" not in state["values"]):
-                # The M5 reports its state only on change. Ask once, then wait briefly.
-                feed.query(target)
-                for _ in range(15):
-                    time.sleep(0.1)
-                    state = feed.request(target, "read")
-                    if "print_state" in state["values"]:
-                        break
+                    and (body.get("action") != "status" or body.get("refresh"))):
+                state = self.fresh(feed, target, state)
             printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
             leveller = getattr(self.server, "levelling", None)
             if not leveller or leveller[0] is not held[1].link:

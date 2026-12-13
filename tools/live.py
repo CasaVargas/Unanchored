@@ -367,11 +367,25 @@ class Feed:
                 allowed = {"printing": ("pause", "stop"), "paused": ("resume", "stop")}
             if not active or not self.client or action not in allowed.get(state, ()):
                 raise ValueError("No recent matching print state. Check the M5.")
-            value = {"pause": 2, "resume": 3, "stop": 4}[action]
-            body = json.dumps({"commandType": 1008, "data": {"value": value}}).encode()
-            packet = self.packet(str(uuid.uuid4()), body).pack(key=self.key)
-            topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
-            self.values.pop("print_state", None)
-            if self.client.publish(topic, packet, qos=0, retain=False).rc:
-                raise ValueError("Command not confirmed. Check the M5.")
+            self._control({"pause": 2, "resume": 3, "stop": 4}[action])
             return {"status": "Request sent. Verify the result on the M5."}
+
+    def control(self, target, value, form="nested"):
+        """Pause (2), resume (3) or stop (4) a print (MQTT 1008). Sent once. No reply comes."""
+        with self.lock:
+            active = self.thread and self.thread.is_alive() and self.until > time.monotonic()
+            if self.target != target or not active or not self.client:
+                raise ValueError("Start the monitor for this M5 first.")
+            self._control(value, form)
+
+    def _control(self, value, form="nested"):
+        # Value 0 starts the last job again. It is never sent from here.
+        if value not in (2, 3, 4) or form not in ("nested", "flat"):
+            raise ValueError("Not a print control Liberator sends.")
+        content = {"commandType": 1008, "data": {"value": value}} if form == "nested" \
+            else {"commandType": 1008, "value": value}
+        packet = self.packet(str(uuid.uuid4()), json.dumps(content).encode()).pack(key=self.key)
+        topic = self.topic.replace("/phone/", "/device/").replace("/notice", "/command")
+        self.values.pop("print_state", None)
+        if self.client.publish(topic, packet, qos=0, retain=False).rc:
+            raise ValueError("Command not confirmed. Check the M5.")

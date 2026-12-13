@@ -87,7 +87,8 @@ milestones on GitHub.
       over MQTT on a real M5. Untested on hardware.
 - [x] 7 (#15) Console and macros with the denylist on by default. Typed
       sends, unlock and macros are untested on hardware.
-- [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
+- [x] 8 (#16) Print control tidy-up. Stop never sends restart. Untested on
+      hardware. The working 1008 payload form is still to be found.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
 - [ ] 10 (#18) Host file library with a metadata card.
 - [ ] 11 (#19) Printer files: list and print stored.
