@@ -26,6 +26,8 @@ feature works.
   - `tuning.py` speed, flow, Z babystep and save. The Z total is host-side.
   - `levelling.py` starts auto levelling (MQTT 1007) and tracks progress.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
+  - `uploads.py` OctoPrint-shaped upload host for slicers. Stores and checks
+    files under `data/uploads`. Never contacts a printer.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by
