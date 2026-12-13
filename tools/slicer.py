@@ -14,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, profile_edit, profiles, settings, stored, timelapse, transport, tuning, uploads
+from tools import broker, calibration, console, history, notify, control, job, levelling, live, macros, motion, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
 import os
 import re
 import shutil
@@ -329,6 +329,73 @@ class Handler(BaseHTTPRequestHandler):
                               else held[1].send(line, printing, body.get("confirm")))
                 else:
                     raise ValueError("Unknown console action.")
+        elif self.path in ("/printer/spools", "/printer/plan"):
+            ledger, queue = getattr(self.server, "ledger", None), getattr(self.server, "plan", None)
+            if not ledger or not queue:
+                raise ValueError("The ledger is not running on this server.")
+            action = body.get("action")
+
+            def library(name):
+                row = next((f for f in uploads.listing() if f["name"] == name), None)
+                if not row:
+                    raise ValueError("That file is no longer in the file library.")
+                return row
+            if self.path == "/printer/spools":
+                if action == "list":
+                    result = ledger.listing()
+                elif action == "add":
+                    result = ledger.add(body.get("spool"))
+                elif action == "select":
+                    result = ledger.select(body.get("spool_id"))
+                elif action == "archive":
+                    result = ledger.archive(body.get("spool_id"), body.get("archived"))
+                elif action == "use":
+                    ledger.use(body.get("spool_id"), body.get("use_length"), body.get("use_weight"), {"manual": True})
+                    result = ledger.listing()
+                elif action == "measure":
+                    result = ledger.measure(body.get("spool_id"), body.get("remaining_weight"))
+                elif action == "check":
+                    result = ledger.preflight(library(body.get("name"))["facts"].get("filament_mm"))
+                else:
+                    raise ValueError("Unknown spool action.")
+            elif action == "list":
+                result = queue.listing()
+            elif action == "add":
+                result = queue.add(library(body.get("name"))["name"])
+            elif action == "remove":
+                result = queue.remove(body.get("index"))
+            elif action == "move":
+                result = queue.move(body.get("index"), body.get("step"))
+            elif action == "mark":
+                result = queue.mark(body.get("index"), body.get("state"))
+            elif action == "tick":
+                result = queue.tick(body.get("confirm"))
+            elif action == "stage":
+                # Makes the next file the current job, as slicing does. Sending and starting stay
+                # separate, confirmed steps on /printer/transfer and /printer/start.
+                rows = queue.listing()
+                if rows["next"] is None:
+                    raise ValueError("Nothing is waiting in the plan.")
+                row = library(rows["items"][rows["next"]]["name"])
+                if row["ok"] is not True:
+                    raise ValueError("This file did not pass the G-code check. Open it in the file library.")
+                check = ledger.preflight(row["facts"].get("filament_mm"))
+                if check["enough"] is False and body.get("short_ok") is not True:
+                    raise ValueError(check["message"] + " Change the spool, or confirm to stage it anyway.")
+                tracker, feed = getattr(self.server, "tracker", None), getattr(self.server, "feed", None)
+                busy = bool(tracker and tracker.current()) or bool(
+                    feed and feed.thread and feed.current().get("print_state") in ("printing", "paused"))
+                name = queue.stage(busy)
+                try:
+                    code = uploads.read(name)
+                except (ValueError, OSError):
+                    queue.unstage(name)
+                    raise ValueError("That file could not be read from the file library.") from None
+                token = secrets.token_urlsafe(24)
+                self.server.job = (token, code)
+                result = dict(queue.listing(), token=token, name=name, filament=check["message"])
+            else:
+                raise ValueError("Unknown plan action.")
         elif self.path == "/printer/timelapse":
             lapse, action = getattr(self.server, "timelapse", None), body.get("action")
             if not lapse:
@@ -490,7 +557,8 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
                        "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
-                           "/printer/history", "/printer/notify", "/printer/timelapse")
+                           "/printer/history", "/printer/notify", "/printer/timelapse",
+                           "/printer/spools", "/printer/plan")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -533,9 +601,14 @@ if __name__ == "__main__":
         server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
         server.camera.sink = server.timelapse.frame
 
+        server.ledger, server.plan = spools.Ledger(), plan.Plan()
+
         def told(event, info):
             if event in ("finished", "stopped", "ended_early"):
                 server.timelapse.stop("Stopped when the print ended.")
+                server.ledger.print_ended(event, info)
+            if event in ("started", "finished", "stopped", "ended_early"):
+                server.plan.print_event(event)
             return server.notifier.send(event, info)
         server.tracker = server.feed.watcher = history.Tracker(emit=told)
         from contextlib import ExitStack

@@ -466,7 +466,7 @@
       #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #calTest, #calModel, #calTower, #calPreset, #calBox input, #histBox input:not([type=checkbox]), #lapseMode, #lapseSeconds, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
+      #macroPick, #macroEdit input, #macroEdit textarea, #printers, #broker, #setPick, #setValue, #filesWord, #profSource, #profKind, #profA, #profB, #profName, #profModel, #profKey, #profVal, #calTest, #calModel, #calTower, #calPreset, #calBox input, #histBox input:not([type=checkbox]), #lapseMode, #lapseSeconds, #spoolBox input:not([type=checkbox]), #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -1105,6 +1105,26 @@
             </div>
             <div id="uploadList" class="mini" style="margin-top:10px"></div>
           </div>
+          <div id="spoolBox" hidden style="padding:12px 5% 0">
+            <div class="row"><h3>Filament spools</h3><span class="tag">Estimates</span></div>
+            <p class="mini">A ledger on this computer. When Monitor sees a print end, the slicer's filament length for that file comes off the active spool. Weigh a spool and use Measure to correct it.</p>
+            <div id="spoolRows" class="mini"></div>
+            <form id="spoolAdd" class="group" style="flex-wrap:wrap">
+              <input id="spoolName" autocomplete="off" placeholder="Spool name" aria-label="Spool name">
+              <input id="spoolMaterial" autocomplete="off" placeholder="PLA" aria-label="Material" style="width:80px">
+              <label><input id="spoolWeight" type="number" value="1000" min="50" max="10000" style="width:80px"> g of filament</label>
+              <button>Add spool</button>
+            </form>
+            <p id="spoolNote" class="mini" role="status"></p>
+            <div class="row" style="margin-top:10px"><h3>Print plan</h3><span class="tag">Never starts a print</span></div>
+            <p class="mini">Line up files from the file library. Each one needs a fresh bed-clear tick before it can be staged, and then the normal Connect, send and start.</p>
+            <div id="planRows" class="mini"></div>
+            <div class="group" style="flex-wrap:wrap">
+              <label><input type="checkbox" id="planClear"> The bed is clear and the last print is removed</label>
+              <button id="planStage" disabled>Stage the next file</button>
+            </div>
+            <p id="planNote" class="mini" role="status"></p>
+          </div>
           <div id="lapseBox" hidden style="padding:12px 5% 0">
             <div class="row"><h3>Timelapse</h3><span class="tag" id="lapseTag">Off</span></div>
             <p class="mini">Saves camera frames on this computer while the camera view is open, then makes a video with FFmpeg. M5 only. Nothing is sent to the printer and the head is not parked for a frame.</p>
@@ -1530,6 +1550,82 @@
       async function profCall(body) {
         return printerAPI("profiles", {source:$("profSource").value, kind:$("profKind").value, ...body});
       }
+      const metres = mm => (mm / 1000).toFixed(1) + " m";
+      function spoolShow(r) {
+        const table = document.createElement("table");
+        table.style.width = "100%";
+        for (const s of r.spools) {
+          if (s.archived) continue;
+          const tr = table.insertRow(), pick = document.createElement("input");
+          pick.type = "radio"; pick.name = "spoolActive"; pick.checked = r.active === s.id;
+          pick.setAttribute("aria-label", "Use " + s.filament.name);
+          pick.onchange = () => spoolCall({action:"select", spool_id:s.id});
+          tr.insertCell().append(pick);
+          tr.insertCell().textContent = s.filament.name + " · " + s.filament.material;
+          tr.insertCell().textContent = s.remaining_weight + " g, about " + metres(s.remaining_length) + " left of " + s.filament.weight + " g" + (s.over ? ". Used more than the spool held: measure it" : "");
+          const acts = tr.insertCell(), measure = document.createElement("button"), archive = document.createElement("button");
+          measure.textContent = "Measure"; archive.textContent = "Archive";
+          measure.onclick = () => {
+            const left = prompt("Grams of filament left on " + s.filament.name + ", without the empty reel:", s.remaining_weight);
+            if (left !== null && left.trim() !== "") spoolCall({action:"measure", spool_id:s.id, remaining_weight:Number(left)});
+          };
+          archive.onclick = () => { if (confirm("Archive " + s.filament.name + "? It stays in data/spools.json.")) spoolCall({action:"archive", spool_id:s.id, archived:true}); };
+          acts.append(measure, " ", archive);
+        }
+        $("spoolRows").replaceChildren(table);
+        $("spoolNote").textContent = r.spools.some(s => !s.archived) ? (r.active === null ? "No active spool. Nothing is deducted." : "") : "No spools yet.";
+      }
+      async function spoolCall(body) {
+        try { spoolShow(await printerAPI("spools", body)); }
+        catch (e) { $("spoolNote").textContent = e.message; }
+      }
+      $("spoolAdd").onsubmit = (event) => {
+        event.preventDefault();
+        spoolCall({action:"add", spool:{name:$("spoolName").value.trim(), material:$("spoolMaterial").value.trim(), weight:Number($("spoolWeight").value)}});
+        $("spoolName").value = "";
+      };
+      const planWords = {waiting:"Waiting", staged:"Staged. Connect, send and start it yourself", printed:"Printed"};
+      function planShow(r, said) {
+        const table = document.createElement("table");
+        table.style.width = "100%";
+        r.items.forEach((item, i) => {
+          const tr = table.insertRow();
+          tr.insertCell().textContent = (i === r.next ? "Next: " : "") + item.name;
+          tr.insertCell().textContent = planWords[item.state];
+          const acts = tr.insertCell();
+          for (const [word, body] of [["Up", {action:"move", index:i, step:-1}], ["Down", {action:"move", index:i, step:1}],
+            [item.state === "printed" ? "Print again" : "Mark printed", {action:"mark", index:i, state:item.state === "printed" ? "waiting" : "printed"}],
+            ["Remove", {action:"remove", index:i}]]) {
+            const b = document.createElement("button");
+            b.textContent = word; b.onclick = () => planCall(body);
+            b.disabled = (word === "Up" && i === 0) || (word === "Down" && i === r.items.length - 1);
+            acts.append(b, " ");
+          }
+        });
+        $("planRows").replaceChildren(table);
+        $("planClear").checked = r.bed_clear_seconds > 0;
+        $("planStage").disabled = !(r.bed_clear_seconds > 0) || r.next === null;
+        $("planNote").textContent = said || (r.items.length ? (r.bed_clear_seconds > 0 ? "Bed-clear tick is good for " + r.bed_clear_seconds + " more seconds." : "") : "The plan is empty. Use Add to plan in the file library.");
+      }
+      async function planCall(body, said) {
+        try { const r = await printerAPI("plan", body); planShow(r, said); return r; }
+        catch (e) { $("planNote").textContent = e.message; if (body.action !== "list") planCall({action:"list"}, e.message); }
+      }
+      $("planClear").onchange = () => { if ($("planClear").checked) planCall({action:"tick", confirm:true}); else planCall({action:"list"}); };
+      $("planStage").onclick = async () => {
+        let r = await planCall({action:"stage"});
+        if (!r && /Not enough filament/.test($("planNote").textContent) && confirm($("planNote").textContent + "\n\nStage it anyway? You need a new bed-clear tick first if two minutes have passed."))
+          r = await planCall({action:"stage", short_ok:true});
+        if (!r || !r.token) return;
+        sliceToken = r.token;
+        try {
+          const res = await fetch("/printer/uploads", {method:"POST", headers:{"X-Liberator":"slice"},
+            body:JSON.stringify({action:"open", name:r.name}), signal:AbortSignal.timeout(30000)});
+          if (res.ok && !monitoring && !imported) showJob(parseJob(await res.text()), r.name);
+        } catch (e) {}
+        syncButtons();
+        $("planNote").textContent = "Staged " + r.name + ". " + r.filament + " Nothing was sent. Use Connect, then send and start with the usual confirmation.";
+      };
       function lapseShow(r, said) {
         const a = r.active;
         $("lapseTag").textContent = a ? "Saving frames" : "Off";
@@ -1815,7 +1911,10 @@
                 $("message").textContent = error.message;
               }
             };
-            row.append(text, open, drop);
+            const queue = document.createElement("button");
+            queue.type = "button"; queue.textContent = "Add to plan";
+            queue.onclick = () => planCall({action:"add", name:file.name});
+            row.append(text, open, queue, drop);
             list.append(row);
           }
         } catch (e) { $("uploadList").textContent = e.message; }
@@ -1833,6 +1932,7 @@
         calSetup();
         histLoad(); notifyCall({action:"status"});
         $("lapseBox").hidden = false; lapseCall({action:"status"});
+        $("spoolBox").hidden = false; spoolCall({action:"list"}); planCall({action:"list"});
         setInterval(() => { if (!document.hidden) { histLoad(); lapseCall({action:"status"}); } }, 15000);
         setTimeout(profStart, 0);
         $("uploadHost").textContent = location.host;

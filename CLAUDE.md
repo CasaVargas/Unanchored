@@ -35,6 +35,9 @@ feature works.
   - `stored.py` lists files on the printer (MQTT 1009) and starts one (1010,
     wait for 1044, then 1008 value 1). No delete.
   - `job.py` pause, resume and stop (MQTT 1008 values 2, 3, 4). Never 0.
+  - `spools.py` filament ledger in `data/spools.json` with Spoolman field
+    names. `plan.py` ordered list of library files. Staging needs a bed-clear
+    tick that expires and only sets the current job. Neither starts a print.
   - `timelapse.py` saves camera frames under `data/timelapse` while the
     camera view is open and renders them with FFmpeg. Opt-in. Never opens
     the camera itself.
