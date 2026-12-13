@@ -61,7 +61,9 @@ feature works.
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by
   `Dockerfile` and `compose.yaml`, served on 127.0.0.1:4471.
 - `Liberator.html` — standalone offline dashboard and G-code viewer. Single
-  file, must keep working when opened from disk.
+  file, must keep working when opened from disk. `docs/design.md` is the
+  source of truth for its look. Change the doc first. Every panel carries a
+  `data-page` attribute that puts it on one of the rail's pages.
 - `experiments/` — loopback-only labs with simulated printers.
   `printer_sim.py` is the in-memory M5 and M5C that control tests run against.
   `console_lab.py` serves the dashboard on 127.0.0.1:4473 with that simulator.
