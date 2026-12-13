@@ -1,4 +1,10 @@
-"""Local Mac STL slicer. Only the bundled dashboard can submit jobs."""
+"""Local Mac STL slicer. Only the bundled dashboard can submit jobs.
+
+Also serves the printer routes for that dashboard, including a read-only
+G-code console (tools/console.py), temperature and fan control
+(tools/control.py), home and jog (tools/motion.py), live tuning
+(tools/tuning.py) and bed levelling (tools/levelling.py).
+"""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -8,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, live
+from tools import broker, console, control, levelling, live, motion, transport, tuning
 import os
 import re
 import subprocess
@@ -140,6 +146,74 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
+        elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
+                           "/printer/tuning", "/printer/levelling"):
+            target = link.target(db, pid)
+            feed = self.server.feed
+            state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
+            if not state["active"] or state["status"] != "Subscribed":
+                raise ValueError("Start Monitor for this M5 first.")
+            held = getattr(self.server, "console", None)
+            if not held or held[0] != (target, state["source"]):
+                serial = feed.topic.split("/")[3]
+                wire = transport.Link(levelling.Backend(feed, target), "m5", target[1])
+                held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
+                self.server.console = held
+            if (self.path in ("/printer/motion", "/printer/tuning", "/printer/levelling")
+                    and body.get("action") != "status"
+                    and "print_state" not in state["values"]):
+                # The M5 reports its state only on change. Ask once, then wait briefly.
+                feed.query(target)
+                for _ in range(15):
+                    time.sleep(0.1)
+                    state = feed.request(target, "read")
+                    if "print_state" in state["values"]:
+                        break
+            printing = {"printing": True, "paused": True, "ended": False}.get(state["values"].get("print_state"))
+            leveller = getattr(self.server, "levelling", None)
+            if not leveller or leveller[0] is not held[1].link:
+                leveller = (held[1].link, levelling.Levelling(held[1].link))
+                self.server.levelling = leveller
+            if (self.path in ("/printer/motion", "/printer/tuning", "/printer/control")
+                    and body.get("action") not in ("status", "presets", "save-preset", "delete-preset")
+                    and leveller[1].running(state["values"])):
+                raise motion.Refused("Levelling is running. Nothing was sent.")
+            if self.path == "/printer/levelling":
+                result = leveller[1].run(body.get("action"), state["values"], printing, body.get("confirm"))
+            elif self.path == "/printer/motion":
+                mover = getattr(self.server, "motion", None)
+                if not mover or mover[0] is not held[1].link:
+                    mover = (held[1].link, motion.Motion(held[1].link, getattr(self.server, "motion_pause", 2.0)))
+                    self.server.motion = mover
+                result = mover[1].run(body.get("action"), body, printing,
+                                      state["values"].get("nozzle_c"), body.get("confirm"))
+            elif self.path == "/printer/tuning":
+                tuner = getattr(self.server, "tuning", None)
+                if not tuner or tuner[0] is not held[1].link:
+                    tuner = (held[1].link, tuning.Tuning(held[1].link))
+                    self.server.tuning = tuner
+                result = tuner[1].run(body.get("action"), body, printing, body.get("confirm"))
+                if result.get("sent"):
+                    feed.query(target)                  # refresh what the printer reports. A read
+            elif self.path == "/printer/control":
+                action = body.get("action")
+                if action == "presets":
+                    result = {"presets": control.presets()}
+                elif action == "save-preset":
+                    result = {"presets": control.save_preset(body.get("name"), body.get("nozzle"), body.get("bed"))}
+                elif action == "delete-preset":
+                    result = {"presets": control.delete_preset(body.get("name"))}
+                else:
+                    result = control.Control(held[1].link).run(action, body, printing, body.get("confirm"))
+            elif self.path == "/printer/probe":
+                if body.get("confirm") != "probe":
+                    raise ValueError("Confirm the probe.")
+                result = held[1].probe(printing)
+            else:
+                line = body.get("line")
+                if not isinstance(line, str) or len(line) > 80:
+                    raise ValueError("Enter one short command.")
+                result = held[1].ask(line, printing)
         elif self.path == "/printer/list":
             result = {"printers": db.listing()}
         elif self.path in ("/printer/check", "/printer/save", "/printer/forget"):
@@ -183,7 +257,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, b"Invalid settings")
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
                        "/printer/pause", "/printer/resume", "/printer/stop",
-                       "/printer/auto-pause", "/printer/auto-stop")
+                       "/printer/auto-pause", "/printer/auto-stop",
+                       "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
+                       "/printer/tuning", "/printer/levelling")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")
@@ -198,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             token = secrets.token_urlsafe(24)
             self.server.job = (token, code)
             self.send(200, code, token=token)
+        except motion.Refused as exc:
+            self.send(409, str(exc).encode())
         except link.setup.SetupError as exc:
             self.send(400, str(exc).encode())
         except OSError:

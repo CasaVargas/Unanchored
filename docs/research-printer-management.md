@@ -472,6 +472,37 @@ queue start (breaks the rule that every start is confirmed).
 
 ### Manual test checklist for slice 2
 
+The console now exists. Use the fuller list in [console.md](console.md#manual-checks-on-a-real-m5).
+
+### What the first hardware run changed
+
+One M5 on the local broker, 2026-12-13. Details in
+[console.md](console.md#seen-on-one-real-m5-local-broker).
+
+Facts: passthrough works. A reply is one message on `command/reply`, a 32-byte
+window (64 for `M114`) of which 21 bytes are queue status. `M114` reads whole.
+`M105` and `M851` are cut before their useful value. `M115` and `M119` look
+unsupported. Follow-up commands do not return the rest.
+
+Effect on the roadmap above:
+
+| Slice | Was | Now |
+|---|---|---|
+| 3 Temperatures and fan | Set and read | Unchanged. Temperatures come from MQTT notices, not `M105` |
+| 4 Move and home | Homed interlock from the `G28` reply | Built. Homed means an acknowledged `G28`. Position comes from `M114`, trusted when two reads in a row agree. Idle is learned with status query 1027, which one M5 answered. Position is trusted when three `M114` lines in a row are identical. Ran on one M5. See [motion.md](motion.md) |
+| 5 Live tuning | Z offset read with `M851` | Built, send only. `M851` cannot be read. The panel shows the steps sent this session, and the Z value from the status reply (1021), which followed `M290` in 1/100 mm on one M5. See [tuning.md](tuning.md). Nothing tested during a print |
+| 6 Levelling and mesh view | Read the mesh with `M420 V` | Built: start levelling with 1007 and show progress. No mesh view. The `M503` test below failed, so the mesh cannot be read. See [levelling.md](levelling.md). Untested on hardware |
+| 7 Console and macros | Show replies | Replies are a short preview. Say so in the panel |
+| 12 Firmware settings | Read `M503`, edit, save | No reading. Moved to the hardware-dependent milestone. What remains is a short list of single-value setters behind confirms, with no read-back |
+
+The deciding test was one `M503`, a pure read, followed by four `M114`. It
+returned `echo:  G21` in a 32-byte window and nothing after. `M420 V` was not
+sent. It saves when the mesh is invalid, and the `M503` result already shows
+it would be cut the same way.
+
+Not ruled out: a different firmware version, or the vendor broker, giving
+larger windows. Neither was available on this printer.
+
 Run on an idle, cold M5 with a clear bed and a hand near the power switch.
 Send nothing else between steps. Do not send `M112`, `M500` or `M502`.
 

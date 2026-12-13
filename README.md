@@ -177,6 +177,19 @@ limits are refused. No pre-tuned values are shipped.
       --nozzle-temp 215 --bed-temp 60 --flow-ratio 0.97 \
       --pressure-advance 0.035 --retraction-length 1.2 --max-volumetric-speed 14
 
+PrusaSlicer can only inherit from an installed vendor bundle. If you imported
+`AMCE_config_bundle.ini` instead, add `--prusa-bundle path/to/AMCE_config_bundle.ini`
+and the tool writes a complete preset from the matching filament in your file.
+
+**Preset check**, `tools/preset_lint.py`. Reads OrcaSlicer `.json` and
+PrusaSlicer `.ini` presets and exits with 1 when a slicer would refuse or
+misread one: no version, a value that is not text, a name that differs from
+the file name, or a temperature above the firmware limit. Point it at your
+slicer's profile folder to check that parent presets exist. The rules come
+from reading slicer source. No slicer was run to confirm them.
+
+    python3 tools/preset_lint.py data/presets/*.json data/presets/*.ini
+
 **Failed-print watcher**, `tools/watch.py`. Scores camera frames with the
 open source Obico model running in Docker on your own computer, and alerts you
 when a print looks like spaghetti. It can run a command of your choice, such
@@ -206,6 +219,12 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Liberator covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
+| [Bed levelling](docs/levelling.md) | Starting auto levelling, progress, why there is no mesh view, and the manual M5 checklist |
+| [Live tuning](docs/tuning.md) | Speed and flow overrides, Z babystep, saving, what the numbers mean, and the manual M5 checklist |
+| [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
+| [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
+| [Read-only console](docs/console.md) | Five G-code reads from the dashboard, the probe report and the manual M5 checklist |
+| [Command safety](docs/safety.md) | Which commands Liberator sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
 | [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
 | [Failure detection](docs/failure-detection.md) | Running the watcher |
@@ -253,6 +272,21 @@ using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
   separate DNS routing to send notices locally. No automatic vendor fallback. The camera
   works independently. Pause, resume and stop require a matching print-state
   event less than 60 seconds old. Verify the result on the M5.
+- **Bed levelling** appears once the monitor is subscribed. It replaces the
+  saved mesh and is untested on a real M5. See the
+  [levelling guide](docs/levelling.md).
+- **Live tuning** appears once the monitor is subscribed. Speed, flow and Z
+  babystep. One babystep ran on a real M5, nothing during a print. See the
+  [tuning guide](docs/tuning.md).
+- **Move** appears once the monitor is subscribed. Home and jog are refused
+  during a print. Home and a Z jog ran on one real M5 from a script. See the
+  [motion guide](docs/motion.md).
+- **Temperature and fan** appears once the monitor is subscribed. Heating
+  asks for confirmation. It is untested on a real M5. See the
+  [control guide](docs/control.md).
+- **Console** appears once the monitor is subscribed. It sends five read
+  commands and nothing else. It is untested on a real M5. See the
+  [console guide](docs/console.md).
 - The direct LAN session and slicer do not need an account.
 
 ### Send a job

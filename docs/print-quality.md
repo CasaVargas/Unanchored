@@ -88,6 +88,15 @@ profile and changes only the values you give. Use `--printer m5c` or
 refused. Import the JSON in Orca with **File → Import → Import Configs**. Copy
 the INI into PrusaSlicer's `filament` configuration folder.
 
+PrusaSlicer only inherits from an installed vendor bundle. If you imported
+`AMCE_config_bundle.ini`, add `--prusa-bundle` with the path to that file. The
+tool then writes a complete preset built from the matching filament in your
+own bundle. Check any preset before importing it:
+
+    python3 tools/preset_lint.py data/presets/*.json data/presets/*.ini
+
+Import into OrcaSlicer and PrusaSlicer has not been tested.
+
 Skip Orca's **input shaping** test. The firmware ignores `M593`. For ringing,
 lower outer wall acceleration or speed instead.
 

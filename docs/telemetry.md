@@ -162,8 +162,9 @@ The managed setup supports one M5. Reserve the Mac and M5 addresses.
 The Mac relay listens on the shown LAN address at TCP 8789 and accepts
 only the configured M5 source IP. IP filtering assumes a trusted LAN.
 Mosquitto binds two ports on loopback. The printer listener on 18789
-has no client certificate requirement. It can write that device's notices
-and read its command topic. The application uses mutual TLS on 8883 and
+has no client certificate requirement. It can write that device's notice
+and reply topics and read its command and query topics. These are `pattern`
+rules because the M5 logs in with a user name. The application uses mutual TLS on 8883 and
 has the inverse permissions. Only use this setup on a trusted host.
 
 **TLS verified** means the app authenticated to the broker. Choose **Local

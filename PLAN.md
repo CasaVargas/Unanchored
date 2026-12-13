@@ -73,20 +73,25 @@ milestones on GitHub.
 - [x] Research other projects, the published firmware and the LAN protocol.
       Challenge the claims. Write the feature matrix, risks, architecture
       and roadmap.
-- [ ] 13 (#21) Preset fix and lint: Orca `version` key, PrusaSlicer parent name.
-- [ ] 1 (#9) Safety core and simulator: one command table, per-model limits,
+- [x] 13 (#21) Preset fix and lint: Orca `version` key, PrusaSlicer parent name.
+- [x] 1 (#9) Safety core and simulator: one command table, per-model limits,
       `experiments/printer_sim.py`, one transport interface.
-- [ ] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
-- [ ] 3 (#11) Temperatures and fan, presets and Cooldown.
-- [ ] 4 (#12) Move and home, with a homed interlock.
-- [ ] 5 (#13) Live tuning: speed, flow, Z babystep, Z offset.
-- [ ] 6 (#14) Levelling and mesh view.
+- [x] 2 (#10) Probe and read-only console over MQTT 1043, with a saved report.
+- [x] 3 (#11) Temperatures and fan, presets and Cooldown.
+- [x] 4 (#12) Move and home, with a homed interlock. Position comes from
+      `M114`, never from the `G28` reply. Home and a Z jog ran on one real M5.
+- [x] 5 (#13) Live tuning: speed, flow, Z babystep, save. Send only. `M851`
+      cannot be read on a real M5. The status reply's Z value follows `M290` on one real M5
+      and is shown as the Z offset. Nothing tested during a print.
+- [x] 6 (#14) Levelling with progress. No mesh view: the mesh cannot be read
+      over MQTT on a real M5. Untested on hardware.
 - [ ] 7 (#15) Console and macros with the denylist on by default.
 - [ ] 8 (#16) Print control tidy-up. Stop never sends restart.
 - [ ] 9 (#17) Slicer upload endpoint. Never auto-start.
 - [ ] 10 (#18) Host file library with a metadata card.
 - [ ] 11 (#19) Printer files: list and print stored.
 - [ ] 12 (#20) Firmware settings: read, single-value edits, guarded save.
+      No reading: `M503` returns 11 useful bytes on a real M5. Setters only.
 - [ ] 14 (#22) Profile studio: resolve and compare.
 - [ ] 15 (#23) Profile studio: edit and export.
 - [ ] 16 (#24) Calibration kit.

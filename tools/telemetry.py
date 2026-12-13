@@ -73,6 +73,9 @@ class Readings:
                 raw = event.get("currentTemp", event.get("value"))
                 if type(raw) is int and 0 <= raw <= 50000:
                     changes["nozzle_c" if cmd == 1003 else "bed_c"] = raw / 100
+                goal = event.get("targetTemp")
+                if type(goal) is int and 0 <= goal <= 50000:
+                    changes["nozzle_target_c" if cmd == 1003 else "bed_target_c"] = goal / 100
             elif cmd in (1000, 1001):
                 if cmd == 1000 and type(event.get("value")) is int:
                     changes["print_state"] = {1: "printing", 2: "paused", 3: "printing",
@@ -80,6 +83,20 @@ class Readings:
                 value = event.get("progress")
                 if type(value) in (int, float) and 0 <= value <= self.scale:
                     changes["reported_progress_pct"] = round(100 * value / self.scale, 2)
+            elif cmd in (1005, 1006, 1021):
+                # From the status reply. On one real M5 the Z value followed M290 in 1/100 mm.
+                # The speed and fan values stayed 0 when idle. Their meaning is unverified.
+                raw = event.get("value")
+                if type(raw) is int and -100000 <= raw <= 100000:
+                    changes[{1005: "fan_reported", 1006: "speed_reported", 1021: "z_reported"}[cmd]] = raw
+            elif cmd == 1007:
+                # Levelling progress: a point count out of 50. Not seen on hardware yet.
+                point = event.get("value")
+                if type(point) is int and 0 <= point <= 50:
+                    changes["level_point"] = point
+            elif cmd == 1072:
+                if event.get("isLeveled") in (0, 1):
+                    changes["levelled"] = bool(event["isLeveled"])
             elif cmd == 1052:
                 layer = event.get("value", event.get("currentLayer", event.get("layer")))
                 if type(layer) is int and 0 <= layer < 1000000:

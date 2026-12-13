@@ -444,7 +444,22 @@
       #brokerNote { font-size:14px; color:#c9d2dc; line-height:1.5; }
       #brokerRoute { overflow-wrap:anywhere; line-height:1.6; }
       #lanPanel { margin-bottom: 18px; }
-      #printers, #broker, #confirmWord, #pair input {
+      #consoleLog { margin:14px 0 0; padding:12px; min-height:96px; max-height:300px; overflow:auto;
+        background:#0d1013; border:1px solid var(--line); border-radius:10px; white-space:pre-wrap;
+        overflow-wrap:anywhere; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; }
+      #consoleLine { flex:1 1 150px; min-width:0; }
+      #heatBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
+      #heatBox input[type="number"] { width:84px; }
+      #heatBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #heatFan { flex:1 1 120px; min-width:0; }
+      #levelBar { width:100%; height:8px; margin-top:10px; }
+      #moveBox .group, #tuneBox .group, #levelBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #tuneBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
+      #tuneBox input[type="number"] { width:84px; }
+      #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
+      #moveJog button { min-width:64px; }
+      #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
+      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -805,6 +820,101 @@
               <button disabled id="stop">Stop print</button>
             </div>
             <p id="actionMessage" class="mini" role="status"></p>
+          </div>
+          <div id="heatBox" hidden>
+            <div class="row"><h3>Temperature and fan</h3><span class="tag">Untested on a real M5</span></div>
+            <form id="heatNozzleForm" class="group">
+              <label>Nozzle <input id="heatNozzle" type="number" min="0" max="260" step="1" inputmode="numeric" aria-label="Nozzle target in °C"> °C</label>
+              <button>Set nozzle</button>
+            </form>
+            <form id="heatBedForm" class="group">
+              <label>Bed <input id="heatBed" type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="Bed target in °C"> °C</label>
+              <button>Set bed</button>
+            </form>
+            <div class="group">
+              <select id="heatPreset" aria-label="Preset"></select>
+              <button id="heatPresetUse">Heat preset</button>
+              <button id="heatPresetSave" title="Save the nozzle and bed fields as a preset">Save as…</button>
+              <button id="heatPresetDelete">Delete</button>
+            </div>
+            <form id="heatFanForm" class="group">
+              <label for="heatFan">Fan</label>
+              <input id="heatFan" type="range" min="0" max="100" step="5" value="0">
+              <b id="heatFanValue">0 %</b>
+              <button>Set fan</button>
+            </form>
+            <div class="group"><button id="heatCooldown" class="primary">Cooldown</button></div>
+            <p id="heatNote" class="mini" role="status"></p>
+          </div>
+          <div id="moveBox" hidden>
+            <div class="row"><h3>Move</h3><span class="tag">Untested on a real M5</span></div>
+            <p id="movePosition" role="status">Position unknown. Home first.</p>
+            <div class="group">
+              <button id="moveHome">Home all</button>
+              <button id="moveArm">Enable jog</button>
+              <button id="moveOff">Motors off</button>
+            </div>
+            <div class="group">
+              <label for="moveStep" class="mini">Step</label>
+              <select id="moveStep" aria-label="Jog step in mm">
+                <option value="0.1">0.1 mm</option><option value="1">1 mm</option>
+                <option value="10" selected>10 mm</option><option value="50">50 mm</option>
+              </select>
+            </div>
+            <div id="moveJog" class="group"></div>
+            <p id="moveNote" class="mini" role="status"></p>
+          </div>
+          <div id="levelBox" hidden>
+            <div class="row"><h3>Bed levelling</h3><span class="tag">Untested on a real M5</span></div>
+            <p id="levelState" class="mini" role="status"></p>
+            <progress id="levelBar" max="50" value="0" hidden aria-label="Levelling progress"></progress>
+            <div class="group">
+              <button id="levelStart">Level bed…</button>
+              <button id="levelDismiss" hidden>Levelling is over</button>
+            </div>
+            <p class="mini">Levelling replaces the saved mesh. The mesh cannot be shown: a real M5 does not send it.</p>
+            <p id="levelNote" class="mini" role="status"></p>
+          </div>
+          <div id="tuneBox" hidden>
+            <div class="row"><h3>Live tuning</h3><span class="tag">Untested on a real M5</span></div>
+            <form id="tuneSpeedForm" class="group">
+              <label>Speed <input id="tuneSpeed" type="number" min="10" max="300" step="1" value="100" inputmode="numeric" aria-label="Speed override in percent"> %</label>
+              <button>Set speed</button>
+            </form>
+            <form id="tuneFlowForm" class="group">
+              <label>Flow <input id="tuneFlow" type="number" min="50" max="150" step="1" value="100" inputmode="numeric" aria-label="Flow override in percent"> %</label>
+              <button>Set flow</button>
+            </form>
+            <p id="tuneTotal" role="status">Z babystep this session: 0 mm</p>
+            <div class="group">
+              <select id="tuneStep" aria-label="Babystep size in mm">
+                <option value="0.005">0.005 mm</option><option value="0.01">0.01 mm</option>
+                <option value="0.02" selected>0.02 mm</option><option value="0.05">0.05 mm</option>
+              </select>
+              <button id="tuneDown" disabled>Nozzle closer −</button>
+              <button id="tuneUp" disabled>Nozzle further +</button>
+            </div>
+            <div class="group">
+              <button id="tuneArm">Enable babystep</button>
+              <button id="tuneSave">Save to printer…</button>
+              <button id="tuneReset">Reset total</button>
+            </div>
+            <p id="tuneReported" class="mini"></p>
+            <p id="tuneNote" class="mini" role="status"></p>
+          </div>
+          <div id="consoleBox" hidden>
+            <div class="row"><h3>Console</h3><span class="tag">Read-only</span></div>
+            <p class="mini">Sends M115, M114, M105, M851 and M119 only. They report values and change nothing. Untested on a real M5.</p>
+            <div id="consoleReads" class="group" style="flex-wrap:wrap"></div>
+            <form id="consoleForm" class="group" style="margin-top:10px">
+              <input id="consoleLine" maxlength="63" autocomplete="off" spellcheck="false" placeholder="M105" aria-label="G-code read command">
+              <button id="consoleSend">Send</button>
+            </form>
+            <pre id="consoleLog" role="log" aria-label="Console replies"></pre>
+            <div class="group" style="flex-wrap:wrap;margin-top:12px">
+              <button id="consoleProbe">Run probe and save report</button>
+            </div>
+            <p id="consoleNote" class="mini" role="status"></p>
           </div>
         </div>
       </section>
@@ -1218,7 +1328,7 @@
       const printers = $("printers");
       async function printerAPI(action, body = {}) {
         const res = await fetch("/printer/" + action, {
-          signal: AbortSignal.timeout(["broker", "start", "transfer"].includes(action) ? 195000 :
+          signal: AbortSignal.timeout(["broker", "start", "transfer", "probe", "motion"].includes(action) ? 195000 :
             ["frame", "read"].includes(action) ? 4000 : 30000),
           method: "POST", headers: { "X-Liberator": "slice" }, body: JSON.stringify(body)
         });
@@ -1277,8 +1387,9 @@
       }
       function renderReadings(values = {}) {
         const fmt = (v, unit) => v == null ? "—" : v + unit;
-        $("actualNozzle").textContent = fmt(values.nozzle_c, " °C");
-        $("actualBed").textContent = fmt(values.bed_c, " °C");
+        const heat = (now, goal) => fmt(now, " °C") + (goal ? " → " + goal + " °C" : "");
+        $("actualNozzle").textContent = heat(values.nozzle_c, values.nozzle_target_c);
+        $("actualBed").textContent = heat(values.bed_c, values.bed_target_c);
         $("actualLayer").textContent = values.layer ?? "—";
         $("actualState").textContent = values.print_state || "Unknown";
         $("actualProgress").textContent = fmt(values.reported_progress_pct, "%");
@@ -1301,6 +1412,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1334,6 +1446,14 @@
               $("mqttState").textContent = data.source + " · " + data.status;
               if (data.status === "Subscribed" && !Object.keys(data.values).length)
                 $("mqttState").textContent = data.source + " · Waiting for M5 notices";
+              $("consoleBox").hidden = data.status !== "Subscribed";
+              if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
+              if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
+              if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
+              if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status"}); }
+              const zr = data.values.z_reported;
+              $("tuneReported").textContent = zr == null ? ""
+                : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
               renderReadings(data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
@@ -1359,6 +1479,238 @@
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
       }
+      let levelBusy = false, levelTimer;
+      function levelRender(s) {
+        const mins = s.seconds == null ? "" : " · " + Math.floor(s.seconds / 60) + " min " + (s.seconds % 60) + " s";
+        $("levelState").textContent = s.running
+          ? (s.point == null ? "Levelling started. Waiting for the printer to report progress" : "Point " + s.point + " of " + s.total) + mins
+          : s.done ? "Levelling finished. Point " + s.point + " of " + s.total + mins
+          : s.levelled == null ? "" : s.levelled ? "Printer reports: levelled." : "Printer reports: not levelled.";
+        $("levelBar").hidden = !(s.running || s.done);
+        $("levelBar").value = s.point || 0;
+        $("levelStart").disabled = levelBusy || s.running;
+        $("levelDismiss").hidden = !s.running;
+        clearTimeout(levelTimer);
+        if (s.running) levelTimer = setTimeout(() => levelRun({action:"status"}), 3000);
+      }
+      async function levelRun(body) {
+        if (!feed || levelBusy) return;
+        const quiet = body.action === "status";
+        levelBusy = true;
+        try {
+          let result = await printerAPI("levelling", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text +
+                "\n\nClear the bed first."))
+              result = await printerAPI("levelling", {id:feed.id, ...body, confirm:result.confirm});
+            else result.cancelled = true;
+          }
+          levelBusy = false;
+          levelRender(result);
+          if (!quiet || result.note)
+            $("levelNote").textContent = result.cancelled ? "" : result.note || (result.sent ? "Sent the levelling command once." : "");
+        } catch (e) {
+          levelBusy = false;
+          $("levelStart").disabled = false;
+          $("levelNote").textContent = e.message;
+        }
+      }
+      $("levelStart").onclick = () => levelRun({action:"start"});
+      $("levelDismiss").onclick = () => {
+        if (confirm("Only press this after checking the printer has stopped levelling. It unblocks the other controls and sends nothing."))
+          levelRun({action:"dismiss"});
+      };
+      let tuneBusy = false, tuneState = {}, tuneTimer;
+      function tuneRender(state) {
+        if (state) tuneState = state;
+        const armed = (tuneState.armedUntil || 0) > Date.now(), total = tuneState.z_total || 0;
+        $("tuneTotal").textContent = "Z babystep this session: " + (total > 0 ? "+" : "") + total + " mm" +
+          (tuneState.unsaved ? " · not saved" : "") + (tuneState.uncertain ? " · may be off by one step" : "");
+        $("tuneArm").textContent = armed ? "Babystep enabled" : "Enable babystep";
+        $("tuneDown").disabled = $("tuneUp").disabled = tuneBusy || !armed;
+        clearTimeout(tuneTimer);
+        if (armed) tuneTimer = setTimeout(() => tuneRender(), tuneState.armedUntil - Date.now() + 50);
+      }
+      async function tuneRun(body) {
+        if (!feed || tuneBusy) return;
+        const quiet = body.action === "status";
+        tuneBusy = true;
+        tuneRender();
+        try {
+          let result = await printerAPI("tuning", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text))
+              result = await printerAPI("tuning", {id:feed.id, ...body, confirm:result.confirm});
+            else result.cancelled = true;
+          }
+          result.armedUntil = Date.now() + result.armed * 1000;
+          tuneBusy = false;
+          tuneRender(result);
+          if (!quiet && !result.cancelled)
+            $("tuneNote").textContent = result.note || (result.sent ? "Sent " + result.sent.join(", ") + "." : "");
+        } catch (e) {
+          tuneBusy = false;
+          tuneRender();
+          $("tuneNote").textContent = e.message;
+        }
+      }
+      $("tuneSpeedForm").onsubmit = e => { e.preventDefault(); tuneRun({action:"speed", percent:Number($("tuneSpeed").value)}); };
+      $("tuneFlowForm").onsubmit = e => { e.preventDefault(); tuneRun({action:"flow", percent:Number($("tuneFlow").value)}); };
+      $("tuneDown").onclick = () => tuneRun({action:"babystep", step:-Number($("tuneStep").value)});
+      $("tuneUp").onclick = () => tuneRun({action:"babystep", step:Number($("tuneStep").value)});
+      $("tuneArm").onclick = () => tuneRun({action:"arm"});
+      $("tuneSave").onclick = () => tuneRun({action:"save"});
+      $("tuneReset").onclick = () => tuneRun({action:"reset-total"});
+      let moveBusy = false, moveState = {}, moveTimer;
+      function moveRender(state) {
+        if (state) moveState = state;
+        const p = moveState.position, armed = (moveState.armedUntil || 0) > Date.now();
+        $("movePosition").textContent = p ? "X " + p.X + "   Y " + p.Y + "   Z " + p.Z + " mm"
+          : moveState.homed ? "Position unknown. Check the printer, then home again." : "Position unknown. Home first.";
+        $("moveArm").textContent = armed ? "Jog enabled" : "Enable jog";
+        $("moveHome").disabled = $("moveOff").disabled = $("moveArm").disabled = moveBusy;
+        for (const b of $("moveJog").children) b.disabled = moveBusy || !p || !armed;
+        clearTimeout(moveTimer);
+        if (armed) moveTimer = setTimeout(() => moveRender(), moveState.armedUntil - Date.now() + 50);
+      }
+      async function moveRun(body) {
+        if (!feed || moveBusy) return;
+        const quiet = body.action === "status";
+        moveBusy = true;
+        moveRender();
+        if (!quiet) $("moveNote").textContent = body.action === "home" ? "" : "";
+        try {
+          let result = await printerAPI("motion", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + " on " + printers.selectedOptions[0].text +
+                "?\n\nKeep hands and tools clear of the printer.")) {
+              $("moveNote").textContent = body.action === "home" ? "Homing. Waiting for a steady position…" : "";
+              result = await printerAPI("motion", {id:feed.id, ...body, confirm:result.confirm});
+            } else result.cancelled = true;
+          }
+          result.armedUntil = Date.now() + result.armed * 1000;
+          moveBusy = false;
+          moveRender(result);
+          if (!quiet && !result.cancelled)
+            $("moveNote").textContent = result.note || (result.sent ? "Sent " + result.sent.join(", ") + "." : "");
+        } catch (e) {
+          moveBusy = false;
+          moveRender();
+          $("moveNote").textContent = e.message;
+        }
+      }
+      for (const [axis, sign, label] of [["X", -1, "X −"], ["X", 1, "X +"], ["Y", -1, "Y −"], ["Y", 1, "Y +"],
+                                         ["Z", -1, "Z − down"], ["Z", 1, "Z + up"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.disabled = true;
+        button.onclick = () => moveRun({action:"jog", axis, distance:sign * Number($("moveStep").value)});
+        $("moveJog").append(button);
+      }
+      $("moveHome").onclick = () => moveRun({action:"home"});
+      $("moveArm").onclick = () => moveRun({action:"arm"});
+      $("moveOff").onclick = () => moveRun({action:"motors-off"});
+      let heatBusy = false, heatSaved = {};
+      function heatFill(presets) {
+        heatSaved = presets;
+        $("heatPreset").replaceChildren(...Object.entries(presets).map(([name, v]) => {
+          const option = document.createElement("option");
+          option.value = name;
+          option.textContent = name + " · " + v.nozzle + " / " + v.bed + " °C";
+          return option;
+        }));
+        $("heatPresetUse").disabled = $("heatPresetDelete").disabled = !Object.keys(presets).length;
+      }
+      async function heatPresets(body = {action:"presets"}) {
+        if (!feed) return;
+        try { heatFill((await printerAPI("control", {id:feed.id, ...body})).presets); }
+        catch (e) { $("heatNote").textContent = e.message; }
+      }
+      async function heatRun(body) {
+        if (!feed || heatBusy) return;
+        heatBusy = true;
+        const name = printers.selectedOptions[0].text;
+        $("heatNote").textContent = "";
+        try {
+          let result = await printerAPI("control", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (!confirm(result.summary + " on " + name + "?\n\nSends: " + result.confirm)) {
+              heatBusy = false;
+              return;
+            }
+            result = await printerAPI("control", {id:feed.id, ...body, confirm:result.confirm});
+          }
+          const lines = result.sent.map(row => row.line).join(", ");
+          $("heatNote").textContent = result.stopped ? result.stopped + (lines ? " Sent: " + lines + "." : "")
+            : "Sent " + lines + ". Check the targets in Printer status.";
+        } catch (e) { $("heatNote").textContent = e.message; }
+        heatBusy = false;
+      }
+      const heatNumber = id => $(id).value.trim() === "" ? null : Number($(id).value);
+      $("heatNozzleForm").onsubmit = e => { e.preventDefault(); heatRun({action:"nozzle", target:heatNumber("heatNozzle")}); };
+      $("heatBedForm").onsubmit = e => { e.preventDefault(); heatRun({action:"bed", target:heatNumber("heatBed")}); };
+      $("heatFan").oninput = () => $("heatFanValue").textContent = $("heatFan").value + " %";
+      $("heatFanForm").onsubmit = e => { e.preventDefault(); heatRun({action:"fan", percent:Number($("heatFan").value)}); };
+      $("heatCooldown").onclick = () => heatRun({action:"cooldown"});
+      $("heatPresetUse").onclick = () => heatRun({action:"preset", name:$("heatPreset").value});
+      $("heatPresetSave").onclick = () => {
+        const name = prompt("Preset name for nozzle " + ($("heatNozzle").value || 0) + " °C and bed " +
+          ($("heatBed").value || 0) + " °C");
+        if (name) heatPresets({action:"save-preset", name:name.trim(),
+          nozzle:heatNumber("heatNozzle") ?? 0, bed:heatNumber("heatBed") ?? 0});
+      };
+      $("heatPresetDelete").onclick = () => {
+        const name = $("heatPreset").value;
+        if (name && confirm("Delete the preset " + name + "?")) heatPresets({action:"delete-preset", name});
+      };
+      const consoleReads = {M115:"Firmware", M114:"Position", M105:"Temperatures", M851:"Z offset", M119:"Endstops"};
+      let consoleBusy = false;
+      function consoleShow(row) {
+        let text = "> " + row.line + "\n";
+        if (row.refused) text += "Not sent. " + row.refused + "\n";
+        else text += (row.reply || "(no reply)") + "\n" +
+          (row.note ? "! " + row.note + "\n" : "") + "  " + row.seconds + " s\n";
+        const log = $("consoleLog");
+        log.textContent = (log.textContent + text + "\n").slice(-20000);
+        log.scrollTop = log.scrollHeight;
+      }
+      async function consoleRun(action, body) {
+        if (!feed || consoleBusy) return;
+        consoleBusy = true;
+        for (const b of $("consoleBox").querySelectorAll("button")) b.disabled = true;
+        $("consoleNote").textContent = action === "probe" ? "Asking five read commands…" : "";
+        try {
+          const result = await printerAPI(action, {id:feed.id, ...body});
+          if (action === "probe") {
+            result.commands.forEach(consoleShow);
+            $("consoleNote").textContent = result.answered + " of " + result.asked + " answered on " +
+              result.broker + " MQTT, " + result.complete + " complete. Saved to " + result.file +
+              ". Read it before sharing.";
+          } else consoleShow(result);
+        } catch (e) { $("consoleNote").textContent = e.message; }
+        consoleBusy = false;
+        for (const b of $("consoleBox").querySelectorAll("button")) b.disabled = false;
+      }
+      for (const [line, label] of Object.entries(consoleReads)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.title = line;
+        button.onclick = () => consoleRun("console", {line});
+        $("consoleReads").append(button);
+      }
+      $("consoleForm").onsubmit = event => {
+        event.preventDefault();
+        const line = $("consoleLine").value.trim();
+        if (!line) return;
+        $("consoleLine").value = "";
+        consoleRun("console", {line});
+      };
+      $("consoleProbe").onclick = () => {
+        if (confirm("Send M115, M114, M105, M851 and M119 to " + printers.selectedOptions[0].text +
+            " and save the replies to data/reports?")) consoleRun("probe", {confirm:"probe"});
+      };
       function resetConnection() {
         clearTimeout(connectionExpiry);
         connected = null;
