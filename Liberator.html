@@ -452,10 +452,13 @@
       #heatBox input[type="number"] { width:84px; }
       #heatBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
       #heatFan { flex:1 1 120px; min-width:0; }
-      #moveBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #moveBox .group, #tuneBox .group { flex-wrap:wrap; margin-top:10px; align-items:center; }
+      #tuneBox label { display:flex; align-items:center; gap:8px; color:var(--muted); }
+      #tuneBox input[type="number"] { width:84px; }
+      #tuneTotal { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
       #moveJog button { min-width:64px; }
       #movePosition { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#c9d2dc; margin:10px 0 0; }
-      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep {
+      #printers, #broker, #confirmWord, #pair input, #consoleLine, #heatBox input[type="number"], #heatPreset, #moveStep, #tuneStep, #tuneBox input[type="number"] {
         max-width: 100%; padding:10px; color:white; background:#252b32;
         border:1px solid #434a50; border-radius:9px; font:inherit;
       }
@@ -859,6 +862,33 @@
             </div>
             <div id="moveJog" class="group"></div>
             <p id="moveNote" class="mini" role="status"></p>
+          </div>
+          <div id="tuneBox" hidden>
+            <div class="row"><h3>Live tuning</h3><span class="tag">Untested on a real M5</span></div>
+            <form id="tuneSpeedForm" class="group">
+              <label>Speed <input id="tuneSpeed" type="number" min="10" max="300" step="1" value="100" inputmode="numeric" aria-label="Speed override in percent"> %</label>
+              <button>Set speed</button>
+            </form>
+            <form id="tuneFlowForm" class="group">
+              <label>Flow <input id="tuneFlow" type="number" min="50" max="150" step="1" value="100" inputmode="numeric" aria-label="Flow override in percent"> %</label>
+              <button>Set flow</button>
+            </form>
+            <p id="tuneTotal" role="status">Z babystep this session: 0 mm</p>
+            <div class="group">
+              <select id="tuneStep" aria-label="Babystep size in mm">
+                <option value="0.005">0.005 mm</option><option value="0.01">0.01 mm</option>
+                <option value="0.02" selected>0.02 mm</option><option value="0.05">0.05 mm</option>
+              </select>
+              <button id="tuneDown" disabled>Nozzle closer −</button>
+              <button id="tuneUp" disabled>Nozzle further +</button>
+            </div>
+            <div class="group">
+              <button id="tuneArm">Enable babystep</button>
+              <button id="tuneSave">Save to printer…</button>
+              <button id="tuneReset">Reset total</button>
+            </div>
+            <p id="tuneReported" class="mini"></p>
+            <p id="tuneNote" class="mini" role="status"></p>
           </div>
           <div id="consoleBox" hidden>
             <div class="row"><h3>Console</h3><span class="tag">Read-only</span></div>
@@ -1370,7 +1400,7 @@
           renderReadings();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -1407,6 +1437,11 @@
               $("consoleBox").hidden = data.status !== "Subscribed";
               if ($("heatBox").hidden && data.status === "Subscribed") { $("heatBox").hidden = false; heatPresets(); }
               if ($("moveBox").hidden && data.status === "Subscribed") { $("moveBox").hidden = false; moveRun({action:"status"}); }
+              if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
+              const told = [["Z value", data.values.z_reported], ["speed", data.values.speed_reported],
+                ["fan", data.values.fan_reported]].filter(([, v]) => v != null).map(([k, v]) => k + " " + v);
+              $("tuneReported").textContent = told.length
+                ? "Printer reports: " + told.join(", ") + ". Raw numbers, meaning unverified." : "";
               renderReadings(data.values);
             }
             session.timer = setTimeout(() => pollLive(false), camera ? 165 : 1500);
@@ -1432,6 +1467,47 @@
           } catch (e) { $("actionMessage").textContent = e.message; }
         };
       }
+      let tuneBusy = false, tuneState = {}, tuneTimer;
+      function tuneRender(state) {
+        if (state) tuneState = state;
+        const armed = (tuneState.armedUntil || 0) > Date.now(), total = tuneState.z_total || 0;
+        $("tuneTotal").textContent = "Z babystep this session: " + (total > 0 ? "+" : "") + total + " mm" +
+          (tuneState.unsaved ? " · not saved" : "") + (tuneState.uncertain ? " · may be off by one step" : "");
+        $("tuneArm").textContent = armed ? "Babystep enabled" : "Enable babystep";
+        $("tuneDown").disabled = $("tuneUp").disabled = tuneBusy || !armed;
+        clearTimeout(tuneTimer);
+        if (armed) tuneTimer = setTimeout(() => tuneRender(), tuneState.armedUntil - Date.now() + 50);
+      }
+      async function tuneRun(body) {
+        if (!feed || tuneBusy) return;
+        const quiet = body.action === "status";
+        tuneBusy = true;
+        tuneRender();
+        try {
+          let result = await printerAPI("tuning", {id:feed.id, ...body});
+          if (result.confirm) {
+            if (confirm(result.summary + ".\n\nPrinter: " + printers.selectedOptions[0].text))
+              result = await printerAPI("tuning", {id:feed.id, ...body, confirm:result.confirm});
+            else result.cancelled = true;
+          }
+          result.armedUntil = Date.now() + result.armed * 1000;
+          tuneBusy = false;
+          tuneRender(result);
+          if (!quiet && !result.cancelled)
+            $("tuneNote").textContent = result.note || (result.sent ? "Sent " + result.sent.join(", ") + "." : "");
+        } catch (e) {
+          tuneBusy = false;
+          tuneRender();
+          $("tuneNote").textContent = e.message;
+        }
+      }
+      $("tuneSpeedForm").onsubmit = e => { e.preventDefault(); tuneRun({action:"speed", percent:Number($("tuneSpeed").value)}); };
+      $("tuneFlowForm").onsubmit = e => { e.preventDefault(); tuneRun({action:"flow", percent:Number($("tuneFlow").value)}); };
+      $("tuneDown").onclick = () => tuneRun({action:"babystep", step:-Number($("tuneStep").value)});
+      $("tuneUp").onclick = () => tuneRun({action:"babystep", step:Number($("tuneStep").value)});
+      $("tuneArm").onclick = () => tuneRun({action:"arm"});
+      $("tuneSave").onclick = () => tuneRun({action:"save"});
+      $("tuneReset").onclick = () => tuneRun({action:"reset-total"});
       let moveBusy = false, moveState = {}, moveTimer;
       function moveRender(state) {
         if (state) moveState = state;

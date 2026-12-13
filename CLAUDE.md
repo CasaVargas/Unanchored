@@ -21,6 +21,7 @@ feature works.
   - `console.py` read-only G-code console and probe report. Five reads only.
   - `control.py` nozzle, bed and fan control with host-side presets.
   - `motion.py` home, jog and motors off. Position comes from `M114` only.
+  - `tuning.py` speed, flow, Z babystep and save. The Z total is host-side.
   - `watch.py` failure detection against a local Obico ML API
   - `audit.py`, `start_reference.py` reference comparison on an isolated LAN
 - `docker/` — setup wizard (`setup_server.py`, `setup.html`) built by

@@ -47,7 +47,10 @@ class SimFeed(live.Feed):
     extra = {}
 
     def query(self, target):
-        self.extra = {"print_state": "printing" if self.sim.job else "ended"}
+        # What these three numbers mean on a real M5 is unverified. The lab picks one reading.
+        self.extra = {"print_state": "printing" if self.sim.job else "ended",
+                      "z_reported": round(self.sim.babysteps * 100), "speed_reported": int(self.sim.speed),
+                      "fan_reported": round(self.sim.fan * 100 / 255)}
 
     def publish(self, topic, packet, qos=0, retain=False):
         sent = json.loads(self.packet.call_args.args[1])

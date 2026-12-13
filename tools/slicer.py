@@ -2,7 +2,8 @@
 
 Also serves the printer routes for that dashboard, including a read-only
 G-code console (tools/console.py), temperature and fan control
-(tools/control.py) and home and jog (tools/motion.py).
+(tools/control.py), home and jog (tools/motion.py) and live tuning
+(tools/tuning.py).
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,7 +14,7 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, console, control, live, motion, transport
+from tools import broker, console, control, live, motion, transport, tuning
 import os
 import re
 import subprocess
@@ -145,7 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("confirm") != action):
                 raise ValueError("Confirm this printer action.")
             result = feed.request(target, action)
-        elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion"):
+        elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
+                           "/printer/tuning"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -157,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                 wire = transport.Link(console.Backend(feed, target), "m5", target[1])
                 held = ((target, state["source"]), console.Console(wire, state["source"], (serial, target[0])))
                 self.server.console = held
-            if (self.path == "/printer/motion" and body.get("action") != "status"
+            if (self.path in ("/printer/motion", "/printer/tuning") and body.get("action") != "status"
                     and "print_state" not in state["values"]):
                 # The M5 reports its state only on change. Ask once, then wait briefly.
                 feed.query(target)
@@ -174,6 +176,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.motion = mover
                 result = mover[1].run(body.get("action"), body, printing,
                                       state["values"].get("nozzle_c"), body.get("confirm"))
+            elif self.path == "/printer/tuning":
+                tuner = getattr(self.server, "tuning", None)
+                if not tuner or tuner[0] is not held[1].link:
+                    tuner = (held[1].link, tuning.Tuning(held[1].link))
+                    self.server.tuning = tuner
+                result = tuner[1].run(body.get("action"), body, printing, body.get("confirm"))
+                if result.get("sent"):
+                    feed.query(target)                  # refresh what the printer reports. A read
             elif self.path == "/printer/control":
                 action = body.get("action")
                 if action == "presets":
@@ -237,7 +247,8 @@ class Handler(BaseHTTPRequestHandler):
         independent = ("/printer/frame", "/printer/close", "/printer/read", "/printer/disconnect",
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
-                       "/printer/console", "/printer/probe", "/printer/control", "/printer/motion")
+                       "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
+                       "/printer/tuning")
         lock = threading.Lock() if self.path in independent else BUSY
         if not lock.acquire(False):
             return self.send(409, b"Another slice is running.")

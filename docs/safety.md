@@ -45,6 +45,7 @@ MQTT 1007 always save, and `M420 V` saves when the mesh is invalid.
 - Speed override `M220` stays between 10 and 300 %. Flow `M221` stays between
   50 and 150 %. The firmware has no limit of its own.
 - Babystep `M290` is at most 0.05 mm per command. The firmware allows 2 mm.
+  See [tuning.md](tuning.md).
 - One extrude command moves at most 100 mm, in relative mode only.
 - Feedrates stay inside the legacy limits: 250 mm/s for X and Y, 50 mm/s for Z.
 - A move needs a known position. Liberator knows the position only after a
