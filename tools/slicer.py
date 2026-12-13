@@ -137,10 +137,15 @@ class Handler(BaseHTTPRequestHandler):
             if action == "monitor":
                 if not self.server.modules:
                     raise ValueError("Prepare the local transport first.")
-                try:
-                    feed.start(target, self.server.modules, body.get("source"))
-                except (KeyError, TypeError, OSError, ImportError):
-                    raise ValueError("Check your broker settings, profile and Python dependencies.")
+                # A reload or a second page joins the monitor that is already running
+                # for the same printer and broker. Nothing new is opened.
+                running = (feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
+                           and feed.target == target and feed.source == body.get("source"))
+                if not running:
+                    try:
+                        feed.start(target, self.server.modules, body.get("source"))
+                    except (KeyError, TypeError, OSError, ImportError):
+                        raise ValueError("Check your broker settings, profile and Python dependencies.")
                 action = "read"
             if (action in ("pause", "resume", "stop", "auto-pause", "auto-stop")
                     and body.get("confirm") != action):
