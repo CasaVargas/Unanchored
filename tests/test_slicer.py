@@ -136,3 +136,39 @@ class AppServer(unittest.TestCase):
                                     {"Origin": "http://" + host, "X-Liberator": "slice"})
         self.assertEqual(status, 503)
         self.assertIn(b"Install UltiMaker Cura", body)
+
+
+class BareServer(unittest.TestCase):
+    """A server made from slicer.Handler without build(), as experiments/console_lab.py does."""
+
+    def setUp(self):
+        self.server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        self.server.modules = True
+        self.port = self.server.server_port
+        Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def ask(self, method, path, body=None, headers=None):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body, {"Host": f"127.0.0.1:{self.port}", **(headers or {})})
+        res = conn.getresponse()
+        return res.status, res.read()
+
+    def test_setup_and_vendor_routes_absent(self):
+        get = {"X-Liberator": "setup"}
+        for path in ("/api/vendor/status", "/api/printers", "/setup"):
+            self.assertEqual(self.ask("GET", path, headers=get)[0], 404, path)
+        host = f"127.0.0.1:{self.port}"
+        post = {"Origin": "http://" + host, "X-Liberator": "setup", "Content-Type": "application/json"}
+        with mock.patch.object(slicer.vendor_keys, "save") as save, \
+                mock.patch.object(slicer.vendor_keys, "login") as login:
+            for path in ("/api/vendor/import", "/api/vendor/login", "/api/check"):
+                self.assertEqual(self.ask("POST", path, "{}", post)[0], 404, path)
+        save.assert_not_called()
+        login.assert_not_called()
+
+    def test_health_still_answers(self):
+        status, body = self.ask("GET", "/health")
+        self.assertEqual((status, json.loads(body)["ok"]), (200, True))

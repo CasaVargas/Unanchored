@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
 NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
+SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
 VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
 NO_WORKFLOW = "Install the workflow dependencies first."
 LIMIT = 32 * 1024 * 1024
@@ -144,9 +145,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup_get(self):
         """Health, the setup page, the preview and the saved-printer list. True if handled."""
-        if self.path not in ("/health", "/setup", "/preview", "/api/printers", "/api/vendor/status"):
+        if self.path not in ("/health", "/preview") + SETUP_PAGES:
             return False
-        if not self.valid():
+        if self.path in SETUP_PAGES and not self.setup_routes():
+            self.send(404, b"Not found")
+        elif not self.valid():
             self.send(403, b"Forbidden")
         elif self.path == "/health":
             self.send(200, json.dumps({"ok": True}).encode(), "application/json")
@@ -157,13 +160,17 @@ class Handler(BaseHTTPRequestHandler):
         elif self.headers.get("X-Liberator") != "setup":
             self.send(403, b"Forbidden")
         elif self.path == "/api/vendor/status":
-            status = {"available": True, "login": bool(self.server.allow_vendor_login),
+            status = {"available": True, "login": bool(getattr(self.server, "allow_vendor_login", False)),
                       "exists": paths.ankerctl_profile().is_file()}
             self.send(200, json.dumps(status).encode(), "application/json")
         else:
             listing = {"printers": self.server.registry.listing()}
             self.send(200, json.dumps(listing).encode(), "application/json")
         return True
+
+    def setup_routes(self):
+        """Only servers made by build() opt in to the setup and camera-key routes."""
+        return getattr(self.server, "setup_routes", False) is True
 
     def setup_allowed(self):
         """The setup page's POST checks, as in docker/setup_server.py. Sends 403 and False if not."""
@@ -197,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.setup_allowed():
             return
         signin = self.path == "/api/vendor/login"
-        if signin and not self.server.allow_vendor_login:
+        if signin and not getattr(self.server, "allow_vendor_login", False):
             return self.answer(403, {"error": "Sign-in is off here. Import default.json instead."})
         if signin and getattr(self.server, "modules", None) is None:
             return self.answer(503, {"error": NO_WORKFLOW})
@@ -296,20 +303,21 @@ class Handler(BaseHTTPRequestHandler):
         db = self.server.registry
         pid = body.get("id")
         camera = getattr(self.server, "camera", None)
+        modules = getattr(self.server, "modules", None)
         if self.path == "/printer/broker":
             action = body.get("action")
             if action not in ("start", "stop", "status"):
                 raise ValueError("Unknown broker action.")
             try:
-                result = self.server.broker.action(action, link.target(db, pid), self.server.modules)
+                result = self.server.broker.action(action, link.target(db, pid), modules)
             except (subprocess.SubprocessError, OSError, KeyError, TypeError):
                 raise ValueError("Check Docker Desktop, OpenSSL, the saved M5 and port 8789.")
         elif self.path in ("/printer/camera", "/printer/frame", "/printer/close"):
             target = link.target(db, pid)
             if self.path == "/printer/camera":
-                if not self.server.modules:
+                if not modules:
                     raise ValueError("Prepare the local transport first.")
-                camera.start(target, self.server.modules)
+                camera.start(target, modules)
             result = camera.poll(target, self.path == "/printer/close")
         elif self.path in ("/printer/monitor", "/printer/read", "/printer/disconnect",
                            "/printer/pause", "/printer/resume", "/printer/stop",
@@ -318,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
             feed = self.server.feed
             action = self.path.split("/")[-1]
             if action == "monitor":
-                if not self.server.modules:
+                if not modules:
                     raise ValueError("Prepare the local transport first.")
                 # A reload or a second page joins the monitor that is already running
                 # for the same printer and broker. Nothing new is opened.
@@ -326,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
                            and feed.target == target and feed.source == body.get("source"))
                 if not running:
                     try:
-                        feed.start(target, self.server.modules, body.get("source"))
+                        feed.start(target, modules, body.get("source"))
                     except (KeyError, TypeError, OSError, ImportError):
                         raise ValueError("Check your broker settings, profile and Python dependencies.")
                 action = "read"
@@ -685,10 +693,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
-        if self.path in SETUP_ACTIONS:
-            return self.setup_post()
-        if self.path in VENDOR_ACTIONS:
-            return self.vendor_post()
+        if self.path in SETUP_ACTIONS or self.path in VENDOR_ACTIONS:
+            if not self.setup_routes():
+                return self.send(404, b"Not found")
+            return self.setup_post() if self.path in SETUP_ACTIONS else self.vendor_post()
         if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
@@ -735,6 +743,7 @@ class Handler(BaseHTTPRequestHandler):
 def build(bind="127.0.0.1", port=4472):
     """The app server with its state. Starts no broker and loads no protocol: run() does that."""
     server = ThreadingHTTPServer((bind, port), Handler)
+    server.setup_routes = True
     server.allow_vendor_login = True
     server.registry = link.registry()
     server.job = server.verified = None
