@@ -184,6 +184,15 @@ class Native(unittest.TestCase):
         self.start(manager)
         self.assertIsNotNone(manager.runner.process)
 
+    def test_bundled_missing_protocol_message(self):
+        manager = broker.Manager()
+        with patch.dict("os.environ", {"UNANCHORED_BUNDLED": "1"}):
+            with self.assertRaisesRegex(ValueError, "This build is missing its printer protocol. Reinstall Unanchored."):
+                manager.action("start", ("127.0.0.1", "x"), None)
+        with patch.dict("os.environ", {"UNANCHORED_BUNDLED": "0"}):
+            with self.assertRaisesRegex(ValueError, "Install the workflow dependencies first."):
+                manager.action("start", ("127.0.0.1", "x"), None)
+
     def test_text_files_are_utf8(self):
         """Every text read and write names UTF-8, so a non-ASCII folder works on Windows too."""
         seen = []

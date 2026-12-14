@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import socket
 import sqlite3
@@ -11,9 +12,10 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def start(*args):
+def start(*args, env=None):
     return subprocess.Popen([sys.executable, "tools/serve.py", *args], cwd=ROOT,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env={**os.environ, **(env or {})})
 
 
 def health(port):
@@ -73,6 +75,25 @@ class ServeTests(unittest.TestCase):
                 out, err = proc.communicate(timeout=10)
                 self.assertEqual(out, "")
                 self.assertIn("Local broker unavailable", err)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+
+    def test_bundled_broken_protocol_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "ankerctl"
+            (broken / "cli").mkdir(parents=True)          # a protocol folder with no manifest
+            proc = start("--data", tmp, "--port", "0",
+                         env={"UNANCHORED_BUNDLED": "1", "UNANCHORED_PROTOCOL": str(broken)})
+            try:
+                ready = json.loads(proc.stdout.readline())
+                answer = json.loads(health(ready["port"]).read())
+                self.assertEqual(answer, {"ok": True, "protocol": False})
+                proc.terminate()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(out, "")
+                self.assertIn("Printer protocol unavailable: Protocol folder has no manifest.", err)
             finally:
                 if proc.poll() is None:
                     proc.kill()

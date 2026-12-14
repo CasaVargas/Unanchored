@@ -1,5 +1,8 @@
 from http.client import HTTPConnection
+import contextlib
+import io
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -137,6 +140,66 @@ class AppServer(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn(b"Install UltiMaker Cura", body)
 
+
+    def saved_printer(self):
+        status, body = self.ask("POST", "/api/check", json.dumps({"ip": "192.168.1.10"}), self.setup_headers())
+        status, body = self.ask("POST", "/api/save", json.dumps({"ticket": json.loads(body)["ticket"], "name": "T"}),
+                                self.setup_headers())
+        return json.loads(body)["printers"][0]["id"]
+
+    def test_bundled_health_reports_protocol(self):
+        with mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}):
+            status, body = self.ask("GET", "/health")
+            self.assertEqual((status, json.loads(body)), (200, {"ok": True, "protocol": False}))
+            self.server.modules = object()
+            self.assertEqual(json.loads(self.ask("GET", "/health")[1]), {"ok": True, "protocol": True})
+
+    def test_bundled_missing_protocol_message(self):
+        pid = self.saved_printer()
+        host = f"127.0.0.1:{self.port}"
+        slice_headers = {"Origin": "http://" + host, "X-Liberator": "slice", "Content-Type": "application/json"}
+        login = json.dumps({"email": "a@b.c", "password": "pw", "region": "us"})
+        with mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}):
+            status, body = self.ask("POST", "/api/vendor/login", login, self.setup_headers())
+            self.assertEqual((status, json.loads(body)), (503, {"error": slicer.NO_PROTOCOL}))
+            for path in ("/printer/camera", "/printer/monitor"):
+                status, body = self.ask("POST", path, json.dumps({"id": pid}), slice_headers)
+                self.assertEqual((status, body.decode()), (400, slicer.NO_PROTOCOL), path)
+        self.assertEqual(slicer.NO_PROTOCOL, "This build is missing its printer protocol. Reinstall Unanchored.")
+        status, body = self.ask("POST", "/api/vendor/login", login, self.setup_headers())
+        self.assertEqual(json.loads(body), {"error": "Install the workflow dependencies first."})
+
+
+class Run(unittest.TestCase):
+    """run() with the protocol failing to load: it says why on stderr and still serves."""
+
+    def run_with(self, error):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        registry = setup.Registry(folder / "printer-setup", lambda host: "fixture")
+        broken = mock.MagicMock(side_effect=error)
+        with mock.patch.object(slicer.link, "registry", lambda: registry), \
+                mock.patch.object(slicer.homeassistant, "STORE", folder / "homeassistant.json"), \
+                mock.patch.object(slicer.live, "BROKER", folder / "broker.json"), \
+                mock.patch.object(slicer.link.local, "protocol", broken):
+            server = slicer.build(port=0)
+            server.serve_forever = lambda: None
+            ready, err = [], io.StringIO()
+            with contextlib.redirect_stderr(err):
+                slicer.run(server, ready=ready.append)
+        self.assertEqual(ready, [server.server_port])
+        self.assertIsNone(server.modules)
+        return err.getvalue()
+
+    def test_protocol_failure_is_reported(self):
+        err = self.run_with(slicer.link.local.LocalError("Protocol file changed: cli/mqtt.py"))
+        self.assertIn("Protocol file changed: cli/mqtt.py", err)
+
+    def test_import_failure_names_only_the_module(self):
+        err = self.run_with(ImportError("cannot import name x", name="crcmod", path="/Users/someone/x.py"))
+        self.assertIn("missing module crcmod", err)
+        self.assertNotIn("/Users/someone", err)
 
 class BareServer(unittest.TestCase):
     """A server made from slicer.Handler without build(), as experiments/console_lab.py does."""

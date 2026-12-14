@@ -32,7 +32,8 @@ NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
 SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
 VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
-NO_WORKFLOW = "Install the workflow dependencies first."
+NO_WORKFLOW = broker.NO_WORKFLOW
+NO_PROTOCOL = broker.NO_PROTOCOL
 LIMIT = 32 * 1024 * 1024
 BUSY = threading.Lock()
 
@@ -152,7 +153,10 @@ class Handler(BaseHTTPRequestHandler):
         elif not self.valid():
             self.send(403, b"Forbidden")
         elif self.path == "/health":
-            self.send(200, json.dumps({"ok": True}).encode(), "application/json")
+            health = {"ok": True}
+            if paths.bundled():                 # a packaged build must ship its protocol
+                health["protocol"] = getattr(self.server, "modules", None) is not None
+            self.send(200, json.dumps(health).encode(), "application/json")
         elif self.path == "/setup":
             self.send(200, (ROOT / "docker/setup.html").read_bytes(), "text/html")
         elif self.path == "/preview":
@@ -207,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
         if signin and not getattr(self.server, "allow_vendor_login", False):
             return self.answer(403, {"error": "Sign-in is off here. Import default.json instead."})
         if signin and getattr(self.server, "modules", None) is None:
-            return self.answer(503, {"error": NO_WORKFLOW})
+            return self.answer(503, {"error": broker.no_protocol()})
         try:
             body = self.setup_body(VENDOR_ACTIONS[self.path])
         except OSError:
@@ -229,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
                 backup = vendor_keys.save(body["profile"], target, body.get("replace", False))
                 result = {"saved": True, "printers": count, "backup": backup.name if backup else None}
         except ImportError:
-            return self.answer(503, {"error": NO_WORKFLOW})
+            return self.answer(503, {"error": broker.no_protocol()})
         except vendor_keys.Exists as exc:
             return self.answer(409, {"error": str(exc)})
         except ValueError as exc:
@@ -316,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             target = link.target(db, pid)
             if self.path == "/printer/camera":
                 if not modules:
-                    raise ValueError("Prepare the local transport first.")
+                    raise ValueError(NO_PROTOCOL if paths.bundled() else "Prepare the local transport first.")
                 camera.start(target, modules)
             result = camera.poll(target, self.path == "/printer/close")
         elif self.path in ("/printer/monitor", "/printer/read", "/printer/disconnect",
@@ -327,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             action = self.path.split("/")[-1]
             if action == "monitor":
                 if not modules:
-                    raise ValueError("Prepare the local transport first.")
+                    raise ValueError(NO_PROTOCOL if paths.bundled() else "Prepare the local transport first.")
                 # A reload or a second page joins the monitor that is already running
                 # for the same printer and broker. Nothing new is opened.
                 running = (feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
@@ -779,8 +783,12 @@ def run(server, open_browser=False, ready=None):
         try:
             try:
                 server.modules = stack.enter_context(link.local.protocol())
-            except (ImportError, link.local.LocalError):
+            except ImportError as exc:          # only the module name: the message can hold a full path
                 server.modules = None
+                print(f"Printer protocol unavailable: missing module {exc.name or 'unknown'}.", file=sys.stderr)
+            except link.local.LocalError as exc:  # messages name relative files only
+                server.modules = None
+                print(f"Printer protocol unavailable: {exc}", file=sys.stderr)
             server.broker = broker.Manager()
             if live.BROKER.is_file() and broker.HOME.is_dir() and not (broker.HOME / "disabled").exists():
                 try:

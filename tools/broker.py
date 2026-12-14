@@ -17,6 +17,13 @@ from tools import paths
 HOME = paths.broker_home()
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
+NO_WORKFLOW = "Install the workflow dependencies first."
+NO_PROTOCOL = "This build is missing its printer protocol. Reinstall Unanchored."
+
+
+def no_protocol():
+    """What to say when the printer protocol did not load."""
+    return NO_PROTOCOL if paths.bundled() else NO_WORKFLOW
 
 
 def acls(serial):
@@ -296,7 +303,7 @@ class Manager:
 
     def _action(self, op, target, modules):
         if not modules:
-            raise ValueError("Install the workflow dependencies first.")
+            raise ValueError(no_protocol())
         config, index = live.profile(target[1], modules[0])
         telemetry.profile(config, index, tuple(live.packet.MODELS))
         serial = config["printers"][index]["sn"]
