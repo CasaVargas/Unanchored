@@ -43,6 +43,15 @@ class AccessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             access.load_token(self.tmp, None)
 
+    def test_token_file_not_text(self):
+        path = self.tmp / "access-token"
+        path.write_bytes(b"\xff\xfe" + b"a" * 40)
+        with self.assertRaises(ValueError) as ctx:
+            access.load_token(self.tmp, None)
+        self.assertEqual(str(ctx.exception), access.NOT_TEXT)
+        self.assertNotIsInstance(ctx.exception, UnicodeDecodeError)
+        self.assertEqual(path.read_bytes(), b"\xff\xfe" + b"a" * 40)     # left alone
+
     def test_given_token_wins(self):
         self.assertEqual(access.load_token(self.tmp, "y" * 32), ("y" * 32, "the template"))
         self.assertFalse((self.tmp / "access-token").exists())

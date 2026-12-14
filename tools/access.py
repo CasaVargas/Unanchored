@@ -20,6 +20,7 @@ MIN_LENGTH = 32
 COOKIE = "unanchored_session"
 LIFETIME = 30 * 86400
 TOO_SHORT = "The access token must be at least 32 characters."
+NOT_TEXT = "The access-token file is not text. Delete it to make a new one, or set UNANCHORED_TOKEN."
 MAX_ADDRESSES = 1024
 
 
@@ -35,6 +36,8 @@ def load_token(data, given):
         except FileNotFoundError:
             token = secrets.token_urlsafe(32)
             _write_private(path, token + "\n")
+        except UnicodeDecodeError:
+            raise ValueError(NOT_TEXT) from None
     if len(token) < MIN_LENGTH:
         raise ValueError(TOO_SHORT)
     return token, where
