@@ -122,6 +122,9 @@ no Docker and no Python packages.
 
    Copy `data/` to separate offline media. See [What is preserved](#what-is-preserved).
 
+   Developers can run the whole app from one process with
+   `python3 tools/serve.py` (add `--data DIR` for its state, `--port 0` for a free port).
+
 3. **Check a sliced file before you print it.**
 
        python3 tools/gcode_check.py part.gcode --model m5     # or m5c
