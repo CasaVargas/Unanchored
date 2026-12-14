@@ -146,6 +146,14 @@ class Manager:
     def __init__(self):
         self.relay = None
 
+    def close(self):
+        """Stop and close the relay if one is running."""
+        if self.relay:
+            self.relay.stopping.set()
+            self.relay.shutdown()
+            self.relay.server_close()
+            self.relay = None
+
     def action(self, op, target, modules):
         if not modules:
             raise ValueError("Install the workflow dependencies first.")
@@ -166,11 +174,7 @@ class Manager:
         if not opts.get("managed"):
             raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
         if op == "stop":
-            if self.relay:
-                self.relay.stopping.set()
-                self.relay.shutdown()
-                self.relay.server_close()
-                self.relay = None
+            self.close()
             compose("stop")
             (HOME / "disabled").touch()
             return result

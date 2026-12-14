@@ -294,8 +294,12 @@ The sections below are the step-by-step instructions for each part.
 
 ## Connect, watch and print on a Mac
 
-Double-click **Start-Slicer.command** with Python 3.10+ and UltiMaker Cura
-installed in /Applications (tested with Cura 5.14.1). Leave Terminal open.
+Double-click **Start-Slicer.command** with Python 3.10+. Leave Terminal open.
+Slicing STL files needs UltiMaker Cura in /Applications (tested with Cura
+5.14.1). Without Cura the server still starts and **Slice STL** answers
+"Install UltiMaker Cura to slice here." The printer setup page is also
+served at [/setup](http://127.0.0.1:4472/setup), with the same checks as the
+Docker setup page. Slicing is tested on macOS only.
 At [the local slicer](http://127.0.0.1:4472/) select **Slice STL**, choose a
 trusted STL in millimeters, adjust layer height, line infill and supports,
 then **Slice and preview**. Inspect layers and **Download G-code** before

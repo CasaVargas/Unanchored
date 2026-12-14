@@ -5,6 +5,7 @@ G-code console (tools/console.py), temperature and fan control
 (tools/control.py), home and jog (tools/motion.py), live tuning
 (tools/tuning.py) and bed levelling (tools/levelling.py).
 """
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -14,7 +15,8 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
+from docker import setup_server
+from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
 import os
 import re
 import shutil
@@ -24,11 +26,23 @@ import threading
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
-CURA = Path("/Applications/UltiMaker Cura.app/Contents/Resources")
-ENGINE = CURA / "CuraEngine"
-DEFS = CURA / "share/cura/resources/definitions"
+NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
+NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
+SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
 LIMIT = 32 * 1024 * 1024
 BUSY = threading.Lock()
+
+
+class NoCura(Exception):
+    pass
+
+
+def cura_paths():
+    """(CuraEngine, definitions folder) from paths.cura(), or None when Cura is not installed."""
+    folder = paths.cura()
+    if folder is None:
+        return None
+    return folder / "CuraEngine", folder / "share/cura/resources/definitions"
 
 
 def validate(code):
@@ -63,15 +77,19 @@ def slice_stl(data, height, density, supports):
                     infill_sparse_density=density, infill_line_distance=40 / int(density),
                     infill_line_width=0.4, support_enable=str(supports).lower(),
                     support_angle=50, support_type="everywhere", adhesion_type="skirt")
-    args = [ENGINE, "slice", "-j", DEFS / "fdmprinter.def.json",
-            "-j", DEFS / "ankermake_m5.def.json"]
+    found = cura_paths()
+    if found is None:
+        raise NoCura(NO_CURA)
+    engine, defs = found
+    args = [engine, "slice", "-j", defs / "fdmprinter.def.json",
+            "-j", defs / "ankermake_m5.def.json"]
     for key, value in settings.items():
         args.extend(["-s", f"{key}={value}"])
     with tempfile.TemporaryDirectory() as folder:
         model = Path(folder) / "model.stl"
         output = Path(folder) / "job.gcode"
         model.write_bytes(data)
-        env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=f"{DEFS}:{DEFS.parent / 'extruders'}")
+        env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=os.pathsep.join(map(str, (defs, defs.parent / "extruders"))))
         subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, timeout=120)
@@ -121,7 +139,44 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError):
             self.send(400, b"Upload failed.")
 
+    def setup_get(self):
+        """Health, the setup page, the preview and the saved-printer list. True if handled."""
+        if self.path not in ("/health", "/setup", "/preview", "/api/printers"):
+            return False
+        if not self.valid():
+            self.send(403, b"Forbidden")
+        elif self.path == "/health":
+            self.send(200, json.dumps({"ok": True}).encode(), "application/json")
+        elif self.path == "/setup":
+            self.send(200, (ROOT / "docker/setup.html").read_bytes(), "text/html")
+        elif self.path == "/preview":
+            self.send(200, (ROOT / "Liberator.html").read_bytes(), "text/html")
+        elif self.headers.get("X-Liberator") != "setup":
+            self.send(403, b"Forbidden")
+        else:
+            listing = {"printers": self.server.registry.listing()}
+            self.send(200, json.dumps(listing).encode(), "application/json")
+        return True
+
+    def setup_post(self):
+        """The setup page's actions, with the same checks as docker/setup_server.py."""
+        host = self.headers.get("Host")
+        if (not self.valid() or self.headers.get("Origin") != "http://" + host
+                or self.headers.get("X-Liberator") != "setup"
+                or self.headers.get_content_type() != "application/json"):
+            return self.send(403, b"Forbidden")
+        try:
+            self.connection.settimeout(8)
+            body = setup_server.read_body(self.headers, self.rfile)
+        except OSError:
+            code, answer = 503, setup_server.LAN_ERROR
+        else:
+            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT)
+        self.send(code, json.dumps(answer).encode(), "application/json")
+
     def do_GET(self):
+        if self.setup_get():
+            return
         if self.path == "/api/version":
             if self.slicer_request():
                 self.send(200, json.dumps(uploads.VERSION).encode(), "application/json")
@@ -570,6 +625,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
+        if self.path in SETUP_ACTIONS:
+            return self.setup_post()
         if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
@@ -597,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             token = secrets.token_urlsafe(24)
             self.server.job = (token, code)
             self.send(200, code, token=token)
+        except NoCura as exc:
+            self.send(503, str(exc).encode())
         except motion.Refused as exc:
             self.send(409, str(exc).encode())
         except link.setup.SetupError as exc:
@@ -611,39 +670,42 @@ class Handler(BaseHTTPRequestHandler):
             lock.release()
 
 
-if __name__ == "__main__":
-    if not ENGINE.is_file() or not (DEFS / "ankermake_m5.def.json").is_file():
-        raise SystemExit("Install UltiMaker Cura with the M5 definition in /Applications.")
-    with ThreadingHTTPServer(("127.0.0.1", 4472), Handler) as server:
-        server.registry = link.registry()
-        server.job = server.verified = None
-        url = "http://127.0.0.1:4472/"
-        print("Unanchored slicer at", url, flush=True)
-        server.camera = live.Camera()
-        server.feed = live.Feed()
-        server.notifier = notify.Notifier()
-        server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
-        server.camera.sink = server.timelapse.frame
+def build(bind="127.0.0.1", port=4472):
+    """The app server with its state. Starts no broker and loads no protocol: run() does that."""
+    server = ThreadingHTTPServer((bind, port), Handler)
+    server.allow_vendor_login = True
+    server.registry = link.registry()
+    server.job = server.verified = None
+    server.camera = live.Camera()
+    server.feed = live.Feed()
+    server.notifier = notify.Notifier()
+    server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
+    server.camera.sink = server.timelapse.frame
 
-        server.ledger, server.plan = spools.Ledger(), plan.Plan()
+    server.ledger, server.plan = spools.Ledger(), plan.Plan()
 
-        def told(event, info):
-            if event in ("finished", "stopped", "ended_early"):
-                server.timelapse.stop("Stopped when the print ended.")
-                server.ledger.print_ended(event, info)
-            if event in ("started", "finished", "stopped", "ended_early"):
-                server.plan.print_event(event)
-            return server.notifier.send(event, info)
-        server.tracker = server.feed.watcher = history.Tracker(emit=told)
+    def told(event, info):
+        if event in ("finished", "stopped", "ended_early"):
+            server.timelapse.stop("Stopped when the print ended.")
+            server.ledger.print_ended(event, info)
+        if event in ("started", "finished", "stopped", "ended_early"):
+            server.plan.print_event(event)
+        return server.notifier.send(event, info)
+    server.tracker = server.feed.watcher = history.Tracker(emit=told)
 
-        def seen():
-            feed = server.feed
-            live_now = feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
-            return (feed.current() if live_now else None), server.tracker.current()
-        server.bridge = homeassistant.Bridge(seen)
-        server.bridge.start()               # only publishes if the user turned it on earlier
-        from contextlib import ExitStack
-        with ExitStack() as stack:
+    def seen():
+        feed = server.feed
+        live_now = feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
+        return (feed.current() if live_now else None), server.tracker.current()
+    server.bridge = homeassistant.Bridge(seen)
+    server.bridge.start()               # only publishes if the user turned it on earlier
+    return server
+
+
+def run(server, open_browser=False, ready=None):
+    """Load the protocol, start a saved local broker, then serve until stopped."""
+    with ExitStack() as stack:
+        try:
             try:
                 server.modules = stack.enter_context(link.local.protocol())
             except (ImportError, link.local.LocalError):
@@ -658,5 +720,19 @@ if __name__ == "__main__":
                             break
                 except (ValueError, OSError, KeyError, subprocess.SubprocessError):
                     print("Local broker unavailable. Check Broker setup.")
-            webbrowser.open(url)
+            if ready:
+                ready(server.server_port)
+            if open_browser:
+                webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
             server.serve_forever()
+        finally:
+            if getattr(server, "broker", None):
+                server.broker.close()
+            if getattr(server, "bridge", None):
+                server.bridge.stop()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    run(build(), open_browser=True,
+        ready=lambda p: print("Unanchored at", f"http://127.0.0.1:{p}/", flush=True))
