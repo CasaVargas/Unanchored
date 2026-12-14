@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,30 @@ class ServeTests(unittest.TestCase):
                 proc.wait()
                 proc.stdout.close()
                 proc.stderr.close()
+
+    def test_stdout_is_only_the_ready_line_when_broker_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            (data / "mqtt").mkdir()
+            (data / "broker.json").write_text(json.dumps({"managed": True, "printer": "192.0.2.7"}))
+            (data / "printer-setup").mkdir()
+            with sqlite3.connect(data / "printer-setup" / "printers.sqlite3") as db:
+                db.execute("""CREATE TABLE printers (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL, ip TEXT UNIQUE NOT NULL, checked INTEGER NOT NULL)""")
+                db.execute("INSERT INTO printers VALUES ('p1','f1','Test','192.0.2.7',0)")
+            db.close()
+            proc = start("--data", tmp, "--port", "0")
+            try:
+                ready = json.loads(proc.stdout.readline())
+                health(ready["port"]).read()
+                proc.terminate()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(out, "")
+                self.assertIn("Local broker unavailable", err)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
 
     def test_port_in_use(self):
         with tempfile.TemporaryDirectory() as tmp, socket.socket() as held:

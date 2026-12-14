@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import webbrowser
@@ -719,7 +720,7 @@ def run(server, open_browser=False, ready=None):
                             server.broker.action("start", link.target(server.registry, row["id"]), server.modules)
                             break
                 except (ValueError, OSError, KeyError, subprocess.SubprocessError):
-                    print("Local broker unavailable. Check Broker setup.")
+                    print("Local broker unavailable. Check Broker setup.", file=sys.stderr)
             if ready:
                 ready(server.server_port)
             if open_browser:
