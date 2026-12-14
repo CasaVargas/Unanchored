@@ -49,16 +49,17 @@ controller only.
 6. **Do not fake Moonraker.** Mainsail, Fluidd and Mobileraker need 75 to 106
    RPC methods, Klipper commands and 250 ms status pushes. Mimic the two
    OctoPrint upload routes for slicers and keep Unanchored's own small API.
-7. **Unanchored has no licence, so we take ideas, not code.** Nearly every
-   project here is GPL-3.0 or AGPL-3.0. Protocol facts, endpoint shapes and
-   numbers are safe to reimplement.
+7. **Unanchored is AGPL-3.0-or-later, so code can be reused.** Nearly every
+   project here is GPL-3.0 or AGPL-3.0. Their code may be copied with its
+   copyright and licence notices kept. Protocol facts, endpoint shapes and
+   numbers can be reimplemented freely.
 
 ## Projects surveyed
 
 Activity is the date of the last commit on the default branch, read on
-2026-12-13. "Ideas only" means code may not be copied while Unanchored has no
-licence. If Unanchored adopts AGPL-3.0 it could take code from every GPL, LGPL
-and AGPL project below.
+2026-12-13. "Ideas only" was the rule when this survey was written.
+Since 2026-12-14 Unanchored is AGPL-3.0-or-later, so it can take
+code from every GPL, LGPL and AGPL project below, keeping their notices.
 
 ### AnkerMake-specific
 
