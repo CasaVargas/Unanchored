@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unanchored · Sign in</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #0e1013;
+        color: #f5f6f8;
+        font:
+          15px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Arial,
+          sans-serif;
+        --mint: #70e6bb;
+        --muted: #adb4bf;
+        --line: #30343b;
+      }
+      main {
+        width: min(440px, 92%);
+        padding: 36px 34px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: #191c21;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: -0.8px;
+      }
+      .brand svg {
+        width: 30px;
+        color: var(--mint);
+      }
+      h1,
+      p {
+        margin: 0;
+      }
+      h1 {
+        margin-top: 28px;
+        font-size: 26px;
+        letter-spacing: -0.8px;
+      }
+      p {
+        margin-top: 9px;
+        color: var(--muted);
+        line-height: 1.58;
+      }
+      label {
+        display: block;
+        margin: 25px 0 9px;
+        font-weight: 550;
+        font-size: 14px;
+      }
+      button,
+      input {
+        font: inherit;
+        border: 1px solid #3b414a;
+        border-radius: 11px;
+        padding: 13px 16px;
+        color: inherit;
+        background: #24282f;
+      }
+      input {
+        display: block;
+        width: 100%;
+        background: #111418;
+        color: white;
+        font-size: 17px;
+      }
+      button {
+        margin-top: 18px;
+        width: 100%;
+        cursor: pointer;
+        font-weight: 550;
+        font-size: 14px;
+        color: #0f271f;
+        background: var(--mint);
+        border-color: transparent;
+      }
+      button:hover {
+        background: #95f4d2;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--mint);
+        outline-offset: 3px;
+      }
+      .error {
+        color: #ffb689;
+        margin-top: 12px;
+        line-height: 1.5;
+      }
+      .error:empty {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <svg viewBox="0 0 34 37" aria-hidden="true">
+          <path fill="currentColor" d="M17 1 33 9 17 17 1 9Z" />
+          <path fill="currentColor" opacity=".78" d="M1 14 17 22 33 14V20L17 28 1 20Z" />
+        </svg>
+        Unanchored
+      </div>
+      <h1>Sign in</h1>
+      <p>
+        Find it in access-token in your Unanchored appdata folder, or in the
+        template.
+      </p>
+      <form id="form">
+        <label for="token">Access token</label>
+        <input
+          id="token"
+          name="token"
+          type="password"
+          autocomplete="current-password"
+          autofocus
+          required
+        />
+        <button id="go" type="submit">Sign in</button>
+        <div id="error" class="error" role="alert"></div>
+      </form>
+    </main>
+    <script>
+      const form = document.getElementById("form");
+      const field = document.getElementById("token");
+      const go = document.getElementById("go");
+      const error = document.getElementById("error");
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        error.textContent = "";
+        go.disabled = true;
+        try {
+          const response = await fetch("/signin", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Liberator": "signin",
+            },
+            body: JSON.stringify({ token: field.value }),
+          });
+          field.value = "";
+          if (response.status === 200) {
+            location.href = "/";
+            return;
+          }
+          let text = "Could not sign in.";
+          try {
+            const body = await response.json();
+            if (body && typeof body.error === "string") text = body.error;
+          } catch (e) {}
+          error.textContent = text;
+        } catch (e) {
+          error.textContent = "Could not reach Unanchored.";
+        }
+        go.disabled = false;
+        field.focus();
+      });
+    </script>
+  </body>
+</html>

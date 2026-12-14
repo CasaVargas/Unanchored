@@ -1,6 +1,9 @@
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch
@@ -11,7 +14,12 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-class Vendored(TestCase):
+LICENSE_TEXT = "GNU GENERAL PUBLIC LICENSE\nVersion 3\n"
+
+
+class Fixture:
+    extra = {"LICENSE": LICENSE_TEXT}
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -19,7 +27,7 @@ class Vendored(TestCase):
         repo = self.tmp / "repo"
         for name, text in {"cli/__init__.py": "", "libflagship/__init__.py": "",
                            "libflagship/pppp.py": "X = 1\n", "libflagship/ppppapi.py": "Y = 2\n",
-                           "ssl/ankermake-mqtt.crt": "cert\n"}.items():
+                           "ssl/ankermake-mqtt.crt": "cert\n", **self.extra}.items():
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text(text)
         git("-C", str(repo), "init", "-q")
@@ -37,6 +45,8 @@ class Vendored(TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(patch.stopall)
 
+
+class Vendored(Fixture, TestCase):
     def built(self):
         vp.build(self.snap, self.out, self.lock)
 
@@ -49,6 +59,15 @@ class Vendored(TestCase):
         self.assertEqual(len(names), 5)
         self.assertIn("ssl/ankermake-mqtt.crt", names)
         vp.verify(self.out, self.sha)
+
+    def test_build_output_readable_by_all(self):
+        self.built()
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o755)
+
+    def test_notices_output_readable_by_all(self):
+        out = self.tmp / "notices"
+        vp.notices(self.snap, out, self.lock)
+        self.assertEqual(out.stat().st_mode & 0o777, 0o755)
 
     def test_build_refuses_existing_out(self):
         self.built()
@@ -96,6 +115,43 @@ class Vendored(TestCase):
         with self.assertRaises(local.LocalError):
             vp.verify(self.out, self.sha)
 
+    def verify_cli(self):
+        lock_root = self.tmp / "cliroot"
+        lock_root.mkdir()
+        (lock_root / "sources.lock.json").write_text('{"sources": {"%s": "%s"}}' % (local.REPO, self.sha))
+        patch.object(vp.paths, "ROOT", lock_root).start()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            vp.main(["verify", "--folder", str(self.out)])
+        return out.getvalue()
+
+    def test_verify_cli_passes_good_folder(self):
+        self.built()
+        self.assertEqual(self.verify_cli(), f"Verified {self.out}\n")
+
+    def test_verify_cli_fails_changed_byte(self):
+        self.built()
+        with (self.out / "libflagship/pppp.py").open("ab") as f:
+            f.write(b" ")
+        with self.assertRaises(SystemExit) as raised:
+            self.verify_cli()
+        self.assertTrue(str(raised.exception.code).startswith("Cannot verify: Protocol file changed"))
+
+    def test_verify_cli_fails_missing_folder(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.verify_cli()
+        self.assertEqual(raised.exception.code, "Cannot verify: Protocol folder has no manifest.")
+
+    def test_verify_cli_exit_code_nonzero(self):
+        self.built()
+        with (self.out / "libflagship/pppp.py").open("ab") as f:
+            f.write(b" ")
+        run = subprocess.run([sys.executable, "tools/vendor_protocol.py", "verify", "--folder", str(self.out)],
+                             cwd=vp.paths.ROOT, capture_output=True, text=True,
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Cannot verify:", run.stderr)
+
     def use(self):
         lock_root = self.tmp / "lockroot"
         lock_root.mkdir()
@@ -120,3 +176,39 @@ class Vendored(TestCase):
         self.use()
         with self.assertRaises(local.LocalError), local.protocol():
             pass
+
+
+    def test_notices_written(self):
+        out = self.tmp / "notices"
+        written = vp.notices(self.snap, out, self.lock)
+        self.assertEqual([p.name for p in written], ["ankerctl-LICENSE.txt", "ankerctl-SOURCE.txt"])
+        self.assertEqual((out / "ankerctl-LICENSE.txt").read_text(), LICENSE_TEXT)
+        source = (out / "ankerctl-SOURCE.txt").read_text()
+        self.assertIn(self.sha, source)
+        self.assertIn(local.REPO, source)
+        self.assertIn("This copy of ankerctl is GPL-3.0. Its source is at the commit above.", source)
+
+    def test_notices_refuse_existing_out(self):
+        out = self.tmp / "notices"
+        out.mkdir()
+        with self.assertRaises(local.LocalError):
+            vp.notices(self.snap, out, self.lock)
+
+
+class NoLicense(Fixture, TestCase):
+    extra = {}
+
+    def test_notices_need_license(self):
+        out = self.tmp / "notices"
+        with self.assertRaises(local.LocalError):
+            vp.notices(self.snap, out, self.lock)
+        self.assertFalse(out.exists())
+
+
+class CopyingOnly(Fixture, TestCase):
+    extra = {"COPYING": "copying text\n"}
+
+    def test_notices_fall_back_to_copying(self):
+        out = self.tmp / "notices"
+        vp.notices(self.snap, out, self.lock)
+        self.assertEqual((out / "ankerctl-LICENSE.txt").read_text(), "copying text\n")

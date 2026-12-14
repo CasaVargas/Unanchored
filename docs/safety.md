@@ -108,10 +108,29 @@ a print ends.
 
 ## Where the server listens
 
-The core still binds to loopback only, in every mode, including the packaged
-core from `tools/serve.py`. The native apps work adds no LAN binding yet.
-Part 2 adds a `--lan` mode for the Unraid container. That is the one planned
-exception. It is not built and not tested.
+The core binds to loopback only, in every mode, including the packaged core
+from `tools/serve.py`. The one deliberate exception is `--lan`, used by the
+Unraid container. It is off unless you pass the flag. It has only been tested
+in unit tests, not on an Unraid server. [unraid.md](unraid.md) is the user
+guide. The rules:
+
+- LAN mode needs `UNANCHORED_HOSTS` and an access token of at least 32 characters.
+- The token is generated into `<data>/access-token` (mode 0600) if absent.
+  Logs say where, never the token.
+- Every page and route needs a session, except `/health`, the sign-in page
+  `/signin` and its `POST /signin`, and the two upload-host routes
+  `/api/version` and `POST /api/files/local`. Sign-in trades the token for an
+  HttpOnly, SameSite=Strict cookie.
+- The upload-host routes need their API key instead and never need the cookie.
+- The Host header must be a listed name or `127.0.0.1`. Other names get 403.
+- Dashboard routes keep their Origin and X-Liberator checks.
+- Sign-in failures are limited per client address. There is no permanent lockout.
+- `X-Forwarded-For` is never trusted.
+- Vendor sign-in is off, so a vendor password never crosses the network.
+  Camera keys can only be imported. The vendor MQTT source in Monitor, if
+  chosen, still connects to the vendor's server.
+- Nothing starts, pauses or stops a print without a confirmed user action, as
+  everywhere else.
 
 ## The simulator
 

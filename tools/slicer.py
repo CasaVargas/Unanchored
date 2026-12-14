@@ -16,7 +16,7 @@ if __package__:
 else:
     import printer_link as link
 from docker import setup_server
-from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
+from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
@@ -28,10 +28,15 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
 NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
+LAN_ERROR = {"error": "LAN unavailable. Check this computer's network and the printer's address."}
 NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
 SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
 VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
+OPEN = {("GET", "/health"), ("GET", "/signin"), ("POST", "/signin"),
+        ("GET", "/api/version"), ("POST", "/api/files/local")}   # upload-host routes keep their API key
+PAGES = ("/", "/setup", "/preview")
+UNLISTED = b"Add this address to UNANCHORED_HOSTS."
 NO_WORKFLOW = broker.NO_WORKFLOW
 NO_PROTOCOL = broker.NO_PROTOCOL
 LIMIT = 32 * 1024 * 1024
@@ -106,7 +111,13 @@ def slice_stl(data, height, density, supports):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, data, mime="text/plain", token=None):
+    timeout = 20        # seconds to send a request; an idle LAN client cannot hold a thread
+    server_version, sys_version = "Unanchored", ""      # no Python version in the Server header
+
+    def version_string(self):
+        return self.server_version
+
+    def send(self, status, data, mime="text/plain", token=None, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -115,11 +126,31 @@ class Handler(BaseHTTPRequestHandler):
                          "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
         if token:
             self.send_header("X-Job", token)
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(data)
 
+    def lan(self):
+        """LAN mode is on. Checked by identity: a session table may be empty and still on."""
+        return getattr(self.server, "lan", None) is not None
+
     def valid(self):
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        """The Host header is one the server answers to. Bare servers allow loopback only."""
+        hosts = getattr(self.server, "hosts", None)
+        if hosts is None:
+            hosts = {f"127.0.0.1:{self.server.server_port}"}
+        return (self.headers.get("Host") or "").lower() in hosts
+
+    def same_origin(self):
+        """The Origin header names the same site as Host. https counts only in LAN mode."""
+        host, origin = self.headers.get("Host"), self.headers.get("Origin")
+        if host is None or origin is None:
+            return False
+        host, origin = host.lower(), origin.lower()
+        if origin == "http://" + host:
+            return True
+        return self.lan() and origin == "https://" + host
 
     def slicer_request(self):
         """An upload-host request from a slicer: right Host, no browser Origin, the API key."""
@@ -178,8 +209,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup_allowed(self):
         """The setup page's POST checks, as in docker/setup_server.py. Sends 403 and False if not."""
-        host = self.headers.get("Host")
-        if (not self.valid() or self.headers.get("Origin") != "http://" + host
+        if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "setup"
                 or self.headers.get_content_type() != "application/json"):
             self.send(403, b"Forbidden")
@@ -198,9 +228,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.setup_body()
         except OSError:
-            code, answer = 503, setup_server.LAN_ERROR
+            code, answer = 503, dict(LAN_ERROR)
         else:
-            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT)
+            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT, LAN_ERROR)
         self.send(code, json.dumps(answer).encode(), "application/json")
 
     def vendor_post(self):
@@ -245,7 +275,72 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, code, data):
         self.send(code, json.dumps(data).encode(), "application/json")
 
+    def gate(self):
+        """LAN mode only: a listed Host, then a session or an open route. Sends the refusal and False."""
+        if not self.lan():
+            return True
+        if not self.valid():
+            self.send(403, UNLISTED)
+            return False
+        if (self.command, self.path) in OPEN:
+            return True
+        cookies = self.headers.get_all("Cookie") or []
+        if any(self.server.lan.valid(v) for header in cookies for v in access.sessions_from(header)):
+            return True
+        if self.command == "GET" and self.path in PAGES:
+            self.send_response(303)
+            self.send_header("Location", "/signin")
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        else:
+            self.answer(401, {"error": "Sign in first."})
+        return False
+
+    def signin_allowed(self):
+        """The sign-in page's POST checks. Sends 403 and False if not."""
+        if (not self.valid() or not self.same_origin()
+                or self.headers.get("X-Liberator") != "signin"
+                or self.headers.get_content_type() != "application/json"):
+            self.send(403, b"Forbidden")
+            return False
+        return True
+
+    def signin(self):
+        """Trade the access token for a session cookie. Failures count per client address."""
+        if not self.signin_allowed():
+            return
+        address, limiter = self.client_address[0], self.server.limiter
+        if limiter.blocked(address):
+            return self.answer(429, {"error": "Too many tries. Wait a minute."})
+        try:
+            body = self.setup_body(512)
+        except OSError:
+            body = None
+        given = body.get("token") if isinstance(body, dict) else None
+        if not isinstance(given, str):
+            limiter.failed(address)
+            return self.answer(400, {"error": "Check your input."})
+        if not access.check(given, self.server.token):
+            limiter.failed(address)
+            return self.answer(401, {"error": "Wrong token."})
+        limiter.succeeded(address)
+        self.send(200, b'{"ok": true}', "application/json", cookie=access.cookie(self.server.lan.create()))
+
+    def signout(self):
+        """Drop this browser's session and clear its cookie."""
+        if not self.signin_allowed():
+            return
+        for header in self.headers.get_all("Cookie") or []:
+            for value in access.sessions_from(header):
+                self.server.lan.drop(value)
+        self.send(200, b'{"ok": true}', "application/json", cookie=access.cookie(""))
+
     def do_GET(self):
+        if not self.gate():
+            return
+        if self.path == "/signin" and self.lan():
+            return self.send(200, (ROOT / "docker/signin.html").read_bytes(), "text/html")
         if self.setup_get():
             return
         if self.path == "/api/version":
@@ -315,7 +410,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = self.server.broker.action(action, link.target(db, pid), modules)
             except (subprocess.SubprocessError, OSError, KeyError, TypeError):
-                raise ValueError("Check Docker Desktop, OpenSSL, the saved M5 and port 8789.")
+                runner = getattr(self.server.broker, "runner", None)
+                hint = getattr(runner, "hint", None) or "Check the broker logs, the saved M5 and port 8789."
+                raise ValueError(hint)
         elif self.path in ("/printer/camera", "/printer/frame", "/printer/close"):
             target = link.target(db, pid)
             if self.path == "/printer/camera":
@@ -619,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "save":
                     path = profile_edit.save(lib, body.get("family"), body["kind"], body.get("name"),
                                              body.get("parent"), body.get("changes"), body.get("model") or "m5")
-                    result = {"saved": path.name, "folder": "data/profiles/mine"}
+                    result = {"saved": path.name, "folder": "your Unanchored data folder (profiles/mine)"}
                 elif action == "export":
                     kind, form = body["kind"], body.get("format")
                     if form == "prusa":
@@ -630,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
                         path = profile_edit.export_orca_printer(body.get("name"))
                     else:
                         raise ValueError("OrcaSlicer exports are for filament and printer presets.")
-                    result = {"exported": path.name, "folder": "data/exports"}
+                    result = {"exported": path.name, "folder": "your Unanchored data folder (exports)"}
                 elif action == "list":
                     result = {"names": lib.names()[body["kind"]], "notes": lib.notes[:20], "mine": mine}
                 elif action == "resolve":
@@ -651,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/printer/uploads":
             action = body.get("action") or "list"
             if action == "key":
-                result = {"key": uploads.key(), "host": f"127.0.0.1:{self.server.server_port}"}
+                result = {"key": uploads.key(), "host": self.headers.get("Host")}
             elif action == "open":
                 return self.send(200, uploads.read(body.get("name")))
             elif action == "delete":
@@ -695,13 +792,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps(result).encode(), "application/json")
 
     def do_POST(self):
+        if not self.gate():
+            return
+        if self.path in ("/signin", "/signout") and self.lan():
+            return self.signin() if self.path == "/signin" else self.signout()
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
         if self.path in SETUP_ACTIONS or self.path in VENDOR_ACTIONS:
             if not self.setup_routes():
                 return self.send(404, b"Not found")
             return self.setup_post() if self.path in SETUP_ACTIONS else self.vendor_post()
-        if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
+        if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
         match = re.fullmatch(r"/slice/(0\.16|0\.20|0\.24)/(10|15|20|25)/(on|off)", self.path)
@@ -715,7 +816,9 @@ class Handler(BaseHTTPRequestHandler):
                            "/printer/history", "/printer/notify", "/printer/timelapse",
                            "/printer/spools", "/printer/plan", "/printer/homeassistant")
         lock = threading.Lock() if self.path in independent else BUSY
-        if not lock.acquire(False):
+        # The reply goes out before release, so a client's next call can arrive first.
+        # Wait briefly for that. A long slice still gets 409. Nothing is sent twice.
+        if not lock.acquire(timeout=0.5):
             return self.send(409, b"Another slice is running.")
         try:
             self.connection.settimeout(30)
@@ -747,6 +850,7 @@ class Handler(BaseHTTPRequestHandler):
 def build(bind="127.0.0.1", port=4472):
     """The app server with its state. Starts no broker and loads no protocol: run() does that."""
     server = ThreadingHTTPServer((bind, port), Handler)
+    server.hosts = {f"127.0.0.1:{server.server_port}"}
     server.setup_routes = True
     server.allow_vendor_login = True
     server.registry = link.registry()
@@ -777,10 +881,37 @@ def build(bind="127.0.0.1", port=4472):
     return server
 
 
+def enable_lan(server, token, names):
+    """Turn on LAN mode: sessions, the sign-in limiter, the token and the extra Host names.
+
+    Names compare without case. A pasted URL is cut to its host and port.
+    IPv6 literals must be in brackets. Camera keys can only be imported here:
+    the vendor sign-in stays off.
+    """
+    server.lan = access.Sessions()
+    server.limiter = access.Limiter()
+    server.token = token
+    server.allow_vendor_login = False
+    for name in filter(None, map(host_name, names)):
+        server.hosts.update({name, f"{name}:{server.server_port}"})
+
+
+def host_name(entry):
+    """One UNANCHORED_HOSTS entry as the browser sends it: no scheme, no path, lower case."""
+    name = entry.strip()
+    for scheme in ("http://", "https://"):
+        if name.lower().startswith(scheme):
+            name = name[len(scheme):]
+    return name.split("/", 1)[0].strip().lower()
+
+
 def run(server, open_browser=False, ready=None):
     """Load the protocol, start a saved local broker, then serve until stopped."""
     with ExitStack() as stack:
         try:
+            address = server.server_address[0]
+            if address != "127.0.0.1" and getattr(server, "lan", None) is None:
+                raise RuntimeError(f"Refusing to serve on {address} without LAN mode.")
             try:
                 server.modules = stack.enter_context(link.local.protocol())
             except ImportError as exc:          # only the module name: the message can hold a full path

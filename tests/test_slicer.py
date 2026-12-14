@@ -170,6 +170,38 @@ class AppServer(unittest.TestCase):
         self.assertEqual(json.loads(body), {"error": "Install the workflow dependencies first."})
 
 
+class Hosts(AppServer):
+    """The Host and Origin checks live in one place."""
+
+    def test_hosts_set_after_bind(self):
+        self.assertEqual(self.server.hosts, {f"127.0.0.1:{self.port}"})
+
+    def test_extra_host_accepted(self):
+        self.server.hosts.add("tower.local:%d" % self.port)
+        status, _ = self.ask("GET", "/health", headers={"Host": "tower.local:%d" % self.port})
+        self.assertEqual(status, 200)
+        status, _ = self.ask("GET", "/health", headers={"Host": "other:%d" % self.port})
+        self.assertEqual(status, 403)
+
+    def test_https_origin_refused_without_lan(self):
+        headers = self.setup_headers()
+        headers["Origin"] = f"https://127.0.0.1:{self.port}"
+        status, _ = self.ask("POST", "/api/check", "{}", headers)
+        self.assertEqual(status, 403)
+
+    def test_bare_server_still_loopback(self):
+        server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        server.modules = True
+        port = server.server_port
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/health", headers={"Host": f"127.0.0.1:{port}"})
+        self.assertEqual(conn.getresponse().status, 200)
+
+
 class Run(unittest.TestCase):
     """run() with the protocol failing to load: it says why on stderr and still serves."""
 
@@ -235,3 +267,17 @@ class BareServer(unittest.TestCase):
     def test_health_still_answers(self):
         status, body = self.ask("GET", "/health")
         self.assertEqual((status, json.loads(body)["ok"]), (200, True))
+
+class CoreText(unittest.TestCase):
+    def test_no_docker_desktop_in_core_text(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("tools/slicer.py", "Liberator.html"):
+            self.assertNotIn("Docker Desktop", (root / name).read_text(encoding="utf-8"), name)
+
+    def test_no_checkout_folder_names_in_core_text(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("tools/slicer.py", "Liberator.html"):
+            text = (root / name).read_text(encoding="utf-8")
+            self.assertNotIn("data/profiles/mine", text, name)
+            self.assertNotIn("data/exports", text, name)
+

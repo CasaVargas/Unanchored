@@ -151,7 +151,8 @@ No command is queued for retry. A sent request does not confirm a state change.
 ### Managed Mosquitto on macOS
 
 From Start-Slicer.command choose the saved M5, **Broker setup** and
-**Start broker**. Leave Docker Desktop and the Mac launcher running.
+**Start broker**. Leave the Mac launcher running. See
+[Local broker](local.md#local-broker) for what the managed broker needs.
 The private CA and TLS material live under
 `~/Library/Application Support/Liberator/mqtt`. The launcher creates
 `data/broker.json` and leaves existing manual configurations alone.

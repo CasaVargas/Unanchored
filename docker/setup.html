@@ -1002,6 +1002,12 @@
       </div>
     </dialog>
     <script>
+      // LAN mode: a signed-out request gets 401. Send the browser to the sign-in page.
+      window.fetch = ((send) => async (...args) => {
+        const response = await send(...args);
+        if (response.status === 401) location.href = "/signin";
+        return response;
+      })(window.fetch.bind(window));
       const $ = (id) => document.getElementById(id);
       let ticket,
         items = [],
@@ -1037,7 +1043,7 @@
         const result = await r.json();
         if (!r.ok)
           throw Error(
-            result.error || "Open this page from http://127.0.0.1:4471.",
+            result.error || "Open this page from the address Unanchored printed when it started.",
           );
         return result;
       }

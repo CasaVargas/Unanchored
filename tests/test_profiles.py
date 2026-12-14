@@ -357,7 +357,7 @@ class EditRoute(Route):
         base = dict(source="dropped", kind="filament")
         status, got = self.post(action="save", family="orca", name="Mine", parent="Child",
                                 changes={"nozzle_temperature": "212"}, model="m5", **base)
-        self.assertEqual((status, got), (200, {"saved": "Mine.json", "folder": "data/profiles/mine"}))
+        self.assertEqual((status, got), (200, {"saved": "Mine.json", "folder": "your Unanchored data folder (profiles/mine)"}))
         status, got = self.post(action="list", **base)
         self.assertEqual((got["names"], got["mine"]), (["Base", "Child", "Mine"], {"orca": ["Mine"], "prusa": []}))
         status, got = self.post(action="resolve", name="Mine", **base)
@@ -367,7 +367,7 @@ class EditRoute(Route):
         self.assertEqual(self.post(action="save", family="orca", name="Mine", changes={"nozzle_temperature": "400"},
                                    **base)[0], 400)
         self.assertEqual(self.post(action="export", format="orca", name="Mine", **base),
-                         (200, {"exported": "Mine.orca_filament", "folder": "data/exports"}))
+                         (200, {"exported": "Mine.orca_filament", "folder": "your Unanchored data folder (exports)"}))
         self.assertTrue((root / "data/exports/Mine.orca_filament").is_file())
         self.assertEqual(self.post(action="export", format="orca", name="Child", **base)[0], 400)
         self.assertEqual(self.post(action="export", format="prusa", **base)[0], 400)

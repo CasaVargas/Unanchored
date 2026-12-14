@@ -150,11 +150,11 @@ class ServeTests(unittest.TestCase):
             self.assertIn(f"Could not start: check the data folder {data} is writable.", err)
             self.assertNotIn("in use", err)
 
-    def main_with(self, error):
+    def main_with(self, error, bundled=""):
         from tools import serve, slicer
         err = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp}), \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp, "UNANCHORED_BUNDLED": bundled}), \
                 mock.patch.object(slicer, "build", side_effect=error), contextlib.redirect_stderr(err):
             code = serve.main(["--port", "4999"])
             folder = tmp
@@ -168,6 +168,29 @@ class ServeTests(unittest.TestCase):
         code, err, folder = self.main_with(PermissionError(errno.EACCES, "denied", "/secret/path"))
         self.assertEqual(code, 1)
         self.assertEqual(err.strip(), f"Could not start: check the data folder {Path(folder).absolute()} is writable.")
+
+    def test_bundled_unwritable_names_container_user(self):
+        code, err, folder = self.main_with(PermissionError(errno.EACCES, "denied"), bundled="1")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f"Could not start: check the data folder {Path(folder).absolute()} is writable."
+                                      " The container runs as user 99:100.")
+
+    def test_lan_token_leaves_environment(self):
+        """Children (session child, FFmpeg, Mosquitto) must not inherit the access token."""
+        from tools import serve, slicer
+        token = "e" * 40
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp, "UNANCHORED_TOKEN": token,
+                                             "UNANCHORED_HOSTS": "tower.local"}), \
+                mock.patch.object(slicer, "build") as build, mock.patch.object(slicer, "run") as run, \
+                mock.patch.object(slicer, "enable_lan") as enable, mock.patch.object(serve.signal, "signal"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(serve.main(["--lan", "--port", "0"]), 0)
+            self.assertFalse("UNANCHORED_TOKEN" in os.environ, "token left in the environment")
+            self.assertFalse((Path(tmp) / "access-token").exists())
+        enable.assert_called_once_with(build.return_value, token, ["tower.local"])
+        run.assert_called_once()
+        self.assertFalse(token in err.getvalue(), "token in stderr")
 
     def test_lan_bind_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

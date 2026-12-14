@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Run the whole app on loopback from one process. Used by the desktop app and the container."""
+"""Run the whole app from one process. Used by the desktop app and the container.
+
+Loopback only, unless --lan. LAN mode is for the container: it listens on
+every interface and needs a session from the access token, except for
+/health, the sign-in page and the upload-host routes (which need their API key).
+"""
 import argparse
 import errno
 import json
@@ -16,27 +21,58 @@ sys.path.insert(0, str(ROOT))
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    try:
+        port = int(os.environ.get("UNANCHORED_PORT", 4472))
+    except ValueError:
+        parser.error("UNANCHORED_PORT must be a number.")
     parser.add_argument("--data", help="Directory for app state (sets UNANCHORED_DATA).")
-    parser.add_argument("--bind", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=4472, help="0 picks a free port.")
+    parser.add_argument("--bind", default=None, help="Only 127.0.0.1, unless --lan.")
+    parser.add_argument("--port", type=int, default=port,
+                        help="0 picks a free port. Default: UNANCHORED_PORT or 4472.")
     parser.add_argument("--open", action="store_true", help="Open the browser.")
+    parser.add_argument("--lan", action="store_true",
+                        help="Listen on the network. Needs UNANCHORED_HOSTS and an access token.")
     args = parser.parse_args(argv)
-    if args.bind != "127.0.0.1":
+    if args.lan:
+        bind = args.bind or "0.0.0.0"
+    elif args.bind not in (None, "127.0.0.1"):
         print("Only 127.0.0.1 is allowed.", file=sys.stderr)
         return 2
+    else:
+        bind = "127.0.0.1"
     if args.data:
         os.environ["UNANCHORED_DATA"] = str(Path(args.data).expanduser())
-    from tools import slicer  # after the env var: modules read paths at import
+    from tools import access, paths, slicer  # after the env var: modules read paths at import
+
+    def unwritable():
+        hint = " The container runs as user 99:100." if paths.bundled() else ""
+        print(f"Could not start: check the data folder {paths.data_dir()} is writable.{hint}", file=sys.stderr)
+        return 1
+
+    if args.lan:
+        names = [n for n in map(slicer.host_name, os.environ.get("UNANCHORED_HOSTS", "").split(",")) if n]
+        if not names:
+            print("Set UNANCHORED_HOSTS to the names and addresses you use to open Unanchored.", file=sys.stderr)
+            return 2
+        try:
+            # Popped, so child processes (session child, FFmpeg, Mosquitto) never inherit it.
+            token, where = access.load_token(paths.data_dir(), os.environ.pop("UNANCHORED_TOKEN", None))
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        except OSError:
+            return unwritable()
 
     try:
-        server = slicer.build(bind=args.bind, port=args.port)
+        server = slicer.build(bind=bind, port=args.port)
     except OSError as exc:
         if exc.errno in IN_USE or getattr(exc, "winerror", None) in IN_USE:
             print(f"Port {args.port} is in use. Is Unanchored already running?", file=sys.stderr)
-        else:
-            from tools import paths
-            print(f"Could not start: check the data folder {paths.data_dir()} is writable.", file=sys.stderr)
-        return 1
+            return 1
+        return unwritable()
+    if args.lan:
+        slicer.enable_lan(server, token, names)
+        print(f"LAN mode. The access token is in {where}.", file=sys.stderr, flush=True)
 
     def stop(signum, frame):
         # shutdown() blocks until serve_forever returns, so never call it on this thread.
