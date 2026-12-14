@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the whole app on loopback from one process. Used by the desktop app and the container."""
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import sys
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
+IN_USE = {errno.EADDRINUSE, 10048}      # 10048 is WSAEADDRINUSE on Windows
 sys.path.insert(0, str(ROOT))
 
 
@@ -28,8 +30,12 @@ def main(argv=None):
 
     try:
         server = slicer.build(bind=args.bind, port=args.port)
-    except OSError:
-        print(f"Port {args.port} is in use. Is Unanchored already running?", file=sys.stderr)
+    except OSError as exc:
+        if exc.errno in IN_USE or getattr(exc, "winerror", None) in IN_USE:
+            print(f"Port {args.port} is in use. Is Unanchored already running?", file=sys.stderr)
+        else:
+            from tools import paths
+            print(f"Could not start: check the data folder {paths.data_dir()} is writable.", file=sys.stderr)
         return 1
 
     def stop(signum, frame):

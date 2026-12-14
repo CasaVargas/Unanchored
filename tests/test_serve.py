@@ -1,3 +1,6 @@
+import contextlib
+import errno
+import io
 import json
 import os
 from pathlib import Path
@@ -7,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +134,40 @@ class ServeTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             self.assertNotIn("ready", out)
             self.assertIn("in use", err)
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "POSIX modes, not root")
+    def test_unwritable_data_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir(mode=0o500)
+            try:
+                proc = start("--data", str(data), "--port", "0")
+                out, err = proc.communicate(timeout=30)
+            finally:
+                data.chmod(0o700)
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("ready", out)
+            self.assertIn(f"Could not start: check the data folder {data} is writable.", err)
+            self.assertNotIn("in use", err)
+
+    def main_with(self, error):
+        from tools import serve, slicer
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp}), \
+                mock.patch.object(slicer, "build", side_effect=error), contextlib.redirect_stderr(err):
+            code = serve.main(["--port", "4999"])
+            folder = tmp
+        return code, err.getvalue(), folder
+
+    def test_only_address_in_use_means_port_in_use(self):
+        for number in (errno.EADDRINUSE, 10048):
+            code, err, _ = self.main_with(OSError(number, "busy"))
+            self.assertEqual(code, 1)
+            self.assertEqual(err.strip(), "Port 4999 is in use. Is Unanchored already running?")
+        code, err, folder = self.main_with(PermissionError(errno.EACCES, "denied", "/secret/path"))
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f"Could not start: check the data folder {Path(folder).absolute()} is writable.")
 
     def test_lan_bind_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
