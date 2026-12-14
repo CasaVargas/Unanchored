@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def start(*args, env=None):
+    """serve.py as the apps run it. Bundled, so it never seeds the registry from Docker."""
     return subprocess.Popen([sys.executable, "tools/serve.py", *args], cwd=ROOT,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            env={**os.environ, **(env or {})})
+                            env={**os.environ, "UNANCHORED_BUNDLED": "1", **(env or {})})
 
 
 def health(port):
@@ -98,6 +99,27 @@ class ServeTests(unittest.TestCase):
                 if proc.poll() is None:
                     proc.kill()
                     proc.communicate()
+
+    def test_never_calls_docker(self):
+        # Unbundled, an empty registry is seeded from the Docker volume. Tests run bundled.
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, marker = Path(tmp) / "bin", Path(tmp) / "docker-called"
+            bin_dir.mkdir()
+            (bin_dir / "docker").write_text(f"#!/bin/sh\necho called >> '{marker}'\nexit 1\n")
+            (bin_dir / "docker").chmod(0o755)
+            data = Path(tmp) / "data"
+            proc = start("--data", str(data), "--port", "0",
+                         env={"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"})
+            try:
+                ready = json.loads(proc.stdout.readline())
+                health(ready["port"]).read()
+                proc.terminate()
+                proc.communicate(timeout=10)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+            self.assertFalse(marker.exists())
 
     def test_port_in_use(self):
         with tempfile.TemporaryDirectory() as tmp, socket.socket() as held:
