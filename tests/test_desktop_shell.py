@@ -2,11 +2,39 @@
 import json
 from pathlib import Path
 import plistlib
+import os
 import re
-from unittest import TestCase
+import shutil
+import subprocess
+import sys
+from unittest import TestCase, skipUnless
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "desktop/src-tauri"
+PACKAGE = ROOT / "desktop/scripts/package_macos.sh"
+NOTICES = ROOT / "desktop/scripts/rust_notices.py"
+CARGO_DIRS = (Path.home() / ".cargo/bin", Path("/opt/homebrew/opt/rustup/bin"))
+
+
+def cargo():
+    found = shutil.which("cargo")
+    if found:
+        return found
+    for folder in CARGO_DIRS:
+        if (folder / "cargo").is_file():
+            return str(folder / "cargo")
+    return None
+
+
+def script_code():
+    """package_macos.sh without comments, so only commands count."""
+    lines = []
+    for line in PACKAGE.read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            continue
+        lines.append(line)
+    return "\n".join(lines)
 
 
 class ShellStatic(TestCase):
@@ -78,3 +106,75 @@ class ShellStatic(TestCase):
         self.assertNotRegex(page, r"https?://(?!127\.0\.0\.1)")
         self.assertIn("restart_core", page)
         self.assertNotRegex(page, re.compile(r"@import|font-face", re.I))
+
+
+class Packaging(TestCase):
+    def test_package_script_order(self):
+        code = script_code()
+        steps = ["stage_core.py", "build_runtime.py", "build_tools.py", "rust_notices.py",
+                 "tauri build -- --target universal-apple-darwin --bundles app",
+                 "codesign --force", "check_bundle.py", "--self-test", "hdiutil create",
+                 "notarytool submit", "stapler staple"]
+        places = []
+        for step in steps:
+            self.assertIn(step, code)
+            places.append(code.index(step))
+        self.assertEqual(places, sorted(places))
+        self.assertTrue(code.startswith("#!") or PACKAGE.read_text().startswith("#!/bin/bash"))
+        self.assertIn("set -euo pipefail", code)
+        self.assertIn("-volname Unanchored", code)
+        self.assertIn("-format UDZO", code)
+        self.assertIn("macos-universal.dmg", code)
+        self.assertIn("codesign --verify --deep --strict", code)
+        self.assertIn("spctl -a -vvv -t open --context context:primary-signature", code)
+        self.assertNotRegex(code, r"\bsed\b")
+        self.assertTrue(os.access(PACKAGE, os.X_OK))
+
+    def test_no_secrets_in_script(self):
+        text = PACKAGE.read_text()
+        self.assertNotIn("Developer ID", script_code())
+        self.assertNotIn("BEGIN", text)
+        self.assertNotRegex(text, r"\.p8\b")
+        self.assertNotRegex(text, r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-")
+        # a team ID: ten capitals and digits with at least one digit
+        self.assertNotRegex(text, r"\b(?=[A-Z0-9]*[0-9])[A-Z0-9]{10}\b")
+        for value in re.findall(r"--sign\s+([^\s)]+)", script_code()):
+            self.assertIn(value, ('-', '"$UNANCHORED_SIGN_IDENTITY"', '"$identity"',
+                                  '"${sign[@]}"'))
+        for name in ("UNANCHORED_SIGN_IDENTITY", "UNANCHORED_NOTARY_PROFILE",
+                     "APPLE_API_KEY_PATH", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"):
+            self.assertIn(name, text)
+
+    def test_signs_inside_out(self):
+        code = script_code()
+        signs = [m.start() for m in re.finditer(r"codesign --force", code)]
+        self.assertGreaterEqual(len(signs), 3)
+        resources = code.index("Contents/Resources")
+        binary = code.index("Contents/MacOS/unanchored")
+        entitlements = code.index("entitlements.plist")
+        verify = code.index("codesign --verify")
+        self.assertLess(resources, binary)
+        self.assertLess(binary, verify)
+        self.assertLess(entitlements, verify)
+        # Developer ID: hardened runtime and a timestamp. Ad hoc: plain.
+        self.assertIn('--options runtime --timestamp --sign "$UNANCHORED_SIGN_IDENTITY"', code)
+        self.assertIn("--sign -", code)
+        # deepest first: the Mach-O list is sorted by depth, longest path first
+        self.assertIn("deepest", PACKAGE.read_text())
+
+    @skipUnless(cargo(), "needs cargo")
+    def test_rust_notices_lists_crates(self):
+        env = dict(os.environ)
+        env["PATH"] = os.pathsep.join([str(d) for d in CARGO_DIRS] + [env.get("PATH", "")])
+        result = subprocess.run([sys.executable, str(NOTICES), str(TAURI)], env=env,
+                                capture_output=True, text=True, timeout=600)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = result.stdout
+        match = re.search(r"(?m)^tauri 2\.\d+\.\d+ \((.*)\)$", out)
+        self.assertTrue(match, "tauri is not listed")
+        self.assertRegex(match.group(1), r"MIT|Apache-2\.0")
+        section = out[match.start():].split("\n=====", 1)[0]
+        self.assertRegex(section, r"Permission is hereby granted|Apache License")
+        self.assertNotIn("unanchored 0.", out)          # the app itself is GPL, listed elsewhere
+        self.assertNotIn(str(Path.home()), out)          # no builder paths in the bundle
+        self.assertIn("serde ", out)
