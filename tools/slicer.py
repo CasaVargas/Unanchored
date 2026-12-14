@@ -805,7 +805,9 @@ class Handler(BaseHTTPRequestHandler):
                            "/printer/history", "/printer/notify", "/printer/timelapse",
                            "/printer/spools", "/printer/plan", "/printer/homeassistant")
         lock = threading.Lock() if self.path in independent else BUSY
-        if not lock.acquire(False):
+        # The reply goes out before release, so a client's next call can arrive first.
+        # Wait briefly for that. A long slice still gets 409. Nothing is sent twice.
+        if not lock.acquire(timeout=0.5):
             return self.send(409, b"Another slice is running.")
         try:
             self.connection.settimeout(30)

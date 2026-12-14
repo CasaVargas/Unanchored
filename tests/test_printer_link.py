@@ -2,11 +2,27 @@ from http.client import HTTPConnection
 import json
 from pathlib import Path
 import tempfile
+import threading
 from threading import Thread
+import time
 import unittest
 from unittest.mock import patch
 
 from tools import printer_link as link, slicer
+
+
+class SlowRelease:
+    """A lock whose release lags, as on a loaded machine."""
+
+    def __init__(self):
+        self.inner = threading.Lock()
+
+    def acquire(self, *args, **kwargs):
+        return self.inner.acquire(*args, **kwargs)
+
+    def release(self):
+        time.sleep(0.05)
+        self.inner.release()
 
 
 class TransferTests(unittest.TestCase):
@@ -53,6 +69,28 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(self.post("start", replace=True, token="current", confirm="PRINT"), 200)
         run.assert_called_with(self.server.registry, self.pid, b"fixture", start=True)
         self.assertIsNone(self.server.job)
+
+    @patch.object(link, "run_session", return_value={})
+    def test_back_to_back_not_busy(self, run):
+        """The reply goes out before the lock is released. The next call must wait, not get 409."""
+        with patch.object(slicer, "BUSY", SlowRelease()):
+            for _ in range(3):
+                self.assertEqual(self.post("connect"), 200)
+                self.assertEqual(self.post("start", replace=True, token="current"), 400)
+
+    @patch.object(link, "run_session", return_value={})
+    def test_still_busy_while_held(self, run):
+        """A long slice still holds the lock: the next call gets 409 after a short wait."""
+        with patch.object(slicer, "BUSY", threading.Lock()) as busy:
+            busy.acquire()
+            try:
+                began = time.monotonic()
+                self.assertEqual(self.post("connect"), 409)
+                self.assertGreaterEqual(time.monotonic() - began, 0.4)
+            finally:
+                busy.release()
+            self.assertEqual(self.post("connect"), 200)
+        run.assert_called_once()
 
     @patch.object(link.setup, "discover", return_value=b"wrong")
     @patch.object(link.local, "protocol")
