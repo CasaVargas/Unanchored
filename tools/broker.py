@@ -253,9 +253,17 @@ class Manager:
     def __init__(self):
         self.relay = None
         self.runner = None
+        self.lock = threading.RLock()
+        self.closed = False
 
     def close(self):
-        """Stop the relay and a native broker. Never raises, never touches Docker."""
+        """Stop for good: no later start spawns anything. Never raises, never touches Docker."""
+        with self.lock:
+            self.closed = True
+            self._stop()
+
+    def _stop(self):
+        """Stop the relay and a native broker."""
         if isinstance(self.runner, NativeRunner):
             try:
                 self.runner.stop()
@@ -268,6 +276,10 @@ class Manager:
             self.relay = None
 
     def action(self, op, target, modules):
+        with self.lock:
+            return self._action(op, target, modules)
+
+    def _action(self, op, target, modules):
         if not modules:
             raise ValueError("Install the workflow dependencies first.")
         config, index = live.profile(target[1], modules[0])
@@ -287,7 +299,7 @@ class Manager:
         if not opts.get("managed"):
             raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
         if op == "stop":
-            self.close()
+            self._stop()
             if self.runner is None:
                 self.runner = runner()
             if not isinstance(self.runner, NativeRunner):
@@ -298,6 +310,8 @@ class Manager:
                 f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text().splitlines()):
             raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
         if op == "start":
+            if self.closed:
+                raise ValueError("Unanchored is shutting down.")
             # Brokers set up before the console existed lack the reply topics.
             wanted = dict(zip(("app.acl", "printer.acl"), acls(serial)))
             stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text() != text]

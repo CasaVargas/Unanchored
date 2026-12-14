@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 from tools import broker
@@ -106,6 +107,71 @@ class Native(unittest.TestCase):
         with patch.object(broker, "compose", side_effect=ValueError("no")) as compose:
             manager.close()
         compose.assert_not_called()
+
+    def managed(self):
+        """A Manager whose action("start") reaches the fake broker, with no printer."""
+        serial = "TESTSERIAL"
+        server = self.home / "server"
+        for name, text in zip(("app.acl", "printer.acl"), broker.acls(serial)):
+            (server / name).write_text(text)
+        config = self.root / "broker.json"
+        config.write_text(json.dumps(dict(managed=True, printer="127.0.0.1",
+                                          host="127.0.0.1", domain=broker.HOSTS["us"])))
+        profile = ({"printers": [{"sn": serial}], "account": {"region": "us"}}, 0)
+        patches = [patch.object(broker, "HOME", self.home),
+                   patch.object(broker.live, "BROKER", config),
+                   patch.object(broker.live, "profile", return_value=profile),
+                   patch.object(broker.telemetry, "profile"),
+                   patch.object(broker.telemetry, "endpoint", return_value="127.0.0.1"),
+                   patch.object(broker, "check_tls", return_value=True),
+                   patch.object(broker, "Relay", unittest.mock.MagicMock()),
+                   patch.object(broker, "runner",
+                                lambda: broker.NativeRunner(self.fake, self.home))]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        manager = broker.Manager()
+        self.addCleanup(manager.close)
+        return manager
+
+    def start(self, manager):
+        manager.action("start", ("127.0.0.1", "x"), [object()])
+
+    def test_concurrent_starts_spawn_one(self):
+        manager = self.managed()
+        spawned = []
+        real = broker.subprocess.Popen
+
+        def counting(*args, **kwargs):
+            spawned.append(args)
+            return real(*args, **kwargs)
+        with patch.object(broker.subprocess, "Popen", counting):
+            threads = [threading.Thread(target=self.start, args=(manager,)) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10)
+        self.assertEqual(len(spawned), 1)
+        process = manager.runner.process
+        manager.close()
+        self.assertIsNotNone(process.poll())
+
+    def test_start_after_close_spawns_nothing(self):
+        manager = self.managed()
+        manager.close()
+        with patch.object(broker.subprocess, "Popen") as popen:
+            with self.assertRaises(ValueError):
+                self.start(manager)
+        popen.assert_not_called()
+        self.assertFalse(self.record.exists())
+
+    def test_stop_action_allows_later_start(self):
+        manager = self.managed()
+        self.start(manager)
+        manager.action("stop", ("127.0.0.1", "x"), [object()])
+        self.assertIsNone(manager.runner.process)
+        self.start(manager)
+        self.assertIsNotNone(manager.runner.process)
 
     @unittest.skipUnless(shutil.which("mosquitto") and importlib.util.find_spec("cryptography"),
                          "needs mosquitto and cryptography")
