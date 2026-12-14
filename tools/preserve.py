@@ -37,13 +37,16 @@ def export(stage, name, spec):
     """Archive selected paths of one commit without cloning the full history."""
     repo, sha = name.rsplit("@", 1)
     clone = stage / (repo + ".partial")
-    git("clone", "-q", "--filter=blob:none", "--no-checkout",
-        f"https://github.com/{repo}.git", clone)
+    # Lazy blob fetches can start auto gc in the background, which keeps
+    # writing into .git while we clean up. Keep it off for this clone.
+    quiet = ("gc.auto=0", "maintenance.auto=false")
+    git("clone", "-q", *(a for c in quiet for a in ("--config", c)),
+        "--filter=blob:none", "--no-checkout", f"https://github.com/{repo}.git", clone)
     git("-C", clone, "cat-file", "-e", sha + "^{commit}")
     out = stage / "export.tar"
-    subprocess.check_call(["git", "-C", str(clone), "archive", "--format=tar",
-                           "-o", str(out), sha, "--", *spec["paths"]])
-    shutil.rmtree(clone)
+    subprocess.check_call(["git", *(a for c in quiet for a in ("-c", c)), "-C", str(clone),
+                           "archive", "--format=tar", "-o", str(out), sha, "--", *spec["paths"]])
+    shutil.rmtree(clone, ignore_errors=True)   # inside fetch's temporary directory
     return out
 
 

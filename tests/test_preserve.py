@@ -60,6 +60,29 @@ class Preservation(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p.verify(out, lock, sealing=True)
 
+    def test_export_disables_background_git_and_tolerates_cleanup_race(self):
+        """Lazy blob fetches may start auto gc. It must be off, and a busy .git must not fail."""
+        calls = []
+
+        def busy_rmtree(path, ignore_errors=False):
+            if not ignore_errors:
+                raise OSError(66, "Directory not empty", ".git")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(p, "git", side_effect=lambda *a: calls.append(list(map(str, a)))), \
+                patch.object(p.subprocess, "check_call", side_effect=lambda a: calls.append(a)), \
+                patch.object(p.shutil, "rmtree", side_effect=busy_rmtree):
+            out = p.export(Path(tmp), "o/r@" + "1" * 40, {"paths": ["."]})
+        self.assertEqual(out, Path(tmp) / "export.tar")
+        clone, check, archive = calls
+        self.assertEqual(clone[:2], ["clone", "-q"])
+        for off in ("gc.auto=0", "maintenance.auto=false"):
+            self.assertIn(off, clone)
+            self.assertEqual(clone[clone.index(off) - 1], "--config")
+            self.assertIn(off, archive[:archive.index("archive")])
+            self.assertEqual(archive[archive.index(off) - 1], "-c")
+        self.assertIn("archive", archive)
+
     def test_whole_tree_export_needs_entries(self):
         """paths ["."] is the whole commit. git archive names entries without "./"."""
         with tempfile.TemporaryDirectory() as tmp:
