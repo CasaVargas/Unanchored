@@ -73,6 +73,17 @@ class Native(unittest.TestCase):
         self.assertIn("certfile /x y/broker.pem", text)
         self.assertNotIn("/config", text)
 
+    def test_conf_logs_no_warnings(self):
+        # Mosquitto 2.1 warns about every ACL pattern line, and those name the serial.
+        text = broker.mosquitto_conf("/x", "8883", "8789")
+        self.assertIn("log_type error", text)
+        self.assertNotIn("log_type warning", text)
+
+    @unittest.skipIf(os.name == "nt", "POSIX modes")
+    def test_native_log_private(self):
+        self.started()
+        self.assertEqual((self.home / "broker.log").stat().st_mode & 0o777, 0o600)
+
     def test_runner_prefers_native(self):
         with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.fake.parent)}):
             self.assertIsInstance(broker.runner(), broker.NativeRunner)
@@ -192,6 +203,9 @@ class Native(unittest.TestCase):
             except OSError:
                 time.sleep(.1)
         self.assertTrue(ok)
+        runner.stop()
+        log = (self.home.parent / "real/broker.log").read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn("TESTSERIAL", log)
 
 
 @unittest.skipUnless(importlib.util.find_spec("cryptography"), "needs cryptography")

@@ -97,11 +97,13 @@ def make_certs(base, domain):
 
 
 def mosquitto_conf(config_dir, app_listener, printer_listener):
-    """Mosquitto settings. The app listener needs a client certificate."""
+    """Mosquitto settings. The app listener needs a client certificate.
+
+    Errors only: Mosquitto 2.1 warns about each ACL pattern line, and those name the serial.
+    """
     return f"""per_listener_settings true
 persistence false
 log_type error
-log_type warning
 retain_available false
 listener {app_listener}
 certfile {config_dir}/broker.pem
@@ -185,7 +187,9 @@ class NativeRunner:
         conf = self.home / "server/native.conf"
         conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"))
         conf.chmod(0o600)
-        with (self.home / "broker.log").open("ab") as log:
+        path = self.home / "broker.log"
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "ab") as log:
+            os.chmod(path, 0o600)
             self.process = subprocess.Popen([str(self.binary), "-c", str(conf)],
                                             stdout=log, stderr=log, stdin=subprocess.DEVNULL)
 
