@@ -20,6 +20,7 @@ import types
 NOT_PROFILE = "This is not an ankerctl profile."
 EXISTS = "A profile already exists. Replace it?"
 FAILED = "Sign-in failed. Check your email, password and region."
+NO_KEYS = "Signed in, but the vendor sent no usable printer keys. Your saved keys were not changed."
 REGIONS = ("us", "eu")
 LOCK = threading.Lock()
 
@@ -87,7 +88,7 @@ def save(data, path, replace):
     backup = _backup(path)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".default.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w") as out:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
             json.dump(data, out, indent=2)
             out.write("\n")
             out.flush()
@@ -103,6 +104,15 @@ def save(data, path, replace):
     return backup
 
 
+def _ankerctl_format(path):
+    """True if the saved profile was written by ankerctl itself. Upstream cannot merge a plain one."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and "__type__" in data
+
+
 @contextmanager
 def _quiet():
     """The vendor code logs freely. Drop every log record while it runs."""
@@ -116,6 +126,9 @@ def _quiet():
 
 def login(email, password, region, captcha_id="", captcha_answer="", path=None, replace=False):
     """One vendor sign-in that saves the profile. Returns a captcha to solve, or the saved count.
+
+    The vendor code writes into a private scratch folder next to the profile. Only a
+    profile that passes validate() replaces the saved one, through save().
 
     Needs the pinned ankerctl folder on sys.path (slicer.run's protocol context).
     """
@@ -140,18 +153,28 @@ def login(email, password, region, captcha_id="", captcha_answer="", path=None, 
             raise ValueError(FAILED) from None
         except Exception:
             raise ValueError(FAILED) from None
+        _private_folder(path)
+        scratch = Path(tempfile.mkdtemp(dir=path.parent, prefix=".signin."))   # 0700; OSError reaches the caller
         try:
-            _private_folder(path)
-            backup = _backup(path)
-            manager = cli.config.AnkerConfigManager(
-                types.SimpleNamespace(user_config_path=path.parent),
-                classes=(cli.config.Config, cli.config.Account, cli.config.Printer))
-            with _quiet():
-                cli.config.import_config_from_server(manager, session, False)
-            os.chmod(path, 0o600)
-            count = validate(json.loads(path.read_text()))
-        except Exception:
-            raise ValueError(FAILED) from None
+            if _ankerctl_format(path):           # upstream keeps printer IPs and preferences from it
+                shutil.copyfile(path, scratch / "default.json")
+                os.chmod(scratch / "default.json", 0o600)
+            try:
+                manager = cli.config.AnkerConfigManager(
+                    types.SimpleNamespace(user_config_path=scratch),
+                    classes=(cli.config.Config, cli.config.Account, cli.config.Printer))
+                with _quiet():
+                    cli.config.import_config_from_server(manager, session, False)
+            except Exception:
+                raise ValueError(FAILED) from None
+            finally:
+                session = None
+            try:
+                data = json.loads((scratch / "default.json").read_text(encoding="utf-8"))
+                count = validate(data)
+            except (OSError, ValueError):
+                raise ValueError(NO_KEYS) from None
+            backup = save(data, path, replace)
         finally:
-            session = None
+            shutil.rmtree(scratch, ignore_errors=True)
         return {"saved": True, "printers": count, "backup": backup.name if backup else None}

@@ -163,6 +163,68 @@ class Login(FakeVendor):
         self.assertRegex(answer["backup"], r"^default\.\d{8}T\d{6}Z\.bak$")
         self.assertTrue((self.path.parent / answer["backup"]).is_file())
 
+    def test_login_unusable_import_keeps_old_profile(self):
+        vendor_keys.save(profile(), self.path, False)
+        old = self.path.read_bytes()
+        self.vendor.PROFILE = {**profile(), "printers": []}       # upstream saves even with zero printers
+        with self.assertRaises(ValueError) as caught:
+            vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path, replace=True)
+        self.assertEqual(str(caught.exception),
+                         "Signed in, but the vendor sent no usable printer keys. Your saved keys were not changed.")
+        self.assertEqual(self.path.read_bytes(), old)
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["default.json"])
+
+    def test_login_new_profile_leaves_no_temp_folder(self):
+        vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path)
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["default.json"])
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_login_write_error_reaches_caller(self):
+        vendor_keys.save(profile(), self.path, False)
+        old = self.path.read_bytes()
+        with mock.patch.object(vendor_keys, "save", side_effect=PermissionError("read-only")):
+            with self.assertRaises(OSError):
+                vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path, replace=True)
+        self.assertEqual(self.path.read_bytes(), old)
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["default.json"])
+
+    def test_login_import_sees_existing_profile(self):
+        saved = {"__type__": "Config", **profile()}
+        vendor_keys.save(saved, self.path, False)
+        live = self.path
+        seen = []
+
+        def importer(config, login_data, insecure):
+            target = config.config_path("default")
+            seen.append((target.parent != live.parent, json.loads(target.read_text())))
+            target.write_text(json.dumps(profile(2)))
+        self.vendor.import_config_from_server = importer
+        answer = vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path, replace=True)
+        self.assertEqual(seen, [(True, saved)])
+        self.assertEqual(answer["printers"], 2)
+        self.assertEqual(json.loads(self.path.read_text()), profile(2))
+
+    def test_login_plain_profile_not_given_to_upstream(self):
+        vendor_keys.save(profile(), self.path, False)             # upstream cannot merge a plain profile
+        seen = []
+
+        def importer(config, login_data, insecure):
+            target = config.config_path("default")
+            seen.append(target.exists())
+            target.write_text(json.dumps(profile(2)))
+        self.vendor.import_config_from_server = importer
+        vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path, replace=True)
+        self.assertEqual(seen, [False])
+
+    def test_login_import_error_is_sign_in_failure(self):
+        def broken(config, login_data, insecure):
+            config.config_path("default").write_text("{}")
+            raise ConnectionError("network")             # requests errors are OSError too
+        self.vendor.import_config_from_server = broken
+        with self.assertRaisesRegex(ValueError, "Sign-in failed"):
+            vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path)
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
     def test_login_existing_needs_replace_before_network(self):
         vendor_keys.save(profile(), self.path, False)
         with self.assertRaisesRegex(ValueError, "A profile already exists. Replace it?"):
