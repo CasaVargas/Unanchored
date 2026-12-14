@@ -1,0 +1,202 @@
+# Builds the server image for amd64 and arm64 and smoke-tests the amd64 one.
+# Publishes to GHCR only when a v* tag is pushed. Pull requests never push.
+name: container
+
+on:
+  pull_request:
+    paths:
+      - "tools/**"
+      - "docker/**"
+      - "unraid/**"
+      - "requirements*.txt"
+      - "Liberator.html"
+      - ".github/workflows/container.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore the source snapshot
+        id: snapshot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci-snapshot
+          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
+
+      - name: Fetch the source snapshot
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/ci-snapshot
+
+      - name: Verify the source snapshot
+        run: python tools/preserve.py verify data/ci-snapshot
+
+      - name: Build the vendored protocol folder and notices
+        run: |
+          python tools/vendor_protocol.py build --snapshot data/ci-snapshot --out bundle/ankerctl
+          python tools/vendor_protocol.py notices --snapshot data/ci-snapshot --out bundle/notices
+          python tools/vendor_protocol.py verify --folder bundle/ankerctl
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build amd64 and arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.server
+          platforms: linux/amd64,linux/arm64
+          push: false
+
+      - name: Load the amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.server
+          platforms: linux/amd64
+          load: true
+          tags: unanchored:ci
+
+      - name: Smoke test
+        run: |
+          DATA="$(mktemp -d)"
+          echo "DATA=$DATA" >> "$GITHUB_ENV"
+          sudo chown 99:100 "$DATA"
+          docker run -d --name unanchored-ci \
+            --read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges \
+            -v "$DATA:/data" -e UNANCHORED_HOSTS=localhost -p 4472:4472 unanchored:ci
+
+          ready=""
+          for _ in $(seq 20); do
+            out="$(docker logs unanchored-ci 2>/dev/null || true)"
+            if [[ "$out" == *'"ready": true'* ]]; then ready=1; break; fi
+            sleep 1
+          done
+          [ -n "$ready" ] || { echo "::error::No ready line within 20 s"; exit 1; }
+
+          TOKEN="$(sudo cat "$DATA/access-token")"
+          echo "::add-mask::$TOKEN"
+          [ "${#TOKEN}" -ge 32 ] || { echo "::error::Access token missing or short"; exit 1; }
+
+          url=http://127.0.0.1:4472
+          host="Host: localhost:4472"
+
+          code="$(curl -s -o health.json -w '%{http_code}' -H "$host" "$url/health")"
+          [ "$code" = 200 ] || { echo "::error::/health returned $code"; exit 1; }
+          python -c 'import json, sys; b = json.load(open("health.json")); sys.exit(0 if b.get("ok") is True and b.get("protocol") is True else 1)' \
+            || { echo "::error::/health did not report \"protocol\": true"; cat health.json; exit 1; }
+
+          code="$(curl -s -o /dev/null -D root.headers -w '%{http_code}' -H "$host" "$url/")"
+          [ "$code" = 303 ] || { echo "::error::GET / without a session returned $code"; exit 1; }
+          grep -qi '^location: /signin' root.headers || { echo "::error::GET / did not redirect to /signin"; exit 1; }
+
+          code="$(printf '{"token": "%s"}' "$TOKEN" | curl -s -o /dev/null -c cookies.txt -w '%{http_code}' \
+            -H "$host" -H "Origin: http://localhost:4472" -H "X-Liberator: signin" \
+            -H "Content-Type: application/json" --data-binary @- "$url/signin")"
+          [ "$code" = 200 ] || { echo "::error::Sign-in returned $code"; exit 1; }
+          grep -q unanchored_session cookies.txt || { echo "::error::Sign-in set no session cookie"; exit 1; }
+
+          code="$(curl -s -o /dev/null -b cookies.txt -w '%{http_code}' -H "$host" "$url/")"
+          [ "$code" = 200 ] || { echo "::error::GET / with a session returned $code"; exit 1; }
+
+          logs="$(docker logs unanchored-ci 2>&1)"
+          if [[ "$logs" == *"$TOKEN"* ]]; then echo "::error::The container logs contain the access token"; exit 1; fi
+          echo "Smoke test passed."
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs unanchored-ci || true
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f unanchored-ci || true
+          rm -f health.json root.headers cookies.txt
+          if [ -n "${DATA:-}" ]; then sudo rm -rf "$DATA"; fi
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/casavargas/unanchored
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore the source snapshot
+        id: snapshot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci-snapshot
+          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
+
+      - name: Fetch the source snapshot
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/ci-snapshot
+
+      - name: Verify the source snapshot
+        run: python tools/preserve.py verify data/ci-snapshot
+
+      - name: Build the vendored protocol folder and notices
+        run: |
+          python tools/vendor_protocol.py build --snapshot data/ci-snapshot --out bundle/ankerctl
+          python tools/vendor_protocol.py notices --snapshot data/ci-snapshot --out bundle/notices
+          python tools/vendor_protocol.py verify --folder bundle/ankerctl
+
+      - name: Version from the tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push amd64 and arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.server
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:latest

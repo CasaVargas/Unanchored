@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "docker/Dockerfile.server"
 IGNORE = ROOT / "docker/Dockerfile.server.dockerignore"
 TEMPLATE = ROOT / "unraid/unanchored.xml"
+WORKFLOW = ROOT / ".github/workflows/container.yml"
 PRIVATE = ("data", "captures", "vendor", ".git")
 
 
@@ -129,3 +130,54 @@ class Template(TestCase):
     def test_template_port_matches(self):
         self.assertEqual(configs()["UNANCHORED_PORT"].get("Default"), env()["UNANCHORED_PORT"])
         self.assertIn(f"[PORT:{env()['UNANCHORED_PORT']}]", ET.parse(TEMPLATE).getroot().findtext("WebUI"))
+
+
+def jobs():
+    """Workflow jobs as {name: text}, split on two-space job keys under jobs:."""
+    text = WORKFLOW.read_text().split("\njobs:\n", 1)[1]
+    found, name = {}, None
+    for line in text.splitlines():
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            name = match.group(1)
+            found[name] = ""
+        elif name:
+            found[name] += line + "\n"
+    return found
+
+
+class Workflow(TestCase):
+    def test_workflow_pins_actions(self):
+        uses = [line.strip() for line in WORKFLOW.read_text().splitlines()
+                if re.match(r"^\s*(-\s+)?uses:", line)]
+        self.assertTrue(uses)
+        for line in uses:
+            line = re.sub(r"^-\s+", "", line)
+            self.assertRegex(line, r"^uses: \S+@[0-9a-f]{40}(\s+#.*)?$")
+            self.assertRegex(line, r"#\s*v\d")
+
+    def test_workflow_publish_only_on_tags(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        found = jobs()
+        login = [name for name, body in found.items() if "ghcr.io" in body and "login-action" in body]
+        self.assertEqual(len(login), 1)
+        body = found[login[0]]
+        self.assertRegex(body, r"(?m)^    if: .*refs/tags/v")
+        self.assertRegex(body, r"(?m)^    needs: build$")
+        self.assertIn("packages: write", body)
+        for name, other in found.items():
+            if name != login[0]:
+                self.assertNotIn("packages: write", other)
+                self.assertNotRegex(other, r"(?m)^\s+push: true")
+        self.assertIn("ghcr.io/casavargas/unanchored", body)
+
+    def test_workflow_smoke_checks(self):
+        text = WORKFLOW.read_text()
+        for needed in ("/health", "access-token", "--read-only", "--tmpfs /tmp", "--cap-drop=ALL",
+                       "--security-opt=no-new-privileges", "UNANCHORED_HOSTS=localhost",
+                       "linux/amd64,linux/arm64", "file: docker/Dockerfile.server", "::add-mask::",
+                       "X-Liberator: signin", "Origin: http://localhost:4472", '"protocol"',
+                       "hashFiles('sources.lock.json')", "preserve.py verify data/ci-snapshot",
+                       "vendor_protocol.py verify --folder bundle/ankerctl"):
+            self.assertIn(needed, text)
