@@ -4,8 +4,8 @@ Unanchored for macOS runs the same server and dashboard as the developer
 tools, in one window. You do not need Python, Docker, Git or a terminal. The
 server listens on this Mac only (`127.0.0.1`) and is never on your network.
 
-**Status: untested on hardware.** The app is built, signed and self-tested in
-CI, but it has not been used with a real printer yet. Print start and printer
+**Status: untested on hardware.** Each build checks every binary and runs the
+app's self-test, but the app has not been used with a real printer yet. Print start and printer
 control are tested only against the simulator. See
 [What is untested](#what-is-untested). The
 [README](../README.md#what-works-today) lists what has run on real hardware.

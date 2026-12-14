@@ -151,7 +151,8 @@ command rule. Servers still bind to loopback only.
       hints on the setup page, a pinned desktop lock, universal Python,
       Mosquitto and LGPL FFmpeg, a bundle checker, the Tauri shell, packaging
       with signing and notarization, macOS CI and docs in
-      [docs/desktop.md](docs/desktop.md). Self-tested in CI only.
+      [docs/desktop.md](docs/desktop.md). Self-test at build time only. Signed and
+      notarized builds wait for the owner's secrets.
 - [ ] Hardware check: macOS app with a real M5.
 - [ ] Part 4: Windows and Linux apps.
       - [ ] Check a Windows user name with non-ASCII letters (broker files,
