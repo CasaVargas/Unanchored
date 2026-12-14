@@ -28,12 +28,13 @@ import shutil
 import zipfile
 
 from tools import preset_lint, profiles
+from tools import paths
 from tools.filament_preset import ORCA_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
-MINE = ROOT / "data/profiles/mine"
-BACKUPS = ROOT / "data/profile-backups"
-EXPORTS = ROOT / "data/exports"
+MINE = paths.data_dir() / "profiles/mine"
+BACKUPS = paths.data_dir() / "profile-backups"
+EXPORTS = paths.data_dir() / "exports"
 FAMILIES = ("orca", "prusa")
 PRUSA_FOLDER = {"machine": "printer", "process": "print", "filament": "filament"}
 ORCA_ID = {"machine": "printer_settings_id", "process": "print_settings_id", "filament": "filament_settings_id"}

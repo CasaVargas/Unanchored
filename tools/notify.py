@@ -26,8 +26,10 @@ import subprocess
 import sys
 import threading
 
+from tools import paths
+
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/notify.json"
+STORE = paths.data_dir() / "notify.json"
 EVENTS = ("started", "paused", "resumed", "progress", "finished", "stopped", "ended_early", "bed_cooled")
 TARGETS = ("macos", "ntfy", "gotify", "webhook")
 TITLES = {"started": "Print started", "paused": "Print paused", "resumed": "Print resumed",

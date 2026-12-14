@@ -106,6 +106,13 @@ that passed the G-code check. It sends nothing. Sending and starting stay
 the separate, confirmed steps they were. Nothing is staged or started when
 a print ends.
 
+## Where the server listens
+
+The core still binds to loopback only, in every mode, including the packaged
+core from `tools/serve.py`. The native apps work adds no LAN binding yet.
+Part 2 adds a `--lan` mode for the Unraid container. That is the one planned
+exception. It is not built and not tested.
+
 ## The simulator
 
 `experiments/printer_sim.py` models an M5 or M5C in memory: limits, homing

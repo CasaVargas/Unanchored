@@ -20,10 +20,11 @@ import re
 import secrets
 
 from tools import gcode_check
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "data/uploads"
-KEY = ROOT / "data/upload-key"
+FOLDER = paths.data_dir() / "uploads"
+KEY = paths.data_dir() / "upload-key"
 LIMIT = 128 * 1024 * 1024
 MAX_FILES = 100
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+()\[\]-]{0,119}\.gcode", re.I)

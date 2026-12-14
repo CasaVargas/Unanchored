@@ -22,8 +22,9 @@ import json
 import threading
 
 from tools import console, motion, safety, transport
+from tools import paths
 
-LOG = Path(__file__).resolve().parents[1] / "data/settings-log.jsonl"
+LOG = paths.data_dir() / "settings-log.jsonl"
 SAVE_WARNING = ("Save to the printer. This stores every setting now in the printer's memory, "
                 "including the bed mesh and probe calibration, not only the values changed here")
 # name: (label, unit, line format, low, high, decimals, warning)

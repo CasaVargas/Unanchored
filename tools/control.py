@@ -15,9 +15,10 @@ import json
 import re
 
 from tools import safety, transport
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-PRESETS = ROOT / "data/heat-presets.json"
+PRESETS = paths.data_dir() / "heat-presets.json"
 DEFAULTS = {"PLA": {"nozzle": 200, "bed": 60}, "PETG": {"nozzle": 240, "bed": 80}}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 +._-]{0,23}")
 COOLDOWN = ("M104 S0", "M140 S0", "M106 S0")

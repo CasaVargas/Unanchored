@@ -65,6 +65,24 @@ and drag OrcaSlicer to Applications. On Linux, mark the AppImage executable and
 run it. To read the profiles without installing, extract
 `data/slicers/exports/OrcaSlicer/OrcaSlicer@40c05129f566f3aef354ef4f9a6b3761fc678365.tar`.
 
+## Vendored copy for apps
+
+    python3 tools/vendor_protocol.py build [--snapshot data/snapshot] [--out bundle/ankerctl]
+
+Apps cannot rely on Git at run time. This command verifies a sealed snapshot,
+then writes the pinned ankerctl protocol files to a plain folder with a
+`MANIFEST.sha256` file. The manifest lists the commit and a SHA-256 for every
+file. It refuses to write into a folder that exists. The folder is never
+committed.
+
+At run time, `UNANCHORED_PROTOCOL` or `bundle/ankerctl` is used if it exists.
+It is checked against `sources.lock.json` first. A changed, missing or extra
+file stops the load, as do bytecode and links. The manifest vouches for itself,
+so this finds accidental changes. It does not stop deliberate substitution by
+someone who can write to the folder. There is no fallback to Git or the network. If the folder
+is absent, the snapshot bundle is used as before. Tested with local fixtures
+only, not with a real snapshot build.
+
 ## Verify or restore without a network
 
 Extract the recovery ZIP into data/ so data/snapshot/SHA256SUMS exists. Run

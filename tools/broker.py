@@ -12,10 +12,18 @@ import threading
 import time
 
 from tools import live, telemetry
+from tools import paths
 
-HOME = Path.home() / "Library/Application Support/Liberator/mqtt"
+HOME = paths.broker_home()
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
+NO_WORKFLOW = "Install the workflow dependencies first."
+NO_PROTOCOL = "This build is missing its printer protocol. Reinstall Unanchored."
+
+
+def no_protocol():
+    """What to say when the printer protocol did not load."""
+    return NO_PROTOCOL if paths.bundled() else NO_WORKFLOW
 
 
 def acls(serial):
@@ -36,6 +44,90 @@ def acls(serial):
     return app, printer
 
 
+def make_certs(base, domain):
+    """Write the CA, broker and app certificates and keys under base."""
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+    except ImportError:
+        raise ValueError("Install the workflow dependencies first.") from None
+    import datetime
+    import ipaddress
+    base = Path(base)
+    (base / "server").mkdir(mode=0o700, exist_ok=True)
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def name(cn):
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+    def write(path, data):
+        path = base / path
+        path.touch(mode=0o600)
+        path.chmod(0o600)
+        path.write_bytes(data)
+
+    def save(key, key_path, cert, cert_path):
+        write(key_path, key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
+        write(cert_path, cert.public_bytes(serialization.Encoding.PEM))
+
+    def build(subject, key, issuer, signer, days, *extensions):
+        builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
+                   .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=days)))
+        for extension, critical in extensions:
+            builder = builder.add_extension(extension, critical)
+        return builder.sign(signer, hashes.SHA256())
+
+    ca_key = rsa.generate_private_key(65537, 3072)
+    ca_name = name("Liberator MQTT CA")
+    ca = build(ca_name, ca_key, ca_name, ca_key, 3650,
+               (x509.BasicConstraints(ca=True, path_length=None), True),
+               (x509.KeyUsage(False, False, False, False, False, True, True, False, False), True),
+               (x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), False))
+    save(ca_key, "ca.key", ca, "server/ca.pem")
+    for stem, cn, usage, sans in [
+            ("server/broker", domain, ExtendedKeyUsageOID.SERVER_AUTH,
+             [x509.DNSName(domain), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            ("app", "liberator", ExtendedKeyUsageOID.CLIENT_AUTH, [])]:
+        key = rsa.generate_private_key(65537, 2048)
+        extensions = [(x509.BasicConstraints(ca=False, path_length=None), True),
+                      (x509.ExtendedKeyUsage([usage]), False),
+                      (x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)]
+        if sans:
+            extensions.append((x509.SubjectAlternativeName(sans), False))
+        cert = build(name(cn), key, ca_name, ca_key, 825, *extensions)
+        save(key, stem + ".key", cert, stem + ".pem")
+
+
+def mosquitto_conf(config_dir, app_listener, printer_listener):
+    """Mosquitto settings. The app listener needs a client certificate.
+
+    Errors only: Mosquitto 2.1 warns about each ACL pattern line, and those name the serial.
+    """
+    return f"""per_listener_settings true
+persistence false
+log_type error
+retain_available false
+listener {app_listener}
+certfile {config_dir}/broker.pem
+keyfile {config_dir}/broker.key
+cafile {config_dir}/ca.pem
+require_certificate true
+use_identity_as_username true
+allow_anonymous false
+acl_file {config_dir}/app.acl
+listener {printer_listener}
+certfile {config_dir}/broker.pem
+keyfile {config_dir}/broker.key
+allow_anonymous true
+acl_file {config_dir}/printer.acl
+"""
+
+
 def provision(serial, domain, printer_ip, host):
     if live.BROKER.exists() or HOME.exists():
         raise ValueError("Existing broker settings preserved. Check the selected M5.")
@@ -45,44 +137,11 @@ def provision(serial, domain, printer_ip, host):
         server = base / "server"
         server.mkdir(mode=0o700)
 
-        def openssl(*args):
-            subprocess.run(["openssl", *args], cwd=base, check=True, timeout=20,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        openssl("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "3650",
-                "-subj", "/CN=Liberator MQTT CA", "-addext", "basicConstraints=critical,CA:TRUE",
-                "-keyout", "ca.key", "-out", "server/ca.pem")
-        for name, cn, ext in [
-                ("server/broker", domain, f"serverAuth\nsubjectAltName=DNS:{domain},IP:127.0.0.1"),
-                ("app", "liberator", "clientAuth")]:
-            (base / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=" + ext + "\n")
-            openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + cn,
-                    "-keyout", name + ".key", "-out", "request.csr")
-            openssl("x509", "-req", "-in", "request.csr", "-CA", "server/ca.pem",
-                    "-CAkey", "ca.key", "-CAcreateserial", "-days", "825", "-extfile",
-                    "extensions", "-out", name + ".pem")
+        make_certs(base, domain)
         app, printer = acls(serial)
-        (server / "app.acl").write_text(app)
-        (server / "printer.acl").write_text(printer)
-        (server / "mosquitto.conf").write_text("""per_listener_settings true
-persistence false
-log_type error
-log_type warning
-retain_available false
-listener 8883
-certfile /config/broker.pem
-keyfile /config/broker.key
-cafile /config/ca.pem
-require_certificate true
-use_identity_as_username true
-allow_anonymous false
-acl_file /config/app.acl
-listener 8789
-certfile /config/broker.pem
-keyfile /config/broker.key
-allow_anonymous true
-acl_file /config/printer.acl
-""")
+        (server / "app.acl").write_text(app, encoding="utf-8")
+        (server / "printer.acl").write_text(printer, encoding="utf-8")
+        (server / "mosquitto.conf").write_text(mosquitto_conf("/config", "8883", "8789"), encoding="utf-8")
         for path in base.rglob("*"):
             if path.is_file():
                 path.chmod(0o600)
@@ -90,7 +149,7 @@ acl_file /config/printer.acl
     options = dict(address="127.0.0.1", port=8883, ca=str(HOME / "server/ca.pem"),
                    cert=str(HOME / "app.pem"), key=str(HOME / "app.key"),
                    domain=domain, printer=printer_ip, host=host, managed=True)
-    with live.BROKER.open("x") as f:
+    with live.BROKER.open("x", encoding="utf-8") as f:
         json.dump(options, f, indent=2)
     return options
 
@@ -104,6 +163,77 @@ def compose(*args):
         raise ValueError("Select your local Docker Desktop context.")
     subprocess.run(["docker", "compose", "-f", str(ROOT / "compose.broker.yaml"), *args],
                    env=env, check=True, capture_output=True, timeout=90)
+
+
+class DockerRunner:
+    """Developer fallback. Needs Docker Desktop."""
+    hint = "Check Docker Desktop and broker logs."
+
+    def start(self):
+        compose("up", "-d")
+
+    def stop(self):
+        compose("stop")
+
+    def restart(self):
+        compose("restart")
+
+
+class NativeRunner:
+    """Mosquitto as a child process. Never restarted if it dies."""
+    hint = "Check broker.log in the broker folder."
+
+    def __init__(self, binary, home):
+        self.binary = Path(binary)
+        self.home = Path(home)
+        self.process = None
+
+    def start(self):
+        if self.process and self.process.poll() is None:
+            return
+        conf = self.home / "server/native.conf"
+        conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"),
+                        encoding="utf-8")
+        conf.chmod(0o600)
+        path = self.home / "broker.log"
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "ab") as log:
+            os.chmod(path, 0o600)
+            self.process = subprocess.Popen([str(self.binary), "-c", str(conf)],
+                                            stdout=log, stderr=log, stdin=subprocess.DEVNULL)
+
+    def exited(self, grace=.5):
+        """True if the broker process ended within grace seconds."""
+        if not self.process:
+            return True
+        try:
+            self.process.wait(grace)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
+    def stop(self):
+        process, self.process = self.process, None
+        if not process or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+    def restart(self):
+        self.stop()
+        self.start()
+
+
+def runner():
+    binary = paths.tool("mosquitto")
+    if binary:
+        return NativeRunner(binary, HOME)
+    if paths.bundled():
+        raise ValueError("This build is missing its broker. Reinstall Unanchored.")
+    return DockerRunner()
 
 
 def check_tls(options):
@@ -144,10 +274,36 @@ class Relay(socketserver.ThreadingTCPServer):
 class Manager:
     def __init__(self):
         self.relay = None
+        self.runner = None
+        self.lock = threading.RLock()
+        self.closed = False
+
+    def close(self):
+        """Stop for good: no later start spawns anything. Never raises, never touches Docker."""
+        with self.lock:
+            self.closed = True
+            self._stop()
+
+    def _stop(self):
+        """Stop the relay and a native broker."""
+        if isinstance(self.runner, NativeRunner):
+            try:
+                self.runner.stop()
+            except Exception:
+                pass
+        if self.relay:
+            self.relay.stopping.set()
+            self.relay.shutdown()
+            self.relay.server_close()
+            self.relay = None
 
     def action(self, op, target, modules):
+        with self.lock:
+            return self._action(op, target, modules)
+
+    def _action(self, op, target, modules):
         if not modules:
-            raise ValueError("Install the workflow dependencies first.")
+            raise ValueError(no_protocol())
         config, index = live.profile(target[1], modules[0])
         telemetry.profile(config, index, tuple(live.packet.MODELS))
         serial = config["printers"][index]["sn"]
@@ -161,31 +317,35 @@ class Manager:
                 return result
             opts = provision(serial, domain, target[0], host)
         else:
-            opts = json.loads(live.BROKER.read_text())
+            opts = json.loads(live.BROKER.read_text(encoding="utf-8"))
         if not opts.get("managed"):
             raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
         if op == "stop":
-            if self.relay:
-                self.relay.stopping.set()
-                self.relay.shutdown()
-                self.relay.server_close()
-                self.relay = None
-            compose("stop")
+            self._stop()
+            if self.runner is None:
+                self.runner = runner()
+            if not isinstance(self.runner, NativeRunner):
+                self.runner.stop()
             (HOME / "disabled").touch()
             return result
         if (opts["printer"], opts["host"], opts["domain"]) != (target[0], host, domain) or (
-                f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text().splitlines()):
+                f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text(encoding="utf-8").splitlines()):
             raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
         if op == "start":
+            if self.closed:
+                raise ValueError("Unanchored is shutting down.")
             # Brokers set up before the console existed lack the reply topics.
             wanted = dict(zip(("app.acl", "printer.acl"), acls(serial)))
-            stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text() != text]
+            stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text(encoding="utf-8") != text]
             for name in stale:
-                (HOME / "server" / name).write_text(wanted[name])
+                (HOME / "server" / name).write_text(wanted[name], encoding="utf-8")
                 (HOME / "server" / name).chmod(0o600)
-            compose("up", "-d")
+            if self.runner is None:
+                self.runner = runner()
+            before = getattr(self.runner, "process", None)
+            self.runner.start()
             if stale:
-                compose("restart")
+                self.runner.restart()
             for _ in range(20):
                 try:
                     if check_tls(opts):
@@ -194,7 +354,14 @@ class Manager:
                     pass
                 time.sleep(.25)
             else:
-                raise ValueError("MQTT handshake failed. Check Docker Desktop and broker logs.")
+                raise ValueError("MQTT handshake failed. " + self.runner.hint)
+            # A broker left over from an earlier run answers the handshake while ours
+            # exits with "Address already in use". Only a new child is checked.
+            if (isinstance(self.runner, NativeRunner) and self.runner.process is not before
+                    and self.runner.exited()):
+                self.runner.process = None
+                raise ValueError("Another broker is already using port 8883. Stop it, then try again. "
+                                 + self.runner.hint)
             if not self.relay:
                 self.relay = Relay(opts)
                 threading.Thread(target=self.relay.serve_forever, daemon=True).start()

@@ -12,15 +12,16 @@ import time
 import uuid
 
 from tools import local, packet, telemetry
+from tools import paths
 from docker import setup_server as setup
 
-PROFILE = Path.home() / "Library/Application Support/ankerctl/default.json"
-BROKER = local.ROOT / "data/broker.json"
+PROFILE = paths.ankerctl_profile()
+BROKER = paths.data_dir() / "broker.json"
 
 
 def profile(fingerprint, wire):
     if not PROFILE.is_file():
-        raise ValueError("Run Setup-Camera.command in the project folder to sign in once.")
+        raise ValueError("Sign in once on the setup page (Camera keys), or run Setup-Camera.command.")
     try:
         config = json.loads(PROFILE.read_text())
         matches = []
@@ -53,7 +54,7 @@ def decode(stream, receive):
 
 
 def video(api, wire, account, printer, receive, active):
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = paths.tool("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg to decode camera video.")
     user, key = account.get("user_id"), printer.get("p2p_key")

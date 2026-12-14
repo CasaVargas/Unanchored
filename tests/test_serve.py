@@ -1,0 +1,181 @@
+import contextlib
+import errno
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def start(*args, env=None):
+    """serve.py as the apps run it. Bundled, so it never seeds the registry from Docker."""
+    return subprocess.Popen([sys.executable, "tools/serve.py", *args], cwd=ROOT,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env={**os.environ, "UNANCHORED_BUNDLED": "1", **(env or {})})
+
+
+def health(port):
+    return urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=10)
+
+
+class ServeTests(unittest.TestCase):
+    def test_ready_line_then_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--data", tmp, "--port", "0")
+            try:
+                ready = json.loads(proc.stdout.readline())
+                self.assertIs(ready["ready"], True)
+                self.assertGreater(ready["port"], 0)
+                self.assertEqual(health(ready["port"]).status, 200)
+                proc.terminate()
+                self.assertEqual(proc.wait(timeout=10), 0)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_data_dir_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--data", tmp, "--port", "0")
+            try:
+                ready = json.loads(proc.stdout.readline())
+                health(ready["port"]).read()
+                self.assertTrue((Path(tmp) / "printer-setup").is_dir())
+                proc.terminate()
+                proc.wait(timeout=10)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_stdout_is_only_the_ready_line_when_broker_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            (data / "mqtt").mkdir()
+            (data / "broker.json").write_text(json.dumps({"managed": True, "printer": "192.0.2.7"}))
+            (data / "printer-setup").mkdir()
+            with sqlite3.connect(data / "printer-setup" / "printers.sqlite3") as db:
+                db.execute("""CREATE TABLE printers (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL, ip TEXT UNIQUE NOT NULL, checked INTEGER NOT NULL)""")
+                db.execute("INSERT INTO printers VALUES ('p1','f1','Test','192.0.2.7',0)")
+            db.close()
+            proc = start("--data", tmp, "--port", "0")
+            try:
+                ready = json.loads(proc.stdout.readline())
+                health(ready["port"]).read()
+                proc.terminate()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(out, "")
+                self.assertIn("Local broker unavailable", err)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+
+    def test_bundled_broken_protocol_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "ankerctl"
+            (broken / "cli").mkdir(parents=True)          # a protocol folder with no manifest
+            proc = start("--data", tmp, "--port", "0",
+                         env={"UNANCHORED_BUNDLED": "1", "UNANCHORED_PROTOCOL": str(broken)})
+            try:
+                ready = json.loads(proc.stdout.readline())
+                answer = json.loads(health(ready["port"]).read())
+                self.assertEqual(answer, {"ok": True, "protocol": False})
+                proc.terminate()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(out, "")
+                self.assertIn("Printer protocol unavailable: Protocol folder has no manifest.", err)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+
+    def test_never_calls_docker(self):
+        # Unbundled, an empty registry is seeded from the Docker volume. Tests run bundled.
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, marker = Path(tmp) / "bin", Path(tmp) / "docker-called"
+            bin_dir.mkdir()
+            (bin_dir / "docker").write_text(f"#!/bin/sh\necho called >> '{marker}'\nexit 1\n")
+            (bin_dir / "docker").chmod(0o755)
+            data = Path(tmp) / "data"
+            proc = start("--data", str(data), "--port", "0",
+                         env={"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"})
+            try:
+                ready = json.loads(proc.stdout.readline())
+                health(ready["port"]).read()
+                proc.terminate()
+                proc.communicate(timeout=10)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+            self.assertFalse(marker.exists())
+
+    def test_port_in_use(self):
+        with tempfile.TemporaryDirectory() as tmp, socket.socket() as held:
+            held.bind(("127.0.0.1", 0))
+            held.listen()
+            proc = start("--data", tmp, "--port", str(held.getsockname()[1]))
+            out, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("ready", out)
+            self.assertIn("in use", err)
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "POSIX modes, not root")
+    def test_unwritable_data_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir(mode=0o500)
+            try:
+                proc = start("--data", str(data), "--port", "0")
+                out, err = proc.communicate(timeout=30)
+            finally:
+                data.chmod(0o700)
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("ready", out)
+            self.assertIn(f"Could not start: check the data folder {data} is writable.", err)
+            self.assertNotIn("in use", err)
+
+    def main_with(self, error):
+        from tools import serve, slicer
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp}), \
+                mock.patch.object(slicer, "build", side_effect=error), contextlib.redirect_stderr(err):
+            code = serve.main(["--port", "4999"])
+            folder = tmp
+        return code, err.getvalue(), folder
+
+    def test_only_address_in_use_means_port_in_use(self):
+        for number in (errno.EADDRINUSE, 10048):
+            code, err, _ = self.main_with(OSError(number, "busy"))
+            self.assertEqual(code, 1)
+            self.assertEqual(err.strip(), "Port 4999 is in use. Is Unanchored already running?")
+        code, err, folder = self.main_with(PermissionError(errno.EACCES, "denied", "/secret/path"))
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f"Could not start: check the data folder {Path(folder).absolute()} is writable.")
+
+    def test_lan_bind_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--data", tmp, "--bind", "0.0.0.0", "--port", "0")
+            out, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 2)
+            self.assertNotIn("ready", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

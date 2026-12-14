@@ -10,9 +10,10 @@ import sys
 import time
 
 if __package__:
-    from . import local
+    from . import local, paths
 else:
     import local
+    import paths
 
 
 def endpoint(value):
@@ -187,8 +188,7 @@ def observe(readings, address, port, context, seconds, on_ready=None, *, stop=No
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path.home() /
-                        "Library/Application Support/ankerctl/default.json")
+    parser.add_argument("--config", type=Path, default=paths.ankerctl_profile())
     parser.add_argument("--printer", type=int, required=True)
     parser.add_argument("--check-profile", action="store_true",
                         help="Validate the selected local profile without opening any connection")

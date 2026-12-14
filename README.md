@@ -93,7 +93,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Filament presets from your own calibration, for OrcaSlicer and PrusaSlicer | Works. Slicer import dialogs untested |
 | Send from any slicer through the ankerctl OctoPrint-compatible API | Works, but the pinned ankerctl still uses vendor MQTT for status |
 | Find a printer on the LAN and keep a local registry | Works on a stock M5 |
-| Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys |
+| Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys. The setup page can now get the keys by vendor sign-in or by importing a file, and it backs them up. Sign-in has not been tried against the real vendor or a printer |
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
@@ -121,6 +121,9 @@ no Docker and no Python packages.
        python3 tools/preserve.py verify
 
    Copy `data/` to separate offline media. See [What is preserved](#what-is-preserved).
+
+   Developers can run the whole app from one process with
+   `python3 tools/serve.py` (add `--data DIR` for its state, `--port 0` for a free port).
 
 3. **Check a sliced file before you print it.**
 
@@ -294,8 +297,12 @@ The sections below are the step-by-step instructions for each part.
 
 ## Connect, watch and print on a Mac
 
-Double-click **Start-Slicer.command** with Python 3.10+ and UltiMaker Cura
-installed in /Applications (tested with Cura 5.14.1). Leave Terminal open.
+Double-click **Start-Slicer.command** with Python 3.10+. Leave Terminal open.
+Slicing STL files needs UltiMaker Cura in /Applications (tested with Cura
+5.14.1). Without Cura the server still starts and **Slice STL** answers
+"Install UltiMaker Cura to slice here." The printer setup page is also
+served at [/setup](http://127.0.0.1:4472/setup), with the same checks as the
+Docker setup page. Slicing is tested on macOS only.
 At [the local slicer](http://127.0.0.1:4472/) select **Slice STL**, choose a
 trusted STL in millimeters, adjust layer height, line infill and supports,
 then **Slice and preview**. Inspect layers and **Download G-code** before
@@ -319,7 +326,9 @@ With no profile, run **Setup-Camera.command** once for the US region.
 This optional step uses the pinned ankerctl CLI to contact the vendor
 and store a private profile in the Mac user's Application Support folder.
 Do not share the profile. The app matches the saved device identity before
-using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
+using its keys. The setup page can also sign in once or import a
+default.json, and keeps the old file as a backup. See
+[camera keys](docs/local.md#camera-keys). Read the [broker options](docs/telemetry.md#slicer-monitor).
 
 - **Open camera** streams LAN video to this tab. Hiding the tab releases the
   camera. Close it before connecting or transferring. No recording is made.

@@ -5,6 +5,7 @@ G-code console (tools/console.py), temperature and fan control
 (tools/control.py), home and jog (tools/motion.py), live tuning
 (tools/tuning.py) and bed levelling (tools/levelling.py).
 """
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -14,21 +15,39 @@ if __package__:
     from . import printer_link as link
 else:
     import printer_link as link
-from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
+from docker import setup_server
+from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
-CURA = Path("/Applications/UltiMaker Cura.app/Contents/Resources")
-ENGINE = CURA / "CuraEngine"
-DEFS = CURA / "share/cura/resources/definitions"
+NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
+NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
+SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
+SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
+VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
+NO_WORKFLOW = broker.NO_WORKFLOW
+NO_PROTOCOL = broker.NO_PROTOCOL
 LIMIT = 32 * 1024 * 1024
 BUSY = threading.Lock()
+
+
+class NoCura(Exception):
+    pass
+
+
+def cura_paths():
+    """(CuraEngine, definitions folder) from paths.cura(), or None when Cura is not installed."""
+    folder = paths.cura()
+    if folder is None:
+        return None
+    return folder / "CuraEngine", folder / "share/cura/resources/definitions"
 
 
 def validate(code):
@@ -63,15 +82,19 @@ def slice_stl(data, height, density, supports):
                     infill_sparse_density=density, infill_line_distance=40 / int(density),
                     infill_line_width=0.4, support_enable=str(supports).lower(),
                     support_angle=50, support_type="everywhere", adhesion_type="skirt")
-    args = [ENGINE, "slice", "-j", DEFS / "fdmprinter.def.json",
-            "-j", DEFS / "ankermake_m5.def.json"]
+    found = cura_paths()
+    if found is None:
+        raise NoCura(NO_CURA)
+    engine, defs = found
+    args = [engine, "slice", "-j", defs / "fdmprinter.def.json",
+            "-j", defs / "ankermake_m5.def.json"]
     for key, value in settings.items():
         args.extend(["-s", f"{key}={value}"])
     with tempfile.TemporaryDirectory() as folder:
         model = Path(folder) / "model.stl"
         output = Path(folder) / "job.gcode"
         model.write_bytes(data)
-        env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=f"{DEFS}:{DEFS.parent / 'extruders'}")
+        env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=os.pathsep.join(map(str, (defs, defs.parent / "extruders"))))
         subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, timeout=120)
@@ -121,7 +144,110 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError):
             self.send(400, b"Upload failed.")
 
+    def setup_get(self):
+        """Health, the setup page, the preview and the saved-printer list. True if handled."""
+        if self.path not in ("/health", "/preview") + SETUP_PAGES:
+            return False
+        if self.path in SETUP_PAGES and not self.setup_routes():
+            self.send(404, b"Not found")
+        elif not self.valid():
+            self.send(403, b"Forbidden")
+        elif self.path == "/health":
+            health = {"ok": True}
+            if paths.bundled():                 # a packaged build must ship its protocol
+                health["protocol"] = getattr(self.server, "modules", None) is not None
+            self.send(200, json.dumps(health).encode(), "application/json")
+        elif self.path == "/setup":
+            self.send(200, (ROOT / "docker/setup.html").read_bytes(), "text/html")
+        elif self.path == "/preview":
+            self.send(200, (ROOT / "Liberator.html").read_bytes(), "text/html")
+        elif self.headers.get("X-Liberator") != "setup":
+            self.send(403, b"Forbidden")
+        elif self.path == "/api/vendor/status":
+            status = {"available": True, "login": bool(getattr(self.server, "allow_vendor_login", False)),
+                      "exists": paths.ankerctl_profile().is_file()}
+            self.send(200, json.dumps(status).encode(), "application/json")
+        else:
+            listing = {"printers": self.server.registry.listing()}
+            self.send(200, json.dumps(listing).encode(), "application/json")
+        return True
+
+    def setup_routes(self):
+        """Only servers made by build() opt in to the setup and camera-key routes."""
+        return getattr(self.server, "setup_routes", False) is True
+
+    def setup_allowed(self):
+        """The setup page's POST checks, as in docker/setup_server.py. Sends 403 and False if not."""
+        host = self.headers.get("Host")
+        if (not self.valid() or self.headers.get("Origin") != "http://" + host
+                or self.headers.get("X-Liberator") != "setup"
+                or self.headers.get_content_type() != "application/json"):
+            self.send(403, b"Forbidden")
+            return False
+        return True
+
+    def setup_body(self, limit=2048):
+        """The JSON body, or None if it is the wrong size or not JSON. OSError if unreadable."""
+        self.connection.settimeout(8)
+        return setup_server.read_body(self.headers, self.rfile, limit)
+
+    def setup_post(self):
+        """The setup page's actions, with the same checks as docker/setup_server.py."""
+        if not self.setup_allowed():
+            return
+        try:
+            body = self.setup_body()
+        except OSError:
+            code, answer = 503, setup_server.LAN_ERROR
+        else:
+            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT)
+        self.send(code, json.dumps(answer).encode(), "application/json")
+
+    def vendor_post(self):
+        """Camera keys by a one-time vendor sign-in or an imported profile. Keys never go back."""
+        if not self.setup_allowed():
+            return
+        signin = self.path == "/api/vendor/login"
+        if signin and not getattr(self.server, "allow_vendor_login", False):
+            return self.answer(403, {"error": "Sign-in is off here. Import default.json instead."})
+        if signin and getattr(self.server, "modules", None) is None:
+            return self.answer(503, {"error": broker.no_protocol()})
+        try:
+            body = self.setup_body(VENDOR_ACTIONS[self.path])
+        except OSError:
+            return self.answer(400, {"error": "Check your input."})
+        if not isinstance(body, dict) or not isinstance(body.get("replace", False), bool):
+            return self.answer(400, {"error": "Check your input."})
+        target = paths.ankerctl_profile()
+        try:
+            if signin:
+                fields = [body.get(k, "") for k in ("email", "password", "region", "captcha_id", "captcha_answer")]
+                if (not all(isinstance(f, str) and len(f) <= 512 for f in fields)
+                        or not fields[0] or not fields[1] or fields[2] not in vendor_keys.REGIONS):
+                    return self.answer(400, {"error": "Check your input."})
+                result = vendor_keys.login(*fields, path=target, replace=body.get("replace", False))
+            else:
+                if not isinstance(body.get("profile"), dict):
+                    raise ValueError(vendor_keys.NOT_PROFILE)
+                count = vendor_keys.validate(body["profile"])
+                backup = vendor_keys.save(body["profile"], target, body.get("replace", False))
+                result = {"saved": True, "printers": count, "backup": backup.name if backup else None}
+        except ImportError:
+            return self.answer(503, {"error": broker.no_protocol()})
+        except vendor_keys.Exists as exc:
+            return self.answer(409, {"error": str(exc)})
+        except ValueError as exc:
+            return self.answer(400, {"error": str(exc)})
+        except OSError:
+            return self.answer(500, {"error": "Could not save the profile. Check the data folder."})
+        self.answer(200, result)
+
+    def answer(self, code, data):
+        self.send(code, json.dumps(data).encode(), "application/json")
+
     def do_GET(self):
+        if self.setup_get():
+            return
         if self.path == "/api/version":
             if self.slicer_request():
                 self.send(200, json.dumps(uploads.VERSION).encode(), "application/json")
@@ -181,20 +307,21 @@ class Handler(BaseHTTPRequestHandler):
         db = self.server.registry
         pid = body.get("id")
         camera = getattr(self.server, "camera", None)
+        modules = getattr(self.server, "modules", None)
         if self.path == "/printer/broker":
             action = body.get("action")
             if action not in ("start", "stop", "status"):
                 raise ValueError("Unknown broker action.")
             try:
-                result = self.server.broker.action(action, link.target(db, pid), self.server.modules)
+                result = self.server.broker.action(action, link.target(db, pid), modules)
             except (subprocess.SubprocessError, OSError, KeyError, TypeError):
                 raise ValueError("Check Docker Desktop, OpenSSL, the saved M5 and port 8789.")
         elif self.path in ("/printer/camera", "/printer/frame", "/printer/close"):
             target = link.target(db, pid)
             if self.path == "/printer/camera":
-                if not self.server.modules:
-                    raise ValueError("Prepare the local transport first.")
-                camera.start(target, self.server.modules)
+                if not modules:
+                    raise ValueError(NO_PROTOCOL if paths.bundled() else "Prepare the local transport first.")
+                camera.start(target, modules)
             result = camera.poll(target, self.path == "/printer/close")
         elif self.path in ("/printer/monitor", "/printer/read", "/printer/disconnect",
                            "/printer/pause", "/printer/resume", "/printer/stop",
@@ -203,15 +330,15 @@ class Handler(BaseHTTPRequestHandler):
             feed = self.server.feed
             action = self.path.split("/")[-1]
             if action == "monitor":
-                if not self.server.modules:
-                    raise ValueError("Prepare the local transport first.")
+                if not modules:
+                    raise ValueError(NO_PROTOCOL if paths.bundled() else "Prepare the local transport first.")
                 # A reload or a second page joins the monitor that is already running
                 # for the same printer and broker. Nothing new is opened.
                 running = (feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
                            and feed.target == target and feed.source == body.get("source"))
                 if not running:
                     try:
-                        feed.start(target, self.server.modules, body.get("source"))
+                        feed.start(target, modules, body.get("source"))
                     except (KeyError, TypeError, OSError, ImportError):
                         raise ValueError("Check your broker settings, profile and Python dependencies.")
                 action = "read"
@@ -570,6 +697,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
+        if self.path in SETUP_ACTIONS or self.path in VENDOR_ACTIONS:
+            if not self.setup_routes():
+                return self.send(404, b"Not found")
+            return self.setup_post() if self.path in SETUP_ACTIONS else self.vendor_post()
         if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
@@ -597,6 +728,8 @@ class Handler(BaseHTTPRequestHandler):
             token = secrets.token_urlsafe(24)
             self.server.job = (token, code)
             self.send(200, code, token=token)
+        except NoCura as exc:
+            self.send(503, str(exc).encode())
         except motion.Refused as exc:
             self.send(409, str(exc).encode())
         except link.setup.SetupError as exc:
@@ -611,43 +744,51 @@ class Handler(BaseHTTPRequestHandler):
             lock.release()
 
 
-if __name__ == "__main__":
-    if not ENGINE.is_file() or not (DEFS / "ankermake_m5.def.json").is_file():
-        raise SystemExit("Install UltiMaker Cura with the M5 definition in /Applications.")
-    with ThreadingHTTPServer(("127.0.0.1", 4472), Handler) as server:
-        server.registry = link.registry()
-        server.job = server.verified = None
-        url = "http://127.0.0.1:4472/"
-        print("Unanchored slicer at", url, flush=True)
-        server.camera = live.Camera()
-        server.feed = live.Feed()
-        server.notifier = notify.Notifier()
-        server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
-        server.camera.sink = server.timelapse.frame
+def build(bind="127.0.0.1", port=4472):
+    """The app server with its state. Starts no broker and loads no protocol: run() does that."""
+    server = ThreadingHTTPServer((bind, port), Handler)
+    server.setup_routes = True
+    server.allow_vendor_login = True
+    server.registry = link.registry()
+    server.job = server.verified = None
+    server.camera = live.Camera()
+    server.feed = live.Feed()
+    server.notifier = notify.Notifier()
+    server.timelapse = timelapse.Timelapse(layer=lambda: server.feed.current().get("layer"))
+    server.camera.sink = server.timelapse.frame
 
-        server.ledger, server.plan = spools.Ledger(), plan.Plan()
+    server.ledger, server.plan = spools.Ledger(), plan.Plan()
 
-        def told(event, info):
-            if event in ("finished", "stopped", "ended_early"):
-                server.timelapse.stop("Stopped when the print ended.")
-                server.ledger.print_ended(event, info)
-            if event in ("started", "finished", "stopped", "ended_early"):
-                server.plan.print_event(event)
-            return server.notifier.send(event, info)
-        server.tracker = server.feed.watcher = history.Tracker(emit=told)
+    def told(event, info):
+        if event in ("finished", "stopped", "ended_early"):
+            server.timelapse.stop("Stopped when the print ended.")
+            server.ledger.print_ended(event, info)
+        if event in ("started", "finished", "stopped", "ended_early"):
+            server.plan.print_event(event)
+        return server.notifier.send(event, info)
+    server.tracker = server.feed.watcher = history.Tracker(emit=told)
 
-        def seen():
-            feed = server.feed
-            live_now = feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
-            return (feed.current() if live_now else None), server.tracker.current()
-        server.bridge = homeassistant.Bridge(seen)
-        server.bridge.start()               # only publishes if the user turned it on earlier
-        from contextlib import ExitStack
-        with ExitStack() as stack:
+    def seen():
+        feed = server.feed
+        live_now = feed.thread and feed.thread.is_alive() and feed.until > time.monotonic()
+        return (feed.current() if live_now else None), server.tracker.current()
+    server.bridge = homeassistant.Bridge(seen)
+    server.bridge.start()               # only publishes if the user turned it on earlier
+    return server
+
+
+def run(server, open_browser=False, ready=None):
+    """Load the protocol, start a saved local broker, then serve until stopped."""
+    with ExitStack() as stack:
+        try:
             try:
                 server.modules = stack.enter_context(link.local.protocol())
-            except (ImportError, link.local.LocalError):
+            except ImportError as exc:          # only the module name: the message can hold a full path
                 server.modules = None
+                print(f"Printer protocol unavailable: missing module {exc.name or 'unknown'}.", file=sys.stderr)
+            except link.local.LocalError as exc:  # messages name relative files only
+                server.modules = None
+                print(f"Printer protocol unavailable: {exc}", file=sys.stderr)
             server.broker = broker.Manager()
             if live.BROKER.is_file() and broker.HOME.is_dir() and not (broker.HOME / "disabled").exists():
                 try:
@@ -657,6 +798,20 @@ if __name__ == "__main__":
                             server.broker.action("start", link.target(server.registry, row["id"]), server.modules)
                             break
                 except (ValueError, OSError, KeyError, subprocess.SubprocessError):
-                    print("Local broker unavailable. Check Broker setup.")
-            webbrowser.open(url)
+                    print("Local broker unavailable. Check Broker setup.", file=sys.stderr)
+            if ready:
+                ready(server.server_port)
+            if open_browser:
+                webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
             server.serve_forever()
+        finally:
+            if getattr(server, "broker", None):
+                server.broker.close()
+            if getattr(server, "bridge", None):
+                server.bridge.stop()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    run(build(), open_browser=True,
+        ready=lambda p: print("Unanchored at", f"http://127.0.0.1:{p}/", flush=True))

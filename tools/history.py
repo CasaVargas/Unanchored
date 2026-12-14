@@ -30,9 +30,10 @@ import threading
 import time
 
 from tools import uploads
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/history.jsonl"
+STORE = paths.data_dir() / "history.jsonl"
 MILESTONES = (25, 50, 75)
 EVENTS = ("started", "paused", "resumed", "progress", "finished", "stopped", "ended_early", "bed_cooled")
 RESULTS = ("finished", "stopped", "ended_early", "unknown")

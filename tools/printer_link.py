@@ -10,12 +10,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from docker import setup_server as setup
-from tools import local
+from tools import local, paths
 
 
 def registry():
-    db = setup.Registry(ROOT / "data/printer-setup")
-    if db.listing():
+    db = setup.Registry(paths.data_dir() / "printer-setup")
+    if db.listing() or paths.bundled():
         return db
     # Seed an empty native registry from this project's local Docker volume.
     query = """import sqlite3,json
@@ -47,6 +47,8 @@ def target(db, pid):
 
 def run_session(db, pid, code=None, *, start=False):
     python = ROOT / "data/lan/bin/python"
+    if not python.exists() and paths.bundled():
+        python = Path(sys.executable)
     if not python.exists():
         raise ValueError("Prepare the LAN environment in docs/local.md first.")
     ip, fingerprint = target(db, pid)

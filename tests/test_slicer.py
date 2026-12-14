@@ -1,7 +1,18 @@
+from http.client import HTTPConnection
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
 import struct
+import tempfile
+from threading import Thread
 import unittest
+from unittest import mock
 
-from tools.slicer import ENGINE, slice_stl, validate
+from docker import setup_server as setup
+from tools import slicer
+from tools.slicer import cura_paths, slice_stl, validate
 
 
 def cube(size=20):
@@ -28,7 +39,7 @@ class SlicerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(b";LAYER:0")
 
-    @unittest.skipUnless(ENGINE.is_file(), "Requires Mac Cura")
+    @unittest.skipUnless(cura_paths(), "Requires Mac Cura")
     def test_m5_cube(self):
         job = slice_stl(cube(), "0.20", "15", False)
         self.assertIn(b";LAYER_COUNT:100\n", job)
@@ -37,3 +48,190 @@ class SlicerTests(unittest.TestCase):
         self.assertIn(b";TYPE:FILL", job)
         with self.assertRaises(ValueError):
             validate(job.replace(b";MAXX:", b";MAXX:999"))
+
+
+class AppServer(unittest.TestCase):
+    """build() as the app uses it, without run(): no broker, no protocol, no browser."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        registry = setup.Registry(folder / "printer-setup", lambda host: "fixture")
+        for patch in (mock.patch.object(slicer.link, "registry", lambda: registry),
+                      mock.patch.object(slicer.homeassistant, "STORE", folder / "homeassistant.json")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.server = slicer.build(port=0)
+        self.server.modules = None
+        self.port = self.server.server_port
+        Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.bridge.stop)
+        self.addCleanup(self.server.shutdown)
+
+    def ask(self, method, path, body=None, headers=None):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body, {"Host": f"127.0.0.1:{self.port}", **(headers or {})})
+        res = conn.getresponse()
+        return res.status, res.read()
+
+    def setup_headers(self):
+        host = f"127.0.0.1:{self.port}"
+        return {"Origin": "http://" + host, "X-Liberator": "setup", "Content-Type": "application/json"}
+
+    def test_build_defaults(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        self.assertTrue(self.server.allow_vendor_login)
+
+    def test_health(self):
+        status, body = self.ask("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"ok": True})
+
+    def test_health_wrong_host_refused(self):
+        status, _ = self.ask("GET", "/health", headers={"Host": "evil.example"})
+        self.assertEqual(status, 403)
+
+    def test_setup_page_served(self):
+        status, body = self.ask("GET", "/setup")
+        self.assertEqual(status, 200)
+        self.assertIn(b"<html", body)
+        status, body = self.ask("GET", "/preview")
+        self.assertEqual(status, 200)
+        self.assertIn(b"<html", body)
+
+    def test_setup_listing_needs_header(self):
+        self.assertEqual(self.ask("GET", "/api/printers")[0], 403)
+        status, body = self.ask("GET", "/api/printers", headers={"X-Liberator": "setup"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"printers": []})
+
+    def test_setup_post_needs_headers(self):
+        good = self.setup_headers()
+        body = json.dumps({"ip": "192.168.1.10"})
+        for drop in ("X-Liberator", "Origin", "Content-Type"):
+            headers = {k: v for k, v in good.items() if k != drop}
+            self.assertEqual(self.ask("POST", "/api/save", body, headers)[0], 403, drop)
+        self.assertEqual(self.ask("POST", "/api/save", body, {**good, "X-Liberator": "slice"})[0], 403)
+        self.assertEqual(self.ask("POST", "/api/save", body, {**good, "Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.ask("POST", "/api/save", body, {**good, "Host": "evil.example"})[0], 403)
+        self.assertEqual(self.ask("POST", "/api/check", b"x" * 2049, good)[0], 400)
+
+    def test_setup_check_and_save(self):
+        status, body = self.ask("POST", "/api/check", json.dumps({"ip": "192.168.1.10"}), self.setup_headers())
+        self.assertEqual(status, 200)
+        ticket = json.loads(body)["ticket"]
+        status, body = self.ask("POST", "/api/save", json.dumps({"ticket": ticket, "name": "Test"}), self.setup_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["printers"][0]["ip"], "192.168.1.10")
+
+    def test_setup_forget_unknown_ok_shape(self):
+        status, body = self.ask("POST", "/api/forget", json.dumps({"id": 999}), self.setup_headers())
+        self.assertIn(status, (200, 400))
+        self.assertIsInstance(json.loads(body), dict)
+
+    def test_slice_without_cura_is_503(self):
+        host = f"127.0.0.1:{self.port}"
+        with mock.patch.object(slicer, "cura_paths", lambda: None):
+            status, body = self.ask("POST", "/slice/0.20/15/off", bytes(cube()),
+                                    {"Origin": "http://" + host, "X-Liberator": "slice"})
+        self.assertEqual(status, 503)
+        self.assertIn(b"Install UltiMaker Cura", body)
+
+
+    def saved_printer(self):
+        status, body = self.ask("POST", "/api/check", json.dumps({"ip": "192.168.1.10"}), self.setup_headers())
+        status, body = self.ask("POST", "/api/save", json.dumps({"ticket": json.loads(body)["ticket"], "name": "T"}),
+                                self.setup_headers())
+        return json.loads(body)["printers"][0]["id"]
+
+    def test_bundled_health_reports_protocol(self):
+        with mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}):
+            status, body = self.ask("GET", "/health")
+            self.assertEqual((status, json.loads(body)), (200, {"ok": True, "protocol": False}))
+            self.server.modules = object()
+            self.assertEqual(json.loads(self.ask("GET", "/health")[1]), {"ok": True, "protocol": True})
+
+    def test_bundled_missing_protocol_message(self):
+        pid = self.saved_printer()
+        host = f"127.0.0.1:{self.port}"
+        slice_headers = {"Origin": "http://" + host, "X-Liberator": "slice", "Content-Type": "application/json"}
+        login = json.dumps({"email": "a@b.c", "password": "pw", "region": "us"})
+        with mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}):
+            status, body = self.ask("POST", "/api/vendor/login", login, self.setup_headers())
+            self.assertEqual((status, json.loads(body)), (503, {"error": slicer.NO_PROTOCOL}))
+            for path in ("/printer/camera", "/printer/monitor"):
+                status, body = self.ask("POST", path, json.dumps({"id": pid}), slice_headers)
+                self.assertEqual((status, body.decode()), (400, slicer.NO_PROTOCOL), path)
+        self.assertEqual(slicer.NO_PROTOCOL, "This build is missing its printer protocol. Reinstall Unanchored.")
+        status, body = self.ask("POST", "/api/vendor/login", login, self.setup_headers())
+        self.assertEqual(json.loads(body), {"error": "Install the workflow dependencies first."})
+
+
+class Run(unittest.TestCase):
+    """run() with the protocol failing to load: it says why on stderr and still serves."""
+
+    def run_with(self, error):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        registry = setup.Registry(folder / "printer-setup", lambda host: "fixture")
+        broken = mock.MagicMock(side_effect=error)
+        with mock.patch.object(slicer.link, "registry", lambda: registry), \
+                mock.patch.object(slicer.homeassistant, "STORE", folder / "homeassistant.json"), \
+                mock.patch.object(slicer.live, "BROKER", folder / "broker.json"), \
+                mock.patch.object(slicer.link.local, "protocol", broken):
+            server = slicer.build(port=0)
+            server.serve_forever = lambda: None
+            ready, err = [], io.StringIO()
+            with contextlib.redirect_stderr(err):
+                slicer.run(server, ready=ready.append)
+        self.assertEqual(ready, [server.server_port])
+        self.assertIsNone(server.modules)
+        return err.getvalue()
+
+    def test_protocol_failure_is_reported(self):
+        err = self.run_with(slicer.link.local.LocalError("Protocol file changed: cli/mqtt.py"))
+        self.assertIn("Protocol file changed: cli/mqtt.py", err)
+
+    def test_import_failure_names_only_the_module(self):
+        err = self.run_with(ImportError("cannot import name x", name="crcmod", path="/Users/someone/x.py"))
+        self.assertIn("missing module crcmod", err)
+        self.assertNotIn("/Users/someone", err)
+
+class BareServer(unittest.TestCase):
+    """A server made from slicer.Handler without build(), as experiments/console_lab.py does."""
+
+    def setUp(self):
+        self.server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        self.server.modules = True
+        self.port = self.server.server_port
+        Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def ask(self, method, path, body=None, headers=None):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body, {"Host": f"127.0.0.1:{self.port}", **(headers or {})})
+        res = conn.getresponse()
+        return res.status, res.read()
+
+    def test_setup_and_vendor_routes_absent(self):
+        get = {"X-Liberator": "setup"}
+        for path in ("/api/vendor/status", "/api/printers", "/setup"):
+            self.assertEqual(self.ask("GET", path, headers=get)[0], 404, path)
+        host = f"127.0.0.1:{self.port}"
+        post = {"Origin": "http://" + host, "X-Liberator": "setup", "Content-Type": "application/json"}
+        with mock.patch.object(slicer.vendor_keys, "save") as save, \
+                mock.patch.object(slicer.vendor_keys, "login") as login:
+            for path in ("/api/vendor/import", "/api/vendor/login", "/api/check"):
+                self.assertEqual(self.ask("POST", path, "{}", post)[0], 404, path)
+        save.assert_not_called()
+        login.assert_not_called()
+
+    def test_health_still_answers(self):
+        status, body = self.ask("GET", "/health")
+        self.assertEqual((status, json.loads(body)["ok"]), (200, True))

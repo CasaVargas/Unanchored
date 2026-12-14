@@ -124,3 +124,24 @@ Research summary in [docs/firmware-and-wifi.md](docs/firmware-and-wifi.md).
 - [ ] Decide whether installing a saved, unchanged, vendor-signed package is in
       scope, once M5-Open confirms or rules out the USB path.
 - [ ] Bluetooth provisioning, once the session key derivation is known.
+
+## Native apps
+
+Spec: [docs/superpowers/specs/2026-12-14-native-apps-design.md](docs/superpowers/specs/2026-12-14-native-apps-design.md).
+Part 1 makes the Python core packageable. Nothing here changes a printer
+command rule. Servers still bind to loopback only.
+
+- [x] Part 1, core: a paths module, the protocol code vendored, an importable
+      server with `/health` and the setup routes, `tools/serve.py` with a
+      ready line, broker certificates made in Python, a native Mosquitto
+      runner, and vendor sign-in or import of camera keys with backups. The
+      native broker was tested only on a Mac with Homebrew Mosquitto, against
+      the handshake test. Vendor sign-in has not been tried against the real
+      vendor or a printer. Neither has run with a printer.
+- [ ] Part 2: Unraid container plus LAN mode (`--lan`). Hardware check: a LAN
+      session and camera on a real M5 from the container.
+- [ ] Part 3: macOS app. Hardware check on a real M5.
+- [ ] Part 4: Windows and Linux apps.
+      - [ ] Check a Windows user name with non-ASCII letters (broker files,
+            camera keys and the data folder).
+- [ ] Part 5: updater, signing and release automation.

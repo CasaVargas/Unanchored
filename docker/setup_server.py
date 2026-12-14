@@ -241,6 +241,42 @@ class Registry:
             self.lock.release()
 
 
+DOCKER_HINT = ("Verify the IP and compare Mac and Docker using Check-Printer.command. "
+               "If only the Mac succeeds, run Start-Mac-LAN.command.")
+
+
+LAN_ERROR = {"error": "LAN unavailable. Check Docker Desktop network permissions."}
+
+
+def read_body(headers, stream, limit=2048):
+    """The JSON body of a setup POST, or None if it is the wrong size or not JSON."""
+    try:
+        size = int(headers.get("Content-Length", "0"))
+        if not 1 <= size <= limit:
+            return None
+        return json.loads(stream.read(size))
+    except (ValueError, RecursionError):
+        return None
+
+
+def run_action(registry, op, body, no_reply_hint):
+    """One setup action as (status, JSON answer). body must be a dict or it is refused."""
+    try:
+        if not isinstance(body, dict):
+            raise ValueError
+        return 200, registry.action(op, body)
+    except NoReply as exc:
+        return 400, {"error": f"{exc} {no_reply_hint}"}
+    except SetupError as exc:
+        return 400, {"error": str(exc)}
+    except (ValueError, RecursionError):
+        return 400, {"error": "Check your input."}
+    except OSError:
+        return 503, dict(LAN_ERROR)
+    except sqlite3.Error:
+        return 503, {"error": "Cannot write the printer registry. Check the volume."}
+
+
 def server(registry, bind="127.0.0.1", port=4471):
     dashboard = ROOT / "Liberator.html"
     if not dashboard.exists():
@@ -293,24 +329,11 @@ def server(registry, bind="127.0.0.1", port=4471):
                 return self.reply({}, 404)
             try:
                 self.connection.settimeout(8)
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= size <= 2048:
-                    raise ValueError
-                body = json.loads(self.rfile.read(size))
-                if not isinstance(body, dict):
-                    raise ValueError
-                self.reply(registry.action(self.path[5:], body))
-            except NoReply as exc:
-                self.reply({"error": f"{exc} Verify the IP and compare Mac and Docker "
-                            f"using Check-Printer.command. If only the Mac succeeds, run Start-Mac-LAN.command."}, 400)
-            except SetupError as exc:
-                self.reply({"error": str(exc)}, 400)
-            except (ValueError, RecursionError):
-                self.reply({"error": "Check your input."}, 400)
+                body = read_body(self.headers, self.rfile)
             except OSError:
-                self.reply({"error": "LAN unavailable. Check Docker Desktop network permissions."}, 503)
-            except sqlite3.Error:
-                self.reply({"error": "Cannot write the printer registry. Check the volume."}, 503)
+                return self.reply(LAN_ERROR, 503)
+            code, answer = run_action(registry, self.path[5:], body, DOCKER_HINT)
+            self.reply(answer, code)
 
     return ThreadingHTTPServer((bind, port), Handler)
 
