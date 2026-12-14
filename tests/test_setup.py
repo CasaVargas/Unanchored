@@ -37,6 +37,19 @@ class PrinterSetup(unittest.TestCase):
         code, answer = setup.run_action(Broken(), "check", {}, "hint")
         self.assertEqual((code, answer), (503, setup.LAN_ERROR))
 
+    def test_no_reply_answer_is_flagged(self):
+        def failing(error):
+            class Broken:
+                def action(self, op, body):
+                    raise error
+            return setup.run_action(Broken(), "check", {}, "hint")
+        code, answer = failing(setup.NoReply("No UDP reply."))
+        self.assertEqual((code, answer), (400, {"error": "No UDP reply. hint", "noReply": True}))
+        for error in (setup.SetupError("Bad address."), ValueError()):
+            code, answer = failing(error)
+            self.assertEqual(code, 400)
+            self.assertNotIn("noReply", answer)
+
     def test_lan_only(self):
         for host in ("8.8.8.8", "localhost", "::1", "127.0.0.1", "169.254.1.1",
                      "172.32.0.1", None, 1, "192.168.0.0/24"):

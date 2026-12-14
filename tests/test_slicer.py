@@ -123,6 +123,16 @@ class AppServer(unittest.TestCase):
         self.assertIn("No reply. If you chose Don't Allow, turn on Unanchored in System Settings, "
                       "Privacy & Security, Local Network.", page)
 
+    def test_setup_page_gates_hint_on_no_reply_flag(self):
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        self.assertIn("noReply", page)
+        self.assertIn('desktop === "macos" && err.noReply', page)
+
+    def test_setup_check_bad_address_not_flagged(self):
+        status, body = self.ask("POST", "/api/check", json.dumps({"ip": "8.8.8.8"}), self.setup_headers())
+        self.assertEqual(status, 400)
+        self.assertNotIn("noReply", json.loads(body))
+
     def test_setup_listing_needs_header(self):
         self.assertEqual(self.ask("GET", "/api/printers")[0], 403)
         status, body = self.ask("GET", "/api/printers", headers={"X-Liberator": "setup"})

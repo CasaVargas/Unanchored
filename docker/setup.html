@@ -1044,8 +1044,11 @@
         });
         const result = await r.json();
         if (!r.ok)
-          throw Error(
-            result.error || "Open this page from the address Unanchored printed when it started.",
+          throw Object.assign(
+            Error(
+              result.error || "Open this page from the address Unanchored printed when it started.",
+            ),
+            { noReply: result.noReply === true },
           );
         return result;
       }
@@ -1238,7 +1241,7 @@
               : "Save printer";
             show("save");
           } catch (err) {
-            if (desktop === "macos") $("lan-empty").hidden = false;
+            if (desktop === "macos" && err.noReply) $("lan-empty").hidden = false;
             throw err;
           } finally {
             btn.textContent = "Check connection";

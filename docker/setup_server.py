@@ -266,7 +266,7 @@ def run_action(registry, op, body, no_reply_hint, lan_error=LAN_ERROR):
             raise ValueError
         return 200, registry.action(op, body)
     except NoReply as exc:
-        return 400, {"error": f"{exc} {no_reply_hint}"}
+        return 400, {"error": f"{exc} {no_reply_hint}", "noReply": True}
     except SetupError as exc:
         return 400, {"error": str(exc)}
     except (ValueError, RecursionError):
