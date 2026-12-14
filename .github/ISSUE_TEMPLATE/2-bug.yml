@@ -1,0 +1,63 @@
+name: Bug
+description: Something in Unanchored is broken.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If a command reached the printer when it should have been refused or
+        confirmed, report it privately instead. See SECURITY.md.
+
+        **Leave out** your serial number, device ID, MQTT key, `login.json`
+        and IP addresses.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Dashboard (Liberator.html)
+        - Setup wizard (Docker)
+        - Mac slicer and send (slicer.py)
+        - Preservation (preserve.py)
+        - Printer connection or control
+        - Camera, telemetry or Home Assistant
+        - Presets, calibration or G-code check
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: printer
+    attributes:
+      label: Printer
+      options:
+        - Real M5
+        - Real M5C
+        - Simulator (experiments/)
+        - No printer involved
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Steps, what you saw, what you expected.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Unanchored commit
+      description: Output of `git rev-parse --short HEAD`.
+  - type: input
+    id: host
+    attributes:
+      label: Host computer and Python version
+      placeholder: e.g. macOS 26.1, Python 3.12
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Check for serials, keys and IPs before pasting.
+      render: text
