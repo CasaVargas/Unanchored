@@ -175,6 +175,23 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(err.strip(), f"Could not start: check the data folder {Path(folder).absolute()} is writable."
                                       " The container runs as user 99:100.")
 
+    def test_lan_token_leaves_environment(self):
+        """Children (session child, FFmpeg, Mosquitto) must not inherit the access token."""
+        from tools import serve, slicer
+        token = "e" * 40
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp, "UNANCHORED_TOKEN": token,
+                                             "UNANCHORED_HOSTS": "tower.local"}), \
+                mock.patch.object(slicer, "build") as build, mock.patch.object(slicer, "run") as run, \
+                mock.patch.object(slicer, "enable_lan") as enable, mock.patch.object(serve.signal, "signal"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(serve.main(["--lan", "--port", "0"]), 0)
+            self.assertFalse("UNANCHORED_TOKEN" in os.environ, "token left in the environment")
+            self.assertFalse((Path(tmp) / "access-token").exists())
+        enable.assert_called_once_with(build.return_value, token, ["tower.local"])
+        run.assert_called_once()
+        self.assertFalse(token in err.getvalue(), "token in stderr")
+
     def test_lan_bind_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = start("--data", tmp, "--bind", "0.0.0.0", "--port", "0")

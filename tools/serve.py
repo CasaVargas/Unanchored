@@ -54,7 +54,8 @@ def main(argv=None):
             print("Set UNANCHORED_HOSTS to the names and addresses you use to open Unanchored.", file=sys.stderr)
             return 2
         try:
-            token, where = access.load_token(paths.data_dir(), os.environ.get("UNANCHORED_TOKEN"))
+            # Popped, so child processes (session child, FFmpeg, Mosquitto) never inherit it.
+            token, where = access.load_token(paths.data_dir(), os.environ.pop("UNANCHORED_TOKEN", None))
         except ValueError as exc:
             print(exc, file=sys.stderr)
             return 2
