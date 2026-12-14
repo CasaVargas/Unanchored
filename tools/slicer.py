@@ -119,7 +119,20 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def valid(self):
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        """The Host header is one the server answers to. Bare servers allow loopback only."""
+        hosts = getattr(self.server, "hosts", None)
+        if hosts is None:
+            hosts = {f"127.0.0.1:{self.server.server_port}"}
+        return self.headers.get("Host") in hosts
+
+    def same_origin(self):
+        """The Origin header names the same site as Host. https counts only in LAN mode."""
+        host, origin = self.headers.get("Host"), self.headers.get("Origin")
+        if host is None or origin is None:
+            return False
+        if origin == "http://" + host:
+            return True
+        return bool(getattr(self.server, "lan", None)) and origin == "https://" + host
 
     def slicer_request(self):
         """An upload-host request from a slicer: right Host, no browser Origin, the API key."""
@@ -178,8 +191,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup_allowed(self):
         """The setup page's POST checks, as in docker/setup_server.py. Sends 403 and False if not."""
-        host = self.headers.get("Host")
-        if (not self.valid() or self.headers.get("Origin") != "http://" + host
+        if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "setup"
                 or self.headers.get_content_type() != "application/json"):
             self.send(403, b"Forbidden")
@@ -651,7 +663,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/printer/uploads":
             action = body.get("action") or "list"
             if action == "key":
-                result = {"key": uploads.key(), "host": f"127.0.0.1:{self.server.server_port}"}
+                result = {"key": uploads.key(), "host": self.headers.get("Host")}
             elif action == "open":
                 return self.send(200, uploads.read(body.get("name")))
             elif action == "delete":
@@ -701,7 +713,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.setup_routes():
                 return self.send(404, b"Not found")
             return self.setup_post() if self.path in SETUP_ACTIONS else self.vendor_post()
-        if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
+        if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
         match = re.fullmatch(r"/slice/(0\.16|0\.20|0\.24)/(10|15|20|25)/(on|off)", self.path)
@@ -747,6 +759,7 @@ class Handler(BaseHTTPRequestHandler):
 def build(bind="127.0.0.1", port=4472):
     """The app server with its state. Starts no broker and loads no protocol: run() does that."""
     server = ThreadingHTTPServer((bind, port), Handler)
+    server.hosts = {f"127.0.0.1:{server.server_port}"}
     server.setup_routes = True
     server.allow_vendor_login = True
     server.registry = link.registry()
