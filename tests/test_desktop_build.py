@@ -459,3 +459,103 @@ class Tools(TestCase):
                 data = path.read_bytes()
                 found += [f"{path.relative_to(TOOLS)}" for n in needles if n in data]
         self.assertEqual(found, [])
+
+
+@skipUnless(ON_MAC, "needs lipo, otool, vtool and cc")
+class Bundle(TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.check_bundle = load_script("check_bundle")
+        self.app = self.tmp / "Unanchored.app"
+        (self.app / "Contents/MacOS").mkdir(parents=True)
+        (self.app / "Contents/Resources/licenses/wheels").mkdir(parents=True)
+        self.fat = self.compile("hello", "int main(void) { return 0; }\n")
+        shutil.copy(self.fat, self.app / "Contents/MacOS/Unanchored")
+        for name in self.check_bundle.REQUIRED_LICENCES:
+            (self.app / "Contents/Resources/licenses" / name).write_text("licence\n")
+        (self.app / "Contents/Resources/licenses/wheels/flask.txt").write_text("BSD\n")
+        self.write_plist()
+
+    def compile(self, name, source, *extra, arch=("arm64", "x86_64")):
+        c = self.tmp / f"{name}.c"
+        c.write_text(source)
+        out = self.tmp / name
+        flags = [flag for a in arch for flag in ("-arch", a)]
+        subprocess.check_call(["cc", *flags, "-mmacosx-version-min=12.0",
+                               "-o", str(out), str(c), *extra])
+        return out
+
+    def write_plist(self, **changes):
+        import plistlib
+        plist = {"LSMinimumSystemVersion": "12.0",
+                 "NSLocalNetworkUsageDescription": "Unanchored talks to your printer."}
+        plist.update(changes)
+        plist = {k: v for k, v in plist.items() if v is not None}
+        (self.app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
+
+    def problems(self):
+        return self.check_bundle.check(self.app)
+
+    def assertFlagged(self, rel, word):
+        found = [p for p in self.problems() if rel in p and word in p]
+        self.assertTrue(found, self.problems())
+
+    def test_good_bundle_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_flags_thin_binary(self):
+        thin = self.app / "Contents/Resources/thin"
+        subprocess.check_call(["lipo", str(self.fat), "-thin", "arm64", "-output", str(thin)])
+        self.assertFlagged("Contents/Resources/thin", "arm64")
+
+    def test_flags_high_minos(self):
+        high = self.app / "Contents/Resources/high"
+        subprocess.check_call(["vtool", "-set-build-version", "macos", "27.0", "27.0",
+                               "-replace", "-output", str(high), str(self.fat)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertFlagged("Contents/Resources/high", "27.0")
+
+    def test_flags_homebrew_load(self):
+        lib = self.tmp / "libfake.dylib"
+        c = self.tmp / "fake.c"
+        c.write_text("int fake(void) { return 1; }\n")
+        subprocess.check_call(["cc", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib",
+                               "-mmacosx-version-min=12.0", "-install_name", "/opt/homebrew/lib/libfake.dylib",
+                               "-o", str(lib), str(c)])
+        linked = self.compile("linked", "int fake(void);\nint main(void) { return fake(); }\n", str(lib))
+        shutil.copy(linked, self.app / "Contents/Resources/linked")
+        self.assertFlagged("Contents/Resources/linked", "/opt/homebrew/lib/libfake.dylib")
+
+    def test_flags_pycache(self):
+        cache = self.app / "Contents/Resources/lib/__pycache__"
+        cache.mkdir(parents=True)
+        (cache / "x.cpython-312.pyc").write_bytes(b"\0")
+        (self.app / "Contents/Resources/lib/y.pyo").write_bytes(b"\0")
+        self.assertFlagged("__pycache__", "bytecode")
+        self.assertFlagged("x.cpython-312.pyc", "bytecode")
+        self.assertFlagged("y.pyo", "bytecode")
+
+    def test_flags_missing_licence(self):
+        (self.app / "Contents/Resources/licenses/ffmpeg-SOURCE.txt").unlink()
+        shutil.rmtree(self.app / "Contents/Resources/licenses/wheels")
+        self.assertFlagged("licenses/ffmpeg-SOURCE.txt", "missing")
+        self.assertFlagged("licenses/wheels", "missing")
+
+    def test_flags_empty_licence(self):
+        (self.app / "Contents/Resources/licenses/python-LICENSE.txt").write_text("")
+        self.assertFlagged("licenses/python-LICENSE.txt", "empty")
+
+    def test_flags_plist(self):
+        self.write_plist(LSMinimumSystemVersion="13.0", NSLocalNetworkUsageDescription=" ")
+        self.assertFlagged("Info.plist", "LSMinimumSystemVersion")
+        self.assertFlagged("Info.plist", "NSLocalNetworkUsageDescription")
+        (self.app / "Contents/Info.plist").unlink()
+        self.assertFlagged("Info.plist", "missing")
+
+    def test_flags_builder_paths(self):
+        home = str(Path.home())
+        (self.app / "Contents/Resources/leak.txt").write_text(f"built in {home}/x\n")
+        (self.app / "Contents/Resources/repo.txt").write_text(f"at {ROOT}\n")
+        self.assertFlagged("Contents/Resources/leak.txt", "path")
+        self.assertFlagged("Contents/Resources/repo.txt", "path")
