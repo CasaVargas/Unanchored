@@ -70,6 +70,17 @@ class AccessTests(unittest.TestCase):
         self.assertIsNone(access.session_from("unanchored_session="))
         self.assertIsNone(access.session_from("unanchored_session"))
 
+    def test_sessions_from_every_value(self):
+        both = "unanchored_session=neighbour; x=1; unanchored_session=\"ours\""
+        self.assertEqual(access.sessions_from(both), ["neighbour", "ours"])
+        self.assertEqual(access.session_from(both), "neighbour")
+        for junk in ('x={"a":1}', "x=a b", 'x="unterminated', "x=a\\b", "garbage;;=", "unanchored_session="):
+            self.assertEqual(access.sessions_from(junk + "; unanchored_session=abc"), ["abc"], junk)
+        self.assertEqual(access.sessions_from("unanchored_session=; unanchored_session"), [])
+        self.assertEqual(access.sessions_from("x=unanchored_session"), [])
+        self.assertEqual(access.sessions_from(None), [])
+        self.assertEqual(access.sessions_from(b"unanchored_session=a"), [])
+
     def test_sessions_expire_and_cap(self):
         clock = Clock()
         s = access.Sessions(lifetime=100, limit=2, clock=clock)

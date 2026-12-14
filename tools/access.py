@@ -143,18 +143,28 @@ def cookie(value):
 
 
 def session_from(header):
-    """The session value in a Cookie header, or None. Never raises.
+    """The first session value in a Cookie header, or None. Never raises."""
+    values = sessions_from(header)
+    return values[0] if values else None
+
+
+def sessions_from(header):
+    """Every session value in a Cookie header, in order. Never raises.
 
     Other apps on the same host set cookies this server also receives, so
-    each piece is read alone. One odd neighbour cannot hide ours.
+    each piece is read alone. One odd neighbour cannot hide ours. Cookies
+    are not port-scoped, so a neighbour can even use our cookie name: the
+    caller accepts the request if any of these values is a valid session.
     """
     if not isinstance(header, str):
-        return None
+        return []
+    values = []
     for piece in header.split(";"):
         name, sep, value = piece.partition("=")
         if sep and name.strip() == COOKIE:
             value = value.strip()
             if len(value) >= 2 and value[0] == value[-1] == '"':
                 value = value[1:-1]
-            return value or None
-    return None
+            if value:
+                values.append(value)
+    return values

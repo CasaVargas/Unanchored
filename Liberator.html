@@ -1637,6 +1637,12 @@
       ><input id="file" hidden type="file" accept=".json,application/json" />
     </dialog>
     <script>
+      // LAN mode: a signed-out request gets 401. Send the browser to the sign-in page.
+      window.fetch = ((send) => async (...args) => {
+        const response = await send(...args);
+        if (response.status === 401) location.href = "/signin";
+        return response;
+      })(window.fetch.bind(window));
       const $ = (id) => document.getElementById(id),
         canvas = document.querySelector("canvas"),
         ctx = canvas.getContext("2d");

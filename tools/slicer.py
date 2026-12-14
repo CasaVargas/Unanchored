@@ -16,7 +16,7 @@ if __package__:
 else:
     import printer_link as link
 from docker import setup_server
-from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
+from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
@@ -32,6 +32,10 @@ NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
 SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
 VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
+OPEN = {("GET", "/health"), ("GET", "/signin"), ("POST", "/signin"),
+        ("GET", "/api/version"), ("POST", "/api/files/local")}   # upload-host routes keep their API key
+PAGES = ("/", "/setup", "/preview")
+UNLISTED = b"Add this address to UNANCHORED_HOSTS."
 NO_WORKFLOW = broker.NO_WORKFLOW
 NO_PROTOCOL = broker.NO_PROTOCOL
 LIMIT = 32 * 1024 * 1024
@@ -106,7 +110,7 @@ def slice_stl(data, height, density, supports):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, data, mime="text/plain", token=None):
+    def send(self, status, data, mime="text/plain", token=None, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -115,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
                          "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
         if token:
             self.send_header("X-Job", token)
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(data)
 
@@ -257,7 +263,72 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, code, data):
         self.send(code, json.dumps(data).encode(), "application/json")
 
+    def gate(self):
+        """LAN mode only: a listed Host, then a session or an open route. Sends the refusal and False."""
+        if not getattr(self.server, "lan", None):
+            return True
+        if not self.valid():
+            self.send(403, UNLISTED)
+            return False
+        if (self.command, self.path) in OPEN:
+            return True
+        cookies = self.headers.get_all("Cookie") or []
+        if any(self.server.lan.valid(v) for header in cookies for v in access.sessions_from(header)):
+            return True
+        if self.command == "GET" and self.path in PAGES:
+            self.send_response(303)
+            self.send_header("Location", "/signin")
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        else:
+            self.answer(401, {"error": "Sign in first."})
+        return False
+
+    def signin_allowed(self):
+        """The sign-in page's POST checks. Sends 403 and False if not."""
+        if (not self.valid() or not self.same_origin()
+                or self.headers.get("X-Liberator") != "signin"
+                or self.headers.get_content_type() != "application/json"):
+            self.send(403, b"Forbidden")
+            return False
+        return True
+
+    def signin(self):
+        """Trade the access token for a session cookie. Failures count per client address."""
+        if not self.signin_allowed():
+            return
+        address, limiter = self.client_address[0], self.server.limiter
+        if limiter.blocked(address):
+            return self.answer(429, {"error": "Too many tries. Wait a minute."})
+        try:
+            body = self.setup_body(512)
+        except OSError:
+            body = None
+        given = body.get("token") if isinstance(body, dict) else None
+        if not isinstance(given, str):
+            limiter.failed(address)
+            return self.answer(400, {"error": "Check your input."})
+        if not access.check(given, self.server.token):
+            limiter.failed(address)
+            return self.answer(401, {"error": "Wrong token."})
+        limiter.succeeded(address)
+        self.send(200, b'{"ok": true}', "application/json", cookie=access.cookie(self.server.lan.create()))
+
+    def signout(self):
+        """Drop this browser's session and clear its cookie."""
+        if not self.signin_allowed():
+            return
+        for header in self.headers.get_all("Cookie") or []:
+            for value in access.sessions_from(header):
+                self.server.lan.drop(value)
+        self.send(200, b'{"ok": true}', "application/json", cookie=access.cookie(""))
+
     def do_GET(self):
+        if not self.gate():
+            return
+        if self.path == "/signin" and getattr(self.server, "lan", None):
+            return self.send(200, (ROOT / "docker/signin.html").read_bytes(), "text/html")
         if self.setup_get():
             return
         if self.path == "/api/version":
@@ -707,6 +778,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps(result).encode(), "application/json")
 
     def do_POST(self):
+        if not self.gate():
+            return
+        if self.path in ("/signin", "/signout") and getattr(self.server, "lan", None):
+            return self.signin() if self.path == "/signin" else self.signout()
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
         if self.path in SETUP_ACTIONS or self.path in VENDOR_ACTIONS:
@@ -788,6 +863,20 @@ def build(bind="127.0.0.1", port=4472):
     server.bridge = homeassistant.Bridge(seen)
     server.bridge.start()               # only publishes if the user turned it on earlier
     return server
+
+
+def enable_lan(server, token, names):
+    """Turn on LAN mode: sessions, the sign-in limiter, the token and the extra Host names.
+
+    Names are used as given, so IPv6 literals must be in brackets. Camera keys
+    can only be imported here: the vendor sign-in stays off.
+    """
+    server.lan = access.Sessions()
+    server.limiter = access.Limiter()
+    server.token = token
+    server.allow_vendor_login = False
+    for name in names:
+        server.hosts.update({name, f"{name}:{server.server_port}"})
 
 
 def run(server, open_browser=False, ready=None):
