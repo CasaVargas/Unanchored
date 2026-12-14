@@ -112,3 +112,21 @@ class BundledChildTests(unittest.TestCase):
             link.run_session(None, "p1")
         cmd = run.call_args[0][0]
         self.assertEqual(cmd[:4], [Path(sys.executable), "-B", "-E", "-s"])
+
+    def test_unbundled_child_has_no_flags(self):
+        import os, sys
+        from unittest.mock import MagicMock
+        with tempfile.TemporaryDirectory() as tmp:
+            python = Path(tmp) / "data/lan/bin/python"
+            python.parent.mkdir(parents=True)
+            python.touch()
+            for bundled in ("0", "1"):
+                with patch.dict(os.environ, {"UNANCHORED_BUNDLED": bundled}), \
+                        patch.object(link, "ROOT", Path(tmp)), \
+                        patch.object(link, "target", return_value=("192.0.2.1", "fp")), \
+                        patch.object(link.subprocess, "run", return_value=MagicMock(returncode=0)) as run:
+                    link.run_session(None, "p1")
+                cmd = run.call_args[0][0]
+                self.assertEqual(cmd[0], python)
+                self.assertEqual(cmd[1], Path(link.__file__).resolve())
+                self.assertNotIn("-B", cmd)

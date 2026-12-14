@@ -65,22 +65,46 @@ class ServeTests(unittest.TestCase):
                 proc.stderr.close()
 
     def test_stdin_close_stops_without_printer_command(self):
-        from tools import slicer, transport
+        from tools import transport
         serve = importlib.import_module("tools.serve")
+        read_fd, write_fd = os.pipe()
+        reader = os.fdopen(read_fd, "rb")
+        writer = os.fdopen(write_fd, "wb")
+        ready, result = threading.Event(), []
+        out = io.StringIO()
+
+        class Out:
+            def write(self, text):
+                out.write(text)
+                if '"ready"' in text:
+                    ready.set()
+                return len(text)
+
+            def flush(self):
+                pass
+
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp, "UNANCHORED_BUNDLED": "1"}), \
+                mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}), \
+                mock.patch.object(serve.signal, "signal"), \
+                mock.patch.object(serve.sys, "stdin", mock.Mock(buffer=reader)), \
+                mock.patch.object(serve.sys, "stdout", Out()), \
                 mock.patch.object(transport.Link, "gcode") as sent:
-            server = slicer.build(bind="127.0.0.1", port=0)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread = threading.Thread(
+                target=lambda: result.append(serve.main(["--exit-with-stdin", "--port", "0", "--data", tmp])),
+                daemon=True)
             thread.start()
             try:
-                watcher = serve.watch_stdin(io.BytesIO(b""), lambda: server.shutdown())
-                watcher.join(5)
+                self.assertTrue(ready.wait(10))
+                writer.close()
                 thread.join(5)
                 self.assertFalse(thread.is_alive())
+                self.assertEqual(result, [0])
+                sent.assert_not_called()
             finally:
-                server.server_close()
-            sent.assert_not_called()
+                writer.close()
+                reader.close()
+        # No simulated session is opened: the sim speaks MQTT through the broker and the
+        # pinned codec, which needs the sealed snapshot. The seam check covers every command path.
 
     def test_ready_line_then_health(self):
         with tempfile.TemporaryDirectory() as tmp:
