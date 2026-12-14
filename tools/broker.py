@@ -132,9 +132,9 @@ def provision(serial, domain, printer_ip, host):
 
         make_certs(base, domain)
         app, printer = acls(serial)
-        (server / "app.acl").write_text(app)
-        (server / "printer.acl").write_text(printer)
-        (server / "mosquitto.conf").write_text(mosquitto_conf("/config", "8883", "8789"))
+        (server / "app.acl").write_text(app, encoding="utf-8")
+        (server / "printer.acl").write_text(printer, encoding="utf-8")
+        (server / "mosquitto.conf").write_text(mosquitto_conf("/config", "8883", "8789"), encoding="utf-8")
         for path in base.rglob("*"):
             if path.is_file():
                 path.chmod(0o600)
@@ -142,7 +142,7 @@ def provision(serial, domain, printer_ip, host):
     options = dict(address="127.0.0.1", port=8883, ca=str(HOME / "server/ca.pem"),
                    cert=str(HOME / "app.pem"), key=str(HOME / "app.key"),
                    domain=domain, printer=printer_ip, host=host, managed=True)
-    with live.BROKER.open("x") as f:
+    with live.BROKER.open("x", encoding="utf-8") as f:
         json.dump(options, f, indent=2)
     return options
 
@@ -185,7 +185,8 @@ class NativeRunner:
         if self.process and self.process.poll() is None:
             return
         conf = self.home / "server/native.conf"
-        conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"))
+        conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"),
+                        encoding="utf-8")
         conf.chmod(0o600)
         path = self.home / "broker.log"
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "ab") as log:
@@ -309,7 +310,7 @@ class Manager:
                 return result
             opts = provision(serial, domain, target[0], host)
         else:
-            opts = json.loads(live.BROKER.read_text())
+            opts = json.loads(live.BROKER.read_text(encoding="utf-8"))
         if not opts.get("managed"):
             raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
         if op == "stop":
@@ -321,16 +322,16 @@ class Manager:
             (HOME / "disabled").touch()
             return result
         if (opts["printer"], opts["host"], opts["domain"]) != (target[0], host, domain) or (
-                f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text().splitlines()):
+                f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text(encoding="utf-8").splitlines()):
             raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
         if op == "start":
             if self.closed:
                 raise ValueError("Unanchored is shutting down.")
             # Brokers set up before the console existed lack the reply topics.
             wanted = dict(zip(("app.acl", "printer.acl"), acls(serial)))
-            stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text() != text]
+            stale = [name for name, text in wanted.items() if (HOME / "server" / name).read_text(encoding="utf-8") != text]
             for name in stale:
-                (HOME / "server" / name).write_text(wanted[name])
+                (HOME / "server" / name).write_text(wanted[name], encoding="utf-8")
                 (HOME / "server" / name).chmod(0o600)
             if self.runner is None:
                 self.runner = runner()

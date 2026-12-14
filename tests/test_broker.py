@@ -46,7 +46,7 @@ class Native(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name) / "Application Support"
+        self.root = Path(tmp.name) / "Jörg Application Support"     # non-ASCII, as a Windows user name can be
         (self.root / "bin").mkdir(parents=True)
         self.record = self.root / "argv.json"
         self.fake = self.root / "bin/mosquitto"
@@ -183,6 +183,38 @@ class Native(unittest.TestCase):
         self.assertIsNone(manager.runner.process)
         self.start(manager)
         self.assertIsNotNone(manager.runner.process)
+
+    def test_text_files_are_utf8(self):
+        """Every text read and write names UTF-8, so a non-ASCII folder works on Windows too."""
+        seen = []
+        real_write, real_read, real_open = Path.write_text, Path.read_text, Path.open
+
+        def write(path, data, *args, **kwargs):
+            seen.append(("write", path.name, kwargs.get("encoding")))
+            return real_write(path, data, *args, **kwargs)
+
+        def read(path, *args, **kwargs):
+            seen.append(("read", path.name, kwargs.get("encoding")))
+            return real_read(path, *args, **kwargs)
+
+        def opened(path, mode="r", *args, **kwargs):
+            if "b" not in mode:
+                seen.append(("open", path.name, kwargs.get("encoding")))
+            return real_open(path, mode, *args, **kwargs)
+        config = self.root / "provisioned.json"
+        with patch.object(Path, "write_text", write), patch.object(Path, "read_text", read), \
+                patch.object(Path, "open", opened), patch.object(broker, "make_certs"), \
+                patch.object(broker, "HOME", self.root / "fresh"), patch.object(broker.live, "BROKER", config):
+            broker.provision("TESTSERIAL", broker.HOSTS["us"], "192.168.1.50", "127.0.0.1")
+        manager = self.managed()
+        (self.home / "server/printer.acl").write_text("stale\n", encoding="utf-8")
+        with patch.object(Path, "write_text", write), patch.object(Path, "read_text", read), \
+                patch.object(Path, "open", opened):
+            self.start(manager)
+        names = {name for _, name, _ in seen}
+        self.assertTrue({"app.acl", "printer.acl", "mosquitto.conf", "native.conf",
+                         "provisioned.json", "broker.json"} <= names, names)
+        self.assertEqual([item for item in seen if item[2] != "utf-8"], [])
 
     def test_start_fails_when_new_broker_exits(self):
         # A leftover broker answers the handshake while the new one exits: port in use.

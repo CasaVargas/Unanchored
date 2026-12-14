@@ -142,4 +142,6 @@ command rule. Servers still bind to loopback only.
       session and camera on a real M5 from the container.
 - [ ] Part 3: macOS app. Hardware check on a real M5.
 - [ ] Part 4: Windows and Linux apps.
+      - [ ] Check a Windows user name with non-ASCII letters (broker files,
+            camera keys and the data folder).
 - [ ] Part 5: updater, signing and release automation.
