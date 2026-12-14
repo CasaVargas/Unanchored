@@ -309,3 +309,129 @@ class RuntimeTree(TestCase):
             versions.add(out.stdout.strip())
         self.assertEqual(len(versions), 1, versions)
         self.assertTrue(versions.pop().startswith(SEALED_OPENSSL + " "))
+
+
+TOOLS = ROOT / "desktop/build/tools"
+TOOL_NAMES = ("mosquitto", "ffmpeg")
+# Load commands the app bundle may carry: the system, or inside the bundle.
+ALLOWED_LOADS = ("/usr/lib/", "/System/", "@rpath/", "@loader_path/", "@executable_path/")
+
+
+class ToolsBuilder(TestCase):
+    def setUp(self):
+        self.build_tools = load_script("build_tools")
+
+    def test_ffmpeg_configure_lgpl(self):
+        flags = self.build_tools.FFMPEG_CONFIGURE
+        for banned in ("--enable-gpl", "--enable-nonfree", "--enable-version3"):
+            self.assertNotIn(banned, flags)
+        for wanted in ("--disable-autodetect", "--disable-doc", "--disable-ffplay",
+                       "--disable-ffprobe"):
+            self.assertIn(wanted, flags)
+
+    def test_refuses_unsealed_lock_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "tools"
+            with self.assertRaises((ValueError, OSError)):
+                self.build_tools.build(Path(tmp) / "empty", out)
+            self.assertFalse(out.exists())
+
+
+def broker_python():
+    """An interpreter that can run the broker's real handshake test."""
+    for python in (sys.executable, RUNTIME / "python/bin/python3"):
+        if Path(python).is_file() and subprocess.run(
+                [str(python), "-B", "-s", "-c", "import cryptography"],
+                capture_output=True).returncode == 0:
+            return str(python)
+    return None
+
+
+@skipUnless(ON_MAC, "the tools are macOS only")
+@skipUnless(TOOLS.is_dir(), "build them with desktop/scripts/build_tools.py")
+class Tools(TestCase):
+    def test_tools_universal(self):
+        for name in TOOL_NAMES:
+            self.assertEqual(archs(TOOLS / "bin" / name), {"arm64", "x86_64"}, name)
+
+    def test_tools_minos(self):
+        for name in TOOL_NAMES:
+            for arch in ("arm64", "x86_64"):
+                out = subprocess.check_output(
+                    ["vtool", "-arch", arch, "-show-build", str(TOOLS / "bin" / name)], text=True)
+                minos = re.search(r"minos (\d+)\.(\d+)", out)
+                self.assertIsNotNone(minos, out)
+                self.assertLessEqual((int(minos[1]), int(minos[2])), (12, 0), f"{name} {arch}")
+
+    def test_tools_load_only_system_libraries(self):
+        for name in TOOL_NAMES:
+            for arch in ("arm64", "x86_64"):
+                out = subprocess.check_output(
+                    ["otool", "-arch", arch, "-L", str(TOOLS / "bin" / name)], text=True)
+                for line in out.splitlines()[1:]:
+                    self.assertTrue(line.strip().startswith(ALLOWED_LOADS), f"{name} {arch}: {line}")
+                rpaths = subprocess.check_output(
+                    ["otool", "-arch", arch, "-l", str(TOOLS / "bin" / name)], text=True)
+                self.assertNotIn("LC_RPATH", rpaths, name)
+
+    def test_ffmpeg_lgpl(self):
+        out = subprocess.run([str(TOOLS / "bin/ffmpeg"), "-hide_banner", "-version"],
+                             capture_output=True, text=True, check=True).stdout
+        # The pinned release and commit, not the enclosing checkout's.
+        self.assertRegex(out, r"^ffmpeg version \d+\.\d+(\.\d+)?-[0-9a-f]{7} ")
+        configuration = next(line for line in out.splitlines() if line.startswith("configuration:"))
+        self.assertNotIn("--enable-gpl", configuration)
+        self.assertNotIn("--enable-nonfree", configuration)
+        self.assertIn("--disable-autodetect", configuration)
+        protocols = subprocess.run([str(TOOLS / "bin/ffmpeg"), "-hide_banner", "-protocols"],
+                                   capture_output=True, text=True, check=True).stdout.split()
+        self.assertNotIn("tls", protocols)
+        self.assertNotIn("https", protocols)
+
+    def test_ffmpeg_camera_pipeline(self):
+        # The live view's chain (tools/live.py): H.264 in, scale, MJPEG out.
+        names = {}
+        for kind in ("decoders", "encoders", "filters"):
+            names[kind] = subprocess.run([str(TOOLS / "bin/ffmpeg"), "-hide_banner", f"-{kind}"],
+                                         capture_output=True, text=True, check=True).stdout.split()
+        self.assertIn("h264", names["decoders"])
+        self.assertIn("mjpeg", names["encoders"])
+        self.assertIn("scale", names["filters"])
+
+    def test_mosquitto_runs(self):
+        out = subprocess.run([str(TOOLS / "bin/mosquitto"), "-h"], capture_output=True, text=True)
+        self.assertIn("mosquitto version 2.0.", out.stdout + out.stderr)
+
+    def test_broker_with_built_mosquitto(self):
+        python = broker_python()
+        if not python:
+            self.skipTest("needs a Python with cryptography for the real handshake")
+        bin_dir = str(TOOLS / "bin")
+        # The broker tests' fake mosquitto runs this Python without -B; the
+        # variable keeps it from writing __pycache__ into the built runtime.
+        env = {"PATH": os.pathsep.join([bin_dir, "/usr/bin", "/bin"]), "UNANCHORED_BIN": bin_dir,
+               "HOME": os.environ.get("HOME", "/tmp"), "PYTHONDONTWRITEBYTECODE": "1"}
+        out = subprocess.run([python, "-B", "-s", "-m", "unittest", "-v", "tests.test_broker"],
+                             cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        self.assertRegex(out.stderr, r"test_real_mosquitto_handshake .*\.\.\. ok")
+
+    def test_tool_licenses_present(self):
+        licenses = TOOLS / "licenses"
+        for name in ("mosquitto-LICENSE.txt", "mosquitto-epl-v20", "mosquitto-edl-v10",
+                     "openssl-LICENSE.txt", "ffmpeg-COPYING.LGPLv2.1"):
+            self.assertGreater((licenses / name).stat().st_size, 0, name)
+        for name, repo in (("ffmpeg", "FFmpeg/FFmpeg"), ("mosquitto", "eclipse-mosquitto/mosquitto")):
+            text = (licenses / f"{name}-SOURCE.txt").read_text()
+            self.assertIn(f"https://github.com/{repo}", text)
+            self.assertRegex(text, r"\b[0-9a-f]{40}\b")
+            self.assertIn("onfigure", text)
+
+    def test_no_build_paths(self):
+        needles = {bytes(str(ROOT), "utf-8"), bytes(str(Path.home()), "utf-8")}
+        found = []
+        for path in TOOLS.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                data = path.read_bytes()
+                found += [f"{path.relative_to(TOOLS)}" for n in needles if n in data]
+        self.assertEqual(found, [])
