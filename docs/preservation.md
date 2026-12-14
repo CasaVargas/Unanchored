@@ -77,7 +77,9 @@ committed.
 
 At run time, `UNANCHORED_PROTOCOL` or `bundle/ankerctl` is used if it exists.
 It is checked against `sources.lock.json` first. A changed, missing or extra
-file stops the load. There is no fallback to Git or the network. If the folder
+file stops the load, as do bytecode and links. The manifest vouches for itself,
+so this finds accidental changes. It does not stop deliberate substitution by
+someone who can write to the folder. There is no fallback to Git or the network. If the folder
 is absent, the snapshot bundle is used as before. Tested with local fixtures
 only, not with a real snapshot build.
 

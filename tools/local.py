@@ -39,10 +39,13 @@ def protocol():
     if folder.exists():
         vendor_protocol.verify(folder, sha)
         sys.path.insert(0, str(folder))
+        keep = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True  # never add unverified bytecode to the folder
         try:
             from libflagship import pppp, ppppapi
             yield pppp, ppppapi
         finally:
+            sys.dont_write_bytecode = keep
             sys.path.remove(str(folder))
         return
     bundle = ROOT / "data/snapshot/repos" / (REPO + ".bundle")

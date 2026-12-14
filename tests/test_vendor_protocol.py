@@ -79,6 +79,23 @@ class Vendored(TestCase):
         with self.assertRaises(local.LocalError):
             vp.verify(self.out, self.sha)
 
+    def test_verify_rejects_planted_bytecode(self):
+        self.built()
+        cache = self.out / "libflagship/__pycache__"
+        cache.mkdir()
+        (cache / "pppp.cpython-314.pyc").write_bytes(b"x")
+        with self.assertRaises(local.LocalError):
+            vp.verify(self.out, self.sha)
+
+    def test_verify_rejects_symlinked_folder(self):
+        self.built()
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "__init__.py").write_text("X = 666\n")
+        (self.out / "libflagship/pppp").symlink_to(elsewhere, target_is_directory=True)
+        with self.assertRaises(local.LocalError):
+            vp.verify(self.out, self.sha)
+
     def use(self):
         lock_root = self.tmp / "lockroot"
         lock_root.mkdir()
@@ -93,6 +110,8 @@ class Vendored(TestCase):
         with local.protocol() as (pppp, ppppapi):
             self.assertEqual(pppp.X, 1)
             self.assertEqual(ppppapi.Y, 2)
+        self.assertEqual(list(self.out.rglob("__pycache__")), [])
+        vp.verify(self.out, self.sha)
 
     def test_protocol_refuses_tampered_vendored(self):
         self.built()

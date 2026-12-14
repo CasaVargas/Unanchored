@@ -29,9 +29,16 @@ def location():
 
 
 def _listing(folder):
-    return {p.relative_to(folder).as_posix(): p for p in sorted(folder.rglob("*"))
-            if p.is_file() and p.relative_to(folder).as_posix() != MANIFEST
-            and "__pycache__" not in p.relative_to(folder).parts}
+    found = {}
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise LocalError(f"Protocol folder has a link or special entry: {rel.as_posix()}")
+        if "__pycache__" in rel.parts or path.suffix in (".pyc", ".pyo"):
+            raise LocalError(f"Protocol folder has bytecode: {rel.as_posix()}")
+        if path.is_file() and rel.as_posix() != MANIFEST:
+            found[rel.as_posix()] = path
+    return found
 
 
 def build(snapshot, out, lock):
