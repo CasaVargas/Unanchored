@@ -29,8 +29,23 @@ class LocalError(Exception):
 @contextmanager
 def protocol():
     """Only load the pinned transport from local media. No upstream startup code."""
-    bundle = ROOT / "data/snapshot/repos" / (REPO + ".bundle")
+    if __package__:
+        from . import vendor_protocol
+    else:
+        sys.modules.setdefault("local", sys.modules[__name__])  # one LocalError class when run as a script
+        import vendor_protocol
     sha = json.loads((ROOT / "sources.lock.json").read_text())["sources"][REPO]
+    folder = vendor_protocol.location()
+    if folder.exists():
+        vendor_protocol.verify(folder, sha)
+        sys.path.insert(0, str(folder))
+        try:
+            from libflagship import pppp, ppppapi
+            yield pppp, ppppapi
+        finally:
+            sys.path.remove(str(folder))
+        return
+    bundle = ROOT / "data/snapshot/repos" / (REPO + ".bundle")
     if not bundle.is_file():
         raise LocalError("Restore data/snapshot and run tools/preserve.py verify first.")
     with tempfile.TemporaryDirectory() as tmp:
