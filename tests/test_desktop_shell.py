@@ -158,8 +158,12 @@ class Packaging(TestCase):
         for value in re.findall(r"--sign\s+([^\s)]+)", script_code()):
             self.assertIn(value, ('-', '"$UNANCHORED_SIGN_IDENTITY"'))
         for name in ("UNANCHORED_SIGN_IDENTITY", "UNANCHORED_NOTARY_PROFILE",
-                     "APPLE_API_KEY_PATH", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"):
+                     "APPLE_API_KEY_PATH", "APPLE_API_KEY_ID", "APPLE_API_ISSUER",
+                     "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID"):
             self.assertIn(name, text)
+        # The org-wide Apple ID login, as the other CasaVargas Tauri apps use it.
+        self.assertIn('--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"',
+                      script_code())
 
     def test_refuses_whitespace_in_build_paths(self):
         code = script_code()
@@ -521,7 +525,11 @@ class MacosWorkflow(TestCase):
         self.assertIn("if: github.event_name == 'workflow_dispatch' || "
                       "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))", gate)
         self.assertNotIn("pull_request", gate)
-        for name in ("Signing: import the certificate", "Signing: write the notary key"):
+        # The shared CasaVargas org secrets, the same names Tauri reads.
+        names = set(re.findall(r"secrets\.(\w+)", WORKFLOW.read_text()))
+        self.assertEqual(names, {"APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD",
+                                 "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID"})
+        for name in ("Signing: import the certificate", "Signing: notary login"):
             self.assertIn("steps.signing.outputs.enabled == 'true'", dict(steps)[name])
         # Secret values go through env, never straight into a command line.
         for name, text in steps:
@@ -533,12 +541,11 @@ class MacosWorkflow(TestCase):
         cleanup = dict(workflow_steps())["Signing: clean up"]
         self.assertIn("if: always()", cleanup)
         self.assertIn("security delete-keychain", cleanup)
-        self.assertIn("AuthKey.p8", cleanup)
+        self.assertIn("signing.p12", cleanup)
         text = WORKFLOW.read_text()
-        self.assertIn("(umask 077 &&", text)
         self.assertIn("chmod 600", text)
         self.assertIn("::add-mask::", text)
-        self.assertNotIn("echo \"$KEY_P8\"", text)
+        self.assertNotIn("echo \"$APPLE_PASSWORD\"", text)
 
     def test_macos_workflow_runs_tests_before_packaging(self):
         names = [name for name, _ in workflow_steps()]

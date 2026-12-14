@@ -14,7 +14,9 @@
 #   UNANCHORED_SIGN_IDENTITY   a Developer ID Application identity in the keychain.
 #                              Unset: the app is signed ad hoc and not notarized.
 #   UNANCHORED_NOTARY_PROFILE  a notarytool keychain profile (local), or
-#   APPLE_API_KEY_PATH, APPLE_API_KEY_ID, APPLE_API_ISSUER (CI).
+#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID  an Apple ID with an app-specific
+#                              password (CI, the CasaVargas org secrets), or
+#   APPLE_API_KEY_PATH, APPLE_API_KEY_ID, APPLE_API_ISSUER  an App Store Connect key.
 #
 # The runtime (desktop/build/runtime) and tools (desktop/build/tools) are reused
 # only when their .inputs stamp matches the sealed lock, build scripts and
@@ -187,6 +189,8 @@ step "10/10 notarize"
 notary=()
 if [ -n "${UNANCHORED_NOTARY_PROFILE:-}" ]; then
     notary=(--keychain-profile "$UNANCHORED_NOTARY_PROFILE")
+elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+    notary=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
 elif [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
     notary=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
 fi
@@ -203,7 +207,7 @@ if [ -n "$identity" ] && [ "${#notary[@]}" -gt 0 ]; then
     spctl -a -vvv -t open --context context:primary-signature "$DMG"
     echo "Notarized and stapled"
 else
-    echo "Not notarized: needs UNANCHORED_SIGN_IDENTITY and a notary profile or API key"
+    echo "Not notarized: needs UNANCHORED_SIGN_IDENTITY and a notary profile, Apple ID or API key"
 fi
 
 printf '\nApp: %s\nDMG: %s\n' "$APP" "$DMG"

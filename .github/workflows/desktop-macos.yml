@@ -3,9 +3,10 @@
 # signing secrets exist. Pull requests always get an ad hoc build that is not
 # notarized. Nothing here publishes a release.
 #
-# Secrets the owner adds: MACOS_CERT_P12 (base64 Developer ID Application .p12),
-# MACOS_CERT_PASSWORD, APPLE_API_KEY_P8 (the AuthKey .p8 text), APPLE_API_KEY_ID,
-# APPLE_API_ISSUER.
+# Secrets: the CasaVargas organization's shared Apple set, the same names the other
+# Tauri apps use. APPLE_CERTIFICATE (base64 Developer ID Application .p12),
+# APPLE_CERTIFICATE_PASSWORD, and for notarization APPLE_ID, APPLE_PASSWORD (an
+# app-specific password) and APPLE_TEAM_ID.
 name: desktop-macos
 
 on:
@@ -113,7 +114,7 @@ jobs:
         id: signing
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
         env:
-          CERT: ${{ secrets.MACOS_CERT_P12 }}
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
         run: |
           if [ -n "$CERT" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -124,8 +125,8 @@ jobs:
       - name: "Signing: import the certificate"
         if: steps.signing.outputs.enabled == 'true'
         env:
-          CERT: ${{ secrets.MACOS_CERT_P12 }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
           set -euo pipefail
           keychain="$RUNNER_TEMP/unanchored-signing.keychain-db"
@@ -148,27 +149,24 @@ jobs:
           echo "::add-mask::$identity"
           echo "UNANCHORED_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
 
-      - name: "Signing: write the notary key"
+      - name: "Signing: notary login"
         if: steps.signing.outputs.enabled == 'true'
         env:
-          KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          KEY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          if [ -z "$KEY_P8" ] || [ -z "$KEY_ID" ] || [ -z "$KEY_ISSUER" ]; then
-            echo "::warning::No App Store Connect API key: the app is signed but not notarized."
+          if [ -z "$NOTARY_ID" ] || [ -z "$NOTARY_PASSWORD" ] || [ -z "$NOTARY_TEAM" ]; then
+            echo "::warning::No Apple ID login for notarization: the app is signed but not notarized."
             exit 0
           fi
-          echo "::add-mask::$KEY_ID"
-          echo "::add-mask::$KEY_ISSUER"
-          key="$RUNNER_TEMP/AuthKey.p8"
-          (umask 077 && printf '%s\n' "$KEY_P8" > "$key")
-          chmod 600 "$key"
+          echo "::add-mask::$NOTARY_ID"
+          echo "::add-mask::$NOTARY_TEAM"
           {
-            echo "APPLE_API_KEY_PATH=$key"
-            echo "APPLE_API_KEY_ID=$KEY_ID"
-            echo "APPLE_API_ISSUER=$KEY_ISSUER"
+            echo "APPLE_ID=$NOTARY_ID"
+            echo "APPLE_PASSWORD=$NOTARY_PASSWORD"
+            echo "APPLE_TEAM_ID=$NOTARY_TEAM"
           } >> "$GITHUB_ENV"
 
       - name: Package the app
@@ -189,4 +187,4 @@ jobs:
             security list-keychains -d user -s login.keychain-db || true
             security delete-keychain "$UNANCHORED_KEYCHAIN" || true
           fi
-          rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/AuthKey.p8"
+          rm -f "$RUNNER_TEMP/signing.p12"

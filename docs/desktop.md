@@ -137,13 +137,14 @@ Signing and notarization come only from these environment variables:
 |---|---|
 | `UNANCHORED_SIGN_IDENTITY` | A Developer ID Application identity in your keychain. Unset, the app is signed ad hoc and not notarized |
 | `UNANCHORED_NOTARY_PROFILE` | A `notarytool` keychain profile, for notarizing on your own Mac |
-| `APPLE_API_KEY_PATH`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key, for notarizing in CI instead |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | An Apple ID with an app-specific password. CI uses these |
+| `APPLE_API_KEY_PATH`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key, instead of the other two |
 | `UNANCHORED_LOCK_DIR` | The sealed desktop snapshot. Default `data/desktop` |
 | `UNANCHORED_SNAPSHOT` | The sealed sources snapshot for the core. Default `data/snapshot` |
 | `UNANCHORED_REBUILD=1` | Build the runtime and tools again even when they are up to date |
 
-Notarizing needs the identity and either the profile or all three API key
-variables.
+Notarizing needs the identity and one of: the profile, all three Apple ID
+variables, or all three API key variables.
 
 An unsigned (ad hoc) build is blocked by Gatekeeper the first time. Right-click
 the app, choose **Open**, then **Open** again.
