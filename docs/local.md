@@ -134,6 +134,14 @@ Docker. The app finds `mosquitto` in `UNANCHORED_BIN`, then on the PATH.
   fall back to Docker.
 - Developer fallback: with no `mosquitto` found and no packaged build, the app
   uses `compose.broker.yaml` through Docker Desktop, as before.
+- The broker certificates are now made in Python with `cryptography`. An
+  existing `data/lan` venv does not have it yet. Install the requirements
+  again once:
+
+      data/lan/bin/python -m pip install -r requirements-workflow.txt
+
+  This needs internet or a wheel cache, as in
+  [one-time preparation](#one-time-preparation).
 
 Tested with a real Mosquitto on a Mac (TLS handshake with a client
 certificate) and with a fake broker script. Not tested on Windows or Linux.

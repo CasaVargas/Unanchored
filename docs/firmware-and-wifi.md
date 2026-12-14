@@ -14,11 +14,12 @@ After the vendor servers are gone, nothing can fetch the new keys. A reset
 printer would then lose its LAN session, camera and MQTT control, and could
 only print from a USB drive.
 
-Keep the keys you have. Unanchored and ankerctl store them under `data/`.
-Back that folder up. The keys are in the ankerctl profile, default.json.
-When you replace it from the setup page, the old file is kept as a dated
-`.bak` next to it ([camera keys](local.md#camera-keys)). Copy one of those
-files somewhere safe too.
+Keep the keys you have. They are in the ankerctl profile, default.json. On a
+Mac it is ~/Library/Application Support/ankerctl/default.json. With a data
+folder set (the desktop apps and the container), it is ankerctl/default.json
+inside it ([camera keys](local.md#camera-keys)). Back that file up. When you
+replace it from the setup page, the old file is kept as a dated `.bak` next
+to it. Copy one of those files somewhere safe too.
 
 ## Firmware
 
