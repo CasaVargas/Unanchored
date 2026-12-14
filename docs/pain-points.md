@@ -13,9 +13,9 @@ community troubleshooting guides.
 |---|---|---|---|
 | Vendor abandoned the line (sales paused 2025, AnkerMake → eufyMake), downloads may disappear | Mirrors of Ankermgmt, eufyMake firmware and profile repos | Phase 0 snapshot. `extras.lock.json` adds M5C firmware, the eufyMake PrusaSlicer vendor bundle, AnkerMake Studio source and OrcaSlicer's Anker profiles. `slicers.lock.json` pins the OrcaSlicer 2.5.3 installers | ✅ |
 | Cloud account needed for setup, monitoring and printing | ankerctl (Ankermgmt, Django1982 forks), ankerctl-ng, Go remake | LAN discovery and registry, read-only local telemetry and a direct LAN client. Print execution is still disabled | 🟡 |
-| New printer Wi-Fi needs the vendor app over Bluetooth | No open implementation found | [Research and a capture plan](firmware-and-wifi.md#wi-fi-setup-for-a-new-or-reset-printer). USB-drive printing documented as a fallback that needs no network | 🟡 |
+| New printer Wi-Fi needs the vendor app over Bluetooth | OpenPolyPrint decoded most of the protocol on an M5C. The session key derivation is still unknown, so no working tool exists | [Research summary](firmware-and-wifi.md#wi-fi-setup-for-a-new-or-reset-printer) and a warning [not to factory reset](firmware-and-wifi.md#do-not-factory-reset). USB-drive printing documented as a fallback that needs no network | 🟡 |
 | Sending prints from any slicer | ankerctl's OctoPrint-compatible API | [slicer setup](slicer-setup.md) and ready-made host presets in [profiles](../profiles/README.md) | ✅ |
-| Firmware updates offline | eufyMake Marlin release archives (motion controller only) | Archives preserved. [Research and a plan](firmware-and-wifi.md#firmware): no vendor or open offline path exists for the full update | 🟡 |
+| Firmware updates offline | eufyMake Marlin release archives (motion controller only). M5-Open describes the full update package and its signature check | Archives preserved. [Research](firmware-and-wifi.md#firmware) and a planned [update package capture](ota-capture.md). No confirmed offline install path | 🟡 |
 | Replacement parts scarce, especially M5C hotends | `Ankermgmt/ankermake-m5-hardware` documentation | Hardware repository preserved. Clog and hotend steps in [print quality](print-quality.md) | 🟡 |
 | AI failure detection depends on the vendor app and misses low-contrast failures | Obico (AGPL) ML API | [Local failure detection](failure-detection.md): pinned Obico model in Docker scores Unanchored's own camera frames. `tools/watch.py` alerts and can pause or stop through local MQTT. Tested with the real model and recorded frames, not yet on an M5 | ✅ |
 | No local way to heat, move, level or tune without the vendor app | ankerctl sends G-code through MQTT. OctoPrint, Mainsail and Fluidd show the control patterns | [Research and roadmap](research-printer-management.md): feature matrix, firmware command support, risks and 21 slices. Built so far: the [safety table](safety.md) and a [read-only console](console.md) and [temperature and fan control](control.md). Reads, heating and Cooldown ran on one real M5 from a script. Home, a Z jog and motors off ran on one real M5 from a script. [Live tuning](tuning.md) is built. One babystep with read-back ran on one real M5. [Bed levelling](levelling.md) is built and untested on hardware. The dashboard panels are simulator-tested | 🟡 |
@@ -46,10 +46,11 @@ community troubleshooting guides.
 
 1. **Hardware runs.** Test the presets in each slicer's import dialog, the G-code
    check on real slicer output, and the watcher with the M5 camera.
-2. **Over-the-air firmware capture.** Archive the full vendor update package for
-   each model while the servers still answer. Needs an account and a printer.
-3. **Bluetooth Wi-Fi provisioning.** Follow the capture plan in
-   [firmware and Wi-Fi](firmware-and-wifi.md). Needs a printer and a phone.
+2. **Update package capture.** Record one real reply from the hub update check
+   on an M5, then build the [capture tool](ota-capture.md). Needs a printer
+   and the vendor servers, so it cannot wait.
+3. **Bluetooth Wi-Fi provisioning.** Blocked on the session key derivation. See
+   [how to close this gap](firmware-and-wifi.md#how-to-close-this-gap).
 4. **Auto-pause on hardware.** The watcher can pause a failing print through
    local MQTT. Confirm on an M5 that the camera view triggers the model, that
    progress notices arrive every minute and that the pause is obeyed.

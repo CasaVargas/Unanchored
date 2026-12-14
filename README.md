@@ -97,8 +97,8 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
-| Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once |
-| Full firmware update offline | Not possible. Only motion controller images are published |
+| Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
+| Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
 | Klipper conversion, firmware changes | Out of scope |
 
 [Pain points](docs/pain-points.md) has the full survey of owner problems, the
