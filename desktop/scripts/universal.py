@@ -11,10 +11,14 @@ import struct
 import subprocess
 import tempfile
 
-# Thin and fat Mach-O magics, both byte orders. 0xcafebabe is also a Java
+# Mach-O magics as read big-endian from the first four bytes. Thin files are
+# little-endian on both arm64 and x86_64, so their magic reads byte-swapped
+# (0xcffaedfe); both orders are listed. Fat headers are always big-endian:
+# FAT_MAGIC 0xcafebabe and FAT_MAGIC_64 0xcafebabf. 0xcafebabe is also a Java
 # class file; is_macho tells them apart.
 THIN = {0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe}
-FAT = {0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca}
+FAT = {0xcafebabe, 0xcafebabf}
+BOTH = {"arm64", "x86_64"}
 
 # fnmatch patterns of files allowed to differ; the arm64 copy is kept.
 # Meant only for *.py files under site-packages/*/_build_info*. None so far.
@@ -31,6 +35,11 @@ def is_macho(path):
         return True
     # A fat header lists a few architectures; a Java class has its version here (45 or more).
     return magic in FAT and count < 45
+
+
+def archs(path):
+    result = subprocess.run(["lipo", "-archs", str(path)], capture_output=True, text=True)
+    return set(result.stdout.split()) if result.returncode == 0 else set()
 
 
 def entries(root):
@@ -59,6 +68,8 @@ def allowed(rel):
 def join(arm, intel, out, rel):
     a, b, dst = arm / rel, intel / rel, out / rel
     if a.read_bytes() == b.read_bytes():
+        if is_macho(a) and not BOTH <= archs(a):
+            raise ValueError(f"Not universal: {rel}")
         shutil.copy2(a, dst)
     elif is_macho(a) and is_macho(b):
         result = subprocess.run(["lipo", "-create", str(a), str(b), "-output", str(dst)],

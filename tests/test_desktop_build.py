@@ -142,6 +142,8 @@ class Stage(Fixture, TestCase):
 ON_MAC = sys.platform == "darwin"
 RUNTIME = ROOT / "desktop/build/runtime"
 SNAPSHOT = ROOT / "data/snapshot"
+# The openssl/openssl export pinned in desktop.lock.json.
+SEALED_OPENSSL = "OpenSSL 3.5.10"
 
 
 def archs(path):
@@ -180,6 +182,22 @@ class Merge(TestCase):
         self.assertEqual(os.readlink(self.out / "bin/hi"), "hello")
         self.assertEqual((self.out / "lib/note.txt").read_text(), "same\n")
 
+    def test_merge_rejects_identical_thin_slice(self):
+        fat = self.build_fat()
+        for tree in (self.arm, self.intel):
+            (tree / "bin").mkdir()
+            subprocess.check_call(["lipo", str(fat), "-thin", "arm64", "-output", str(tree / "bin/hello")])
+        with self.assertRaisesRegex(ValueError, "Not universal: bin/hello"):
+            self.universal.merge(self.arm, self.intel, self.out)
+
+    def test_merge_keeps_identical_fat_file(self):
+        fat = self.build_fat()
+        for tree in (self.arm, self.intel):
+            (tree / "bin").mkdir()
+            shutil.copy2(fat, tree / "bin/hello")
+        self.universal.merge(self.arm, self.intel, self.out)
+        self.assertEqual((self.out / "bin/hello").read_bytes(), fat.read_bytes())
+
     def test_merge_rejects_one_sided_file(self):
         (self.arm / "lib/extra.txt").write_text("x")
         with self.assertRaisesRegex(ValueError, "Only in one architecture: lib/extra.txt"):
@@ -209,6 +227,22 @@ class Requirements(TestCase):
         self.assertGreater(len(pins), 10)
         for name, version in pins.items():
             self.assertEqual(mac.get(name), version, name)
+
+    def test_build_requirements_hashed(self):
+        def hashes(path):
+            found = {}
+            for line in requirement_lines(path):
+                name, rest = line.split("==", 1)
+                found[canonical(name)] = set(re.findall(r"--hash=sha256:([0-9a-f]{64})", rest))
+                self.assertTrue(found[canonical(name)], line)
+            return found
+        build = hashes(ROOT / "desktop/requirements-macos-build.txt")
+        mac = hashes(ROOT / "desktop/requirements-macos.txt")
+        self.assertLessEqual({"setuptools", "maturin", "cffi", "pycparser"}, set(build))
+        for name in ("cffi", "pycparser"):
+            self.assertEqual(build[name], mac[name], name)
+        # Only the sdist: both slices build it against the sealed OpenSSL.
+        self.assertEqual(len(mac["cryptography"]), 1)
 
 
 @skipUnless(ON_MAC, "the runtime is macOS only")
@@ -249,3 +283,29 @@ class Runtime(TestCase):
                 proc.communicate()
         self.assertEqual(list(self.app.rglob("__pycache__")), [])
         self.assertEqual(list(self.app.rglob("*.pyc")), [])
+
+
+@skipUnless(ON_MAC, "the runtime is macOS only")
+@skipUnless(RUNTIME.is_dir(), "build it with desktop/scripts/build_runtime.py")
+class RuntimeTree(TestCase):
+    def test_no_build_paths(self):
+        needles = {bytes(str(ROOT), "utf-8"), bytes(str(Path.home()), "utf-8")}
+        found = []
+        for path in RUNTIME.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                data = path.read_bytes()
+                found += [f"{path.relative_to(RUNTIME)}" for n in needles if n in data]
+        self.assertEqual(found, [])
+
+    def test_slices_share_sealed_openssl(self):
+        code = ("from cryptography.hazmat.backends.openssl import backend; "
+                "print(backend.openssl_version_text())")
+        versions = set()
+        for arch in ("arm64", "x86_64"):
+            out = subprocess.run(["arch", f"-{arch}", str(RUNTIME / "python/bin/python3"),
+                                  "-B", "-E", "-s", "-c", code],
+                                 capture_output=True, text=True, check=True)
+            self.assertEqual(out.stderr, "")
+            versions.add(out.stdout.strip())
+        self.assertEqual(len(versions), 1, versions)
+        self.assertTrue(versions.pop().startswith(SEALED_OPENSSL + " "))

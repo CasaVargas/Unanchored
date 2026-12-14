@@ -4,8 +4,12 @@ Takes python-build-standalone from a sealed desktop snapshot (verified first),
 installs desktop/requirements-macos.txt into each architecture's interpreter,
 trims what the app never uses and joins the two trees into out/python.
 
-Writes only under desktop/build/. pip downloads the pinned files from PyPI and
-the build tools for the sdists. Never contacts a printer.
+Every Python file comes hash-checked from PyPI: the runtime set and the build
+backends (requirements-macos-build.txt), which the sdists use without build
+isolation. Building cryptography also fetches Rust crates from crates.io under
+the sdist's checksummed Cargo.lock (cargo --locked); that is the one other
+network access. Both slices build cryptography against one static OpenSSL from
+the sealed snapshot. Writes only under desktop/build/. Never contacts a printer.
 """
 import argparse
 import json
@@ -25,16 +29,22 @@ import universal  # noqa: E402
 
 LOCK = ROOT / "desktop.lock.json"
 REQUIREMENTS = ROOT / "desktop/requirements-macos.txt"
+BUILD_REQUIREMENTS = ROOT / "desktop/requirements-macos-build.txt"
+# Installed from BUILD_REQUIREMENTS for the sdist builds, removed afterwards.
+# (cffi and pycparser stay: the runtime needs them.)
+BUILD_ONLY_PACKAGES = ("maturin", "setuptools")
 BUILD = ROOT / "desktop/build"
 DEPLOYMENT_TARGET = "12.0"
 # Architecture -> (python-build-standalone triple prefix, command prefix).
 # The x86_64 interpreter runs under Rosetta so pip sees a real Intel Python.
 ARCHES = {"arm64": ("aarch64", []), "x86_64": ("x86_64", ["arch", "-x86_64"])}
-# cryptography 51 has no x86_64 macOS wheel. The Intel build compiles it from
-# its sdist against a static OpenSSL built from the sealed snapshot's export.
-OPENSSL_FOR = ("x86_64",)
-# Build backends pip fetches for the sdists (crcmod, tinyec, cryptography).
-BUILD_CONSTRAINTS = ("setuptools==84.2.1", "maturin==1.16.0", "cffi==2.1.1", "pycparser==3.12")
+# OpenSSL's built-in default paths. Fixed strings that exist nowhere, so the
+# binaries name no build folder and never read a config from disk.
+OPENSSL_PREFIX = "/nonexistent/unanchored-openssl"
+# Inherited compiler settings that would change what the sdists build.
+FLAG_VARIABLES = ("CFLAGS", "CPPFLAGS", "CXXFLAGS", "LDFLAGS", "RUSTFLAGS",
+                  "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET",
+                  "CC", "CXX", "SDKROOT", "OPENSSL_DIR", "OPENSSL_LIB_DIR", "OPENSSL_INCLUDE_DIR")
 STDLIB_UNUSED = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip")
 # Tcl/Tk only serves tkinter. This release names them libtcl9*, tcl9.0, tk9.0, ...
 LIB_UNUSED = ("libtcl*", "libtk*", "tcl*", "tk*", "itcl*", "thread*")
@@ -68,22 +78,30 @@ def openssl_export(lock_dir, lock):
 
 
 def build_openssl(source_tar, work, arch):
-    """Static OpenSSL for one architecture. Returns its install prefix.
+    """Static OpenSSL for one architecture. Returns the folder to build against.
     no-module builds the legacy provider into libcrypto, as cryptography's
-    own wheels have it; otherwise every start warns that it failed to load."""
-    src, prefix = work / f"openssl-src-{arch}", work / f"openssl-{arch}"
+    own wheels have it; otherwise every start warns that it failed to load.
+    The prefix is a fixed fake path; DESTDIR puts the files in work."""
+    src, dest = work / f"openssl-src-{arch}", work / f"openssl-{arch}"
     src.mkdir()
     run(["tar", "-xf", source_tar, "-C", src])
     target = {"arm64": "darwin64-arm64-cc", "x86_64": "darwin64-x86_64-cc"}[arch]
     run(["perl", "Configure", target, "no-shared", "no-module", "no-tests", "no-docs",
-         f"-mmacosx-version-min={DEPLOYMENT_TARGET}", f"--prefix={prefix}", "--libdir=lib"], cwd=src)
-    run(["make", f"-j{os.cpu_count() or 4}", "build_libs"], cwd=src)
-    run(["make", "install_dev"], cwd=src)
-    return prefix
+         f"-mmacosx-version-min={DEPLOYMENT_TARGET}", f"--prefix={OPENSSL_PREFIX}",
+         f"--openssldir={OPENSSL_PREFIX}/ssl", "--libdir=lib"], cwd=src, env=clean_env())
+    run(["make", f"-j{os.cpu_count() or 4}", "build_libs"], cwd=src, env=clean_env())
+    run(["make", "install_dev", f"DESTDIR={dest}"], cwd=src, env=clean_env())
+    return Path(str(dest) + OPENSSL_PREFIX)
+
+
+def clean_env():
+    drop = ("PYTHON", "PIP_", "VIRTUAL_ENV")
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith(drop) and k not in FLAG_VARIABLES}
 
 
 def cargo_dir():
-    """The Rust toolchain with the x86_64-apple-darwin target. Without cargo on
+    """The Rust toolchain with both apple-darwin targets. Without cargo on
     PATH, maturin quietly downloads its own host-only Rust, which cannot build
     for Intel."""
     found = shutil.which("cargo")
@@ -95,29 +113,43 @@ def cargo_dir():
     return str(Path(found).parent)
 
 
+def path_maps(work, cargo_home):
+    """Old=new prefix pairs so no binary names the build folder or $HOME.
+    Most specific last: rustc applies the last matching mapping."""
+    return [(str(Path.home()), "/home"), (str(work), "/build"), (str(cargo_home), "/cargo")]
+
+
 def install(python, arch, work, openssl):
     """pip install the pinned set into one architecture's interpreter."""
-    constraints = work / "build-constraints.txt"
-    constraints.write_text("".join(c + "\n" for c in BUILD_CONSTRAINTS))
-    tmp = work / f"tmp-{arch}"
+    tmp, cargo_home = work / f"tmp-{arch}", work / "cargo"
     tmp.mkdir()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "PIP_", "VIRTUAL_ENV"))}
+    maps = path_maps(work, cargo_home)
+    env = clean_env()
     env.update({
         "MACOSX_DEPLOYMENT_TARGET": DEPLOYMENT_TARGET,
         "ARCHFLAGS": f"-arch {arch}",
         "TMPDIR": str(tmp),
-        "CARGO_HOME": str(work / "cargo"),
+        "CARGO_HOME": str(cargo_home),
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PIP_NO_CACHE_DIR": "1",
         "SOURCE_DATE_EPOCH": "1700000000",
+        "OPENSSL_DIR": str(openssl),
+        "OPENSSL_STATIC": "1",
+        # The interpreter's bin holds maturin while the sdists build.
+        "PATH": os.pathsep.join([str(python / "bin"), cargo_dir(), env.get("PATH", "")]),
+        # ld -S leaves out the debug map (OSO stabs), which names each rlib
+        # under ~/.rustup; remapping only covers rustc's own paths.
+        "RUSTFLAGS": " ".join(["-C", "link-arg=-Wl,-S",
+                               *(f"--remap-path-prefix={old}={new}" for old, new in maps)]),
+        "CFLAGS": " ".join(f"-ffile-prefix-map={old}={new}" for old, new in maps),
     })
-    if openssl:
-        env.update({"OPENSSL_DIR": str(openssl), "OPENSSL_STATIC": "1",
-                    "PATH": cargo_dir() + os.pathsep + env.get("PATH", "")})
     before = set(os.listdir(python / "bin"))
-    run([*ARCHES[arch][1], python / "bin/python3", "-s", "-m", "pip", "install",
-         "--require-hashes", "--no-deps", "--no-compile", "--build-constraint", constraints,
-         "-r", REQUIREMENTS], env=env)
+    pip = [*ARCHES[arch][1], python / "bin/python3", "-s", "-m", "pip"]
+    run([*pip, "install", "--require-hashes", "--no-deps", "--no-compile",
+         "-r", BUILD_REQUIREMENTS], env=env)
+    run([*pip, "install", "--require-hashes", "--no-deps", "--no-compile",
+         "--no-build-isolation", "-r", REQUIREMENTS], env=env)
+    run([*pip, "uninstall", "--yes", *BUILD_ONLY_PACKAGES], env=env)
     for name in set(os.listdir(python / "bin")) - before:     # console scripts name this tree
         (python / "bin" / name).unlink()
 
@@ -155,7 +187,10 @@ def trim(python):
 
 def universal_sysconfig(arm, intel):
     """One build description for both, as python.org's universal2 build does."""
-    text = (arm / SYSCONFIG).read_text().replace("-arch arm64", "-arch arm64 -arch x86_64")
+    text = (arm / SYSCONFIG).read_text()
+    if "-arch arm64" not in text or "-arch x86_64" in text:
+        raise ValueError(f"Unexpected {SYSCONFIG}: no single -arch arm64")
+    text = text.replace("-arch arm64", "-arch arm64 -arch x86_64")
     for tree in (arm, intel):
         (tree / SYSCONFIG).write_text(text)
 
@@ -176,7 +211,7 @@ def build(lock_dir, out):
         dest = work / arch
         dest.mkdir()
         run(["tar", "-xzf", tarball(lock_dir, lock, triple), "-C", dest])
-        openssl = build_openssl(openssl_export(lock_dir, lock), work, arch) if arch in OPENSSL_FOR else None
+        openssl = build_openssl(openssl_export(lock_dir, lock), work, arch)
         install(dest / "python", arch, work, openssl)
         trim(dest / "python")
         trees[arch] = dest / "python"
