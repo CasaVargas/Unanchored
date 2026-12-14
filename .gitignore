@@ -18,3 +18,9 @@ __pycache__/
 
 # Local recovery media
 AnkerMake-Recovery-*.zip
+
+# Internal working files (kept locally, not published)
+CLAUDE.md
+SPEC.md
+m5-liberation-kickoff-prompt.md
+docs/launch-post.md

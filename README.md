@@ -573,16 +573,14 @@ test covers the G-code parser in `Liberator.html` and needs Node 18 or newer.
 One slicer test is skipped unless Cura is installed on a Mac. To run one file,
 use `python3 -m unittest tests.test_gcode_check -v`.
 
-The tests use temporary local repositories and a loopback HTTP fixture. The
-[original draft](SPEC.md) and kickoff prompt are historical. Further work will
-compare engines and replace remaining online requirements. Slicer setup is
-covered [here](docs/slicer-setup.md).
+The tests use temporary local repositories and a loopback HTTP fixture.
+Further work will compare engines and replace remaining online requirements.
+Slicer setup is covered [here](docs/slicer-setup.md).
 
 Reports from real hardware are the most useful contribution right now. The
 list of what still needs a printer is at the end of
-[pain points](docs/pain-points.md#left-for-later-in-priority-order). If you
-work on this repository with Claude, [CLAUDE.md](CLAUDE.md) has the layout,
-safety conventions and firmware facts.
+[pain points](docs/pain-points.md#left-for-later-in-priority-order).
+[Safety](docs/safety.md) has the rules every printer command follows.
 
 ## License
 

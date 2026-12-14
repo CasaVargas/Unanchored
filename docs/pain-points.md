@@ -5,7 +5,7 @@ source projects offer for each, and what Unanchored covers. Rows are ordered by
 how often the problem comes up in vendor support articles, reviews and
 community troubleshooting guides.
 
-**Status:** ✅ covered · 🟡 partial · ❌ open · ⛔ out of scope ([SPEC](../SPEC.md) non-goals)
+**Status:** ✅ covered · 🟡 partial · ❌ open · ⛔ [out of scope](#out-of-scope)
 
 ## Owner and vendor-lifecycle problems
 
@@ -73,3 +73,10 @@ community troubleshooting guides.
 - Upstream repositories read for this survey: SoftFever/OrcaSlicer, Ultimaker/Cura,
   Ankermgmt profile repositories, eufymake/eufyMake-Marlin, eufymake/eufyMake-Marlin-M5C,
   eufymake/eufyMakePrusaSlicer-settings. See [print quality](print-quality.md#sources).
+
+## Out of scope
+
+- No firmware flashing or modification. The GPL firmware source is preserved
+  and nothing more.
+- No Klipper conversion.
+- No bypassing or cracking vendor authentication.
