@@ -63,6 +63,16 @@ class ShellStatic(TestCase):
         setup = main[main.index(".setup("):]
         self.assertNotRegex(setup[:setup.index("\n        })")], r"Core::start\(")
 
+    def test_window_and_build_guards(self):
+        main = (TAURI / "src/main.rs").read_text()
+        self.assertIn(".on_navigation(", main)
+        self.assertIn(".on_new_window(", main)
+        self.assertIn('"/usr/bin/open"', main)
+        build = (TAURI / "build.rs").read_text()
+        self.assertIn('#[path = "src/stage.rs"]', build)
+        self.assertIn("Plan::Refuse", build)
+        self.assertRegex((TAURI / "Cargo.toml").read_text(), r'(?m)^rust-version = "1\.80"$')
+
     def test_local_page_follows_design(self):
         page = (ROOT / "desktop/src/index.html").read_text()
         self.assertNotRegex(page, r"https?://(?!127\.0\.0\.1)")

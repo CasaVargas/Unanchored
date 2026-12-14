@@ -1,19 +1,29 @@
 use std::path::Path;
 
-/// The packaging step fills desktop/build/stage. Until then (cargo test, `tauri dev`)
-/// the resources are left out, so the shell builds and runs from the repo checkout.
+#[path = "src/stage.rs"]
+mod stage;
+
+use stage::Plan;
+
+/// The packaging step fills desktop/build/stage. A debug build without it (cargo test,
+/// `tauri dev`) leaves the resources out and runs from the repo checkout. A release
+/// build refuses an incomplete stage.
 fn main() {
-    let stage = Path::new("../build/stage");
     println!("cargo:rerun-if-changed=../build/stage");
-    let staged = ["core", "python", "bin", "licenses"].iter().all(|d| stage.join(d).is_dir());
-    if !staged {
-        println!("cargo:warning=desktop/build/stage is not complete; building without bundled resources (dev mode)");
-        let mut patch: serde_json::Value = std::env::var("TAURI_CONFIG")
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_else(|| serde_json::json!({}));
-        patch["bundle"]["resources"] = serde_json::Value::Null;
-        std::env::set_var("TAURI_CONFIG", patch.to_string());
+    println!("cargo:rerun-if-changed=src/stage.rs");
+    let profile = std::env::var("PROFILE").unwrap_or_default();
+    match stage::plan(Path::new("../build/stage"), &profile) {
+        Plan::Bundle => {}
+        Plan::Refuse(message) => panic!("{message}"),
+        Plan::Dev => {
+            println!("cargo:warning=desktop/build/stage is not complete; debug build without bundled resources (dev mode)");
+            let mut patch: serde_json::Value = std::env::var("TAURI_CONFIG")
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_else(|| serde_json::json!({}));
+            patch["bundle"]["resources"] = serde_json::Value::Null;
+            std::env::set_var("TAURI_CONFIG", patch.to_string());
+        }
     }
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(

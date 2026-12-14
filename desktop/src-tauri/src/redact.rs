@@ -3,15 +3,23 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// The same rule as `IDENTIFIER` in tools/console.py.
-static IDENTIFIER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(UUID|SN|MAC|SERIAL)\s*[:=]\s*\S+").unwrap());
+/// The `IDENTIFIER` rule in tools/console.py, also with quotes around the label
+/// or the value, as in JSON (`"sn": "X"`) and Python reprs (`'sn': 'X'`).
+static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)["']?\b(UUID|SN|MAC|SERIAL)\b["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)"#).unwrap()
+});
 static MAC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b").unwrap());
+/// IPv4 addresses. Loopback and 0.0.0.0 stay: they identify nothing.
+static IPV4: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b").unwrap());
+/// Standard base64 runs (with + and /). Removed only when they mix digits, upper
+/// and lower case, as keys do, so file paths in tracebacks stay readable.
+static BASE64: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9+/_-]{24,}={0,2}").unwrap());
 /// 24 or more hex or base64url characters: keys, tokens, device IDs.
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_-]{24,}").unwrap());
 
-/// Removes identifiers, keys and the home folder from one log line.
+/// Removes identifiers, addresses, keys and the home folder from one log line.
 pub fn line(s: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     with_home(s, &home)
@@ -21,6 +29,22 @@ fn with_home(s: &str, home: &str) -> String {
     let mut out = if home.len() > 1 { s.replace(home.trim_end_matches('/'), "~") } else { s.to_string() };
     out = IDENTIFIER.replace_all(&out, "${1}:[removed]").into_owned();
     out = MAC.replace_all(&out, "[removed]").into_owned();
+    out = IPV4
+        .replace_all(&out, |c: &regex::Captures| {
+            let octets: Vec<u32> = (1..=4).map(|i| c[i].parse().unwrap_or(999)).collect();
+            let keep = octets.iter().any(|o| *o > 255) || octets[0] == 127 || octets.iter().all(|o| *o == 0);
+            if keep { c[0].to_string() } else { "[removed]".to_string() }
+        })
+        .into_owned();
+    out = BASE64
+        .replace_all(&out, |c: &regex::Captures| {
+            let run = &c[0];
+            let key = run.bytes().any(|b| b.is_ascii_digit())
+                && run.bytes().any(|b| b.is_ascii_uppercase())
+                && run.bytes().any(|b| b.is_ascii_lowercase());
+            if key { "[removed]".to_string() } else { run.to_string() }
+        })
+        .into_owned();
     TOKEN.replace_all(&out, "[removed]").into_owned()
 }
 
@@ -48,5 +72,23 @@ mod tests {
         let plain = "Listening on 127.0.0.1 port 4472, layer 12 of 300";
         assert_eq!(line(plain), plain);
         assert_eq!(line("short abcdef0123"), "short abcdef0123");
+    }
+
+    #[test]
+    fn redact_quoted_ips_and_base64() {
+        assert_eq!(line(r#"{"sn": "AK7001234", "ok": true}"#), r#"{sn:[removed], "ok": true}"#);
+        assert_eq!(line("{'Serial': 'AK7 001', 'x': 1}"), "{Serial:[removed], 'x': 1}");
+        assert_eq!(line("mac='0a:1b:2c:3d:4e:5f'"), "mac:[removed]");
+        assert_eq!(line("key AbC+dEf/123ghIJKlmnOPq456rsT== end"), "key [removed] end");
+        assert_eq!(line("printer 192.168.1.40 replied"), "printer [removed] replied");
+        assert_eq!(line("10.0.0.7:6000 closed"), "[removed]:6000 closed");
+        // loopback is not an identifier, and the core's own log lines use it
+        let access = r#"127.0.0.1 - - [14/Dec/2026 15:10:07] "GET / HTTP/1.1" 200 -"#;
+        assert_eq!(line(access), access);
+        assert_eq!(line("listening on 0.0.0.0"), "listening on 0.0.0.0");
+        assert_eq!(line("version 3.12.15 and 999.1.1.1"), "version 3.12.15 and 999.1.1.1");
+        // a traceback path stays readable
+        let trace = r#"  File "~/Github/Unanchored/tools/serve.py", line 80, in main"#;
+        assert_eq!(line(trace), trace);
     }
 }

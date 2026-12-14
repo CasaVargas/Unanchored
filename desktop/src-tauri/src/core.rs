@@ -6,8 +6,9 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -17,6 +18,8 @@ use crate::redact;
 pub const READY_TIMEOUT: Duration = Duration::from_secs(20);
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
 pub const TAIL_LINES: usize = 50;
+/// The longest line kept in the tail, in bytes.
+pub const LINE_MAX: usize = 4096;
 
 /// Where the core and its Python live, and the data folder it writes to.
 pub struct CorePaths {
@@ -83,7 +86,16 @@ impl Ring {
     pub fn new() -> Self {
         Ring { lines: VecDeque::with_capacity(TAIL_LINES) }
     }
-    pub fn push(&mut self, line: String) {
+    /// Keeps at most LINE_MAX bytes of the line, cut on a character boundary.
+    pub fn push(&mut self, mut line: String) {
+        if line.len() > LINE_MAX {
+            let mut cut = LINE_MAX;
+            while !line.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            line.truncate(cut);
+            line.push('…');
+        }
         if self.lines.len() == TAIL_LINES {
             self.lines.pop_front();
         }
@@ -112,17 +124,39 @@ pub struct Core {
     readers: Vec<JoinHandle<()>>,
 }
 
-/// Reads lines (lossy UTF-8) until EOF and hands each to `each`.
+/// Reads lines (lossy UTF-8) until EOF and hands each to `each`. Holds at most
+/// 2 × LINE_MAX bytes of one line; the rest of a longer line is dropped.
 fn read_lines(stream: impl Read, mut each: impl FnMut(String)) {
     let mut reader = BufReader::new(stream);
-    let mut buf = Vec::new();
+    let mut line = Vec::new();
     loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf) {
-            Ok(0) | Err(_) => return,
-            Ok(_) => each(String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string()),
+        let (used, end) = match reader.fill_buf() {
+            Ok([]) | Err(_) => break,
+            Ok(chunk) => match chunk.iter().position(|b| *b == b'\n') {
+                Some(i) => {
+                    keep(&mut line, &chunk[..i]);
+                    (i + 1, true)
+                }
+                None => {
+                    keep(&mut line, chunk);
+                    (chunk.len(), false)
+                }
+            },
+        };
+        reader.consume(used);
+        if end {
+            each(String::from_utf8_lossy(&line).trim_end_matches('\r').to_string());
+            line.clear();
         }
     }
+    if !line.is_empty() {
+        each(String::from_utf8_lossy(&line).to_string());
+    }
+}
+
+fn keep(line: &mut Vec<u8>, bytes: &[u8]) {
+    let room = (2 * LINE_MAX).saturating_sub(line.len());
+    line.extend_from_slice(&bytes[..bytes.len().min(room)]);
 }
 
 fn push(ring: &Mutex<Ring>, line: &str) {
@@ -131,17 +165,37 @@ fn push(ring: &Mutex<Ring>, line: &str) {
     }
 }
 
+/// How the wait for the ready line ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ready {
+    Port(u16),
+    TimedOut,
+    /// stdout closed first: the core is exiting (or misbehaving).
+    Closed,
+}
+
 impl Core {
     pub fn start(paths: &CorePaths) -> Result<(Core, u16), StartError> {
         Core::spawn(paths.command(), READY_TIMEOUT)
     }
 
-    /// Spawns `cmd` with piped stdio and waits up to `timeout` for the ready line.
-    pub fn spawn(mut cmd: Command, timeout: Duration) -> Result<(Core, u16), StartError> {
+    /// Spawns `cmd` and waits up to `timeout` for the ready line.
+    pub fn spawn(cmd: Command, timeout: Duration) -> Result<(Core, u16), StartError> {
+        let (core, ready) = Core::launch(cmd)?;
+        match Core::wait_ready(&ready, timeout) {
+            Ready::Port(port) => Ok((core, port)),
+            outcome => Err(core.abort(outcome, timeout)),
+        }
+    }
+
+    /// Spawns `cmd` in its own process group with piped stdio. The receiver gets
+    /// the port from the ready line. Keep the Core where quitting can reach it.
+    pub fn launch(mut cmd: Command) -> Result<(Core, Receiver<u16>), StartError> {
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
+            .process_group(0)
             .spawn()
             .map_err(|e| StartError {
                 message: format!("Could not run the bundled Python: {}", redact::line(&e.to_string())),
@@ -163,28 +217,34 @@ impl Core {
                 None => push(&out_ring, &l),
             });
         });
-        let mut core = Core { stdin: child.stdin.take(), child, ring, readers: vec![err_reader, out_reader] };
-        match ready_rx.recv_timeout(timeout) {
-            Ok(port) => Ok((core, port)),
-            Err(RecvTimeoutError::Timeout) => {
-                let _ = core.child.kill();
-                let _ = core.child.wait();
-                core.drain();
-                Err(StartError {
-                    message: format!("Unanchored did not start within {} seconds.", timeout.as_secs_f32().round()),
-                    tail: core.tail(),
-                })
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                // stdout closed before the ready line: the core has exited.
-                let status = core.child.wait().ok().and_then(|s| s.code());
-                core.drain();
-                Err(StartError { message: stopped(status), tail: core.tail() })
-            }
+        let core = Core { stdin: child.stdin.take(), child, ring, readers: vec![err_reader, out_reader] };
+        Ok((core, ready_rx))
+    }
+
+    /// Waits for the ready line. Needs no lock on the Core.
+    pub fn wait_ready(ready: &Receiver<u16>, timeout: Duration) -> Ready {
+        match ready.recv_timeout(timeout) {
+            Ok(port) => Ready::Port(port),
+            Err(RecvTimeoutError::Timeout) => Ready::TimedOut,
+            Err(RecvTimeoutError::Disconnected) => Ready::Closed,
         }
     }
 
-    #[cfg(test)]
+    /// Ends a start that did not become ready and says why, with the tail.
+    pub fn abort(mut self, outcome: Ready, timeout: Duration) -> StartError {
+        let message = match outcome {
+            Ready::TimedOut => {
+                self.halt(Duration::ZERO);
+                format!("Unanchored did not start within {} seconds.", timeout.as_secs_f32().round())
+            }
+            // Usually already exiting. A core that closed stdout but keeps running is
+            // given the normal grace period, then killed.
+            _ => stopped(self.halt(STOP_GRACE)),
+        };
+        self.drain();
+        StartError { message, tail: self.tail() }
+    }
+
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
@@ -197,7 +257,10 @@ impl Core {
                 Some(stopped(status.code()))
             }
             Ok(None) => None,
-            Err(_) => Some(stopped(None)),
+            Err(_) => {
+                self.halt(Duration::ZERO);
+                Some(stopped(None))
+            }
         }
     }
 
@@ -210,18 +273,30 @@ impl Core {
         }
     }
 
-    /// Closes stdin (the core shuts down cleanly), waits STOP_GRACE, then kills.
-    pub fn stop(mut self) {
+    /// Closes stdin, waits up to `grace` for a clean exit, then kills the core's
+    /// whole process group (FFmpeg, Mosquitto) and reaps it. Returns the exit code.
+    fn halt(&mut self, grace: Duration) -> Option<i32> {
         drop(self.stdin.take());
-        let deadline = Instant::now() + STOP_GRACE;
-        while Instant::now() < deadline {
+        let deadline = Instant::now() + grace;
+        loop {
             match self.child.try_wait() {
-                Ok(Some(_)) | Err(_) => return,
-                Ok(None) => thread::sleep(Duration::from_millis(25)),
+                Ok(Some(status)) => return status.code(),
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
+                _ => break,
             }
         }
+        if let Ok(pgid) = libc::pid_t::try_from(self.child.id()) {
+            // SAFETY: plain syscall; the group is ours (process_group(0) at spawn) and
+            // the leader is not reaped yet, so the id cannot have been reused.
+            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        }
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.child.wait().ok().and_then(|s| s.code())
+    }
+
+    /// Closes stdin (the core shuts down cleanly), waits STOP_GRACE, then kills.
+    pub fn stop(mut self) {
+        self.halt(STOP_GRACE);
     }
 
     /// The redacted last 50 lines the core wrote.
@@ -349,6 +424,59 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
         let err = result.err().expect("start must fail");
         assert!(err.tail.iter().any(|l| l.contains("Could not start")), "{:?}", err.tail);
+    }
+
+    #[test]
+    fn stop_during_start_kills_the_child() {
+        let silent = "import time\ntime.sleep(60)";
+        let (core, ready) = Core::launch(fake(silent)).unwrap();
+        let pid = core.pid();
+        let waiter = std::thread::spawn(move || ready.recv_timeout(READY_TIMEOUT));
+        std::thread::sleep(Duration::from_millis(300));
+        let started = Instant::now();
+        core.stop();
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert!(!alive(pid));
+        assert!(waiter.join().unwrap().is_err(), "no ready line after stop");
+    }
+
+    #[test]
+    fn forced_stop_kills_the_process_group() {
+        let parent = "import json,subprocess,sys,time\n\
+            p = subprocess.Popen(['sleep', '60'])\n\
+            print(p.pid, file=sys.stderr, flush=True)\n\
+            print(json.dumps({'ready': True, 'port': 8}), flush=True)\n\
+            time.sleep(60)";
+        let (core, _) = Core::spawn(fake(parent), READY_TIMEOUT).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while core.tail().is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let grandchild: u32 = core.tail()[0].trim().parse().unwrap();
+        assert!(alive(grandchild));
+        core.stop();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!alive(grandchild), "FFmpeg-like grandchild must die with the core");
+    }
+
+    #[test]
+    fn closed_stdout_without_exit_is_bounded() {
+        let sneaky = "import os,time\nos.close(1)\ntime.sleep(60)";
+        let started = Instant::now();
+        let err = Core::spawn(fake(sneaky), READY_TIMEOUT).err().unwrap();
+        assert!(started.elapsed() < STOP_GRACE + Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(err.message.contains("stopped"), "{}", err.message);
+    }
+
+    #[test]
+    fn long_lines_are_capped() {
+        let mut ring = Ring::new();
+        ring.push("x ".repeat(10_000));
+        ring.push("é".repeat(5_000));
+        for line in ring.lines() {
+            assert!(line.len() <= LINE_MAX + 3, "{}", line.len());
+            assert!(line.ends_with('…'));
+        }
     }
 
     #[test]

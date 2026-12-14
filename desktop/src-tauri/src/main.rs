@@ -6,25 +6,31 @@
 //! Restart button. It never restarts on its own. Quitting stops the core.
 
 mod core;
+mod navigation;
 mod redact;
+#[cfg(test)]
+mod stage;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
+use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewWindowBuilder};
 
 use crate::core::{Core, CorePaths, StartError};
+use crate::navigation::Nav;
 
 const MAIN: &str = "main";
 
 enum Phase {
-    Starting,
+    /// The core while it starts, so quitting can stop it. None before it is spawned.
+    Starting(Option<Core>),
     Running(Core),
     Failed(StartError),
     Quitting,
@@ -33,9 +39,11 @@ enum Phase {
 struct Shell {
     phase: Mutex<Phase>,
     paths: Result<CorePaths, String>,
-    /// The bundled page's URL, read from the window at launch: tauri://localhost in a
-    /// build, the CLI's own server under `tauri dev`. The only origin with IPC.
-    local: Mutex<Option<Url>>,
+    /// The bundled page: tauri://localhost in a build, the CLI's own server under
+    /// `tauri dev`. The only origin with IPC.
+    local: Url,
+    /// The running core's port. The only other place the window may go.
+    port: Mutex<Option<u16>>,
 }
 
 #[derive(Serialize)]
@@ -52,7 +60,7 @@ fn core_state(shell: State<'_, Arc<Shell>>) -> CoreState {
     match &*phase {
         Phase::Failed(e) => CoreState { state: "failed", message: e.message.clone(), tail: e.tail.clone() },
         Phase::Running(_) => CoreState { state: "running", message: String::new(), tail: vec![] },
-        Phase::Starting | Phase::Quitting => {
+        Phase::Starting(_) | Phase::Quitting => {
             CoreState { state: "starting", message: String::new(), tail: vec![] }
         }
     }
@@ -66,7 +74,7 @@ fn restart_core(app: AppHandle, shell: State<'_, Arc<Shell>>) -> Result<(), Stri
         if !matches!(*phase, Phase::Failed(_)) {
             return Err("Unanchored is not stopped.".into());
         }
-        *phase = Phase::Starting;
+        *phase = Phase::Starting(None);
     }
     show_local(&app, &shell, "");
     launch(app, shell.inner().clone());
@@ -75,8 +83,8 @@ fn restart_core(app: AppHandle, shell: State<'_, Arc<Shell>>) -> Result<(), Stri
 
 /// Navigates the window to the bundled page, with `fragment` ("" or "failed").
 fn show_local(app: &AppHandle, shell: &Shell, fragment: &str) {
-    let local = shell.local.lock().unwrap().clone();
-    if let (Some(window), Some(mut url)) = (app.get_webview_window(MAIN), local) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let mut url = shell.local.clone();
         url.set_fragment(if fragment.is_empty() { None } else { Some(fragment) });
         let _ = window.navigate(url);
     }
@@ -89,10 +97,12 @@ fn fail(app: &AppHandle, shell: &Shell, error: StartError) {
     }
     *phase = Phase::Failed(error);
     drop(phase);
+    *shell.port.lock().unwrap() = None;
     show_local(app, shell, "failed");
 }
 
 /// Starts the core on its own thread. Never call Core::start on the main thread.
+/// The starting Core is kept in the phase, so quitting can stop it at any moment.
 fn launch(app: AppHandle, shell: Arc<Shell>) {
     thread::spawn(move || {
         let paths = match &shell.paths {
@@ -101,15 +111,31 @@ fn launch(app: AppHandle, shell: Arc<Shell>) {
                 return fail(&app, &shell, StartError { message: message.clone(), tail: vec![] })
             }
         };
-        match Core::start(paths) {
-            Ok((core, port)) => {
-                let mut phase = shell.phase.lock().unwrap();
-                if matches!(*phase, Phase::Quitting) {
-                    drop(phase);
-                    return core.stop();
+        let ready = {
+            let mut phase = shell.phase.lock().unwrap();
+            if !matches!(*phase, Phase::Starting(None)) {
+                return; // quitting
+            }
+            match Core::launch(paths.command()) {
+                Ok((core, ready)) => {
+                    *phase = Phase::Starting(Some(core));
+                    ready
                 }
+                Err(error) => {
+                    drop(phase);
+                    return fail(&app, &shell, error);
+                }
+            }
+        };
+        let outcome = Core::wait_ready(&ready, core::READY_TIMEOUT);
+        let mut phase = shell.phase.lock().unwrap();
+        let Phase::Starting(slot) = &mut *phase else { return }; // quit took and stopped it
+        let Some(core) = slot.take() else { return };
+        match outcome {
+            core::Ready::Port(port) => {
                 *phase = Phase::Running(core);
                 drop(phase);
+                *shell.port.lock().unwrap() = Some(port);
                 if let (Some(window), Ok(url)) =
                     (app.get_webview_window(MAIN), Url::parse(&format!("http://127.0.0.1:{port}/")))
                 {
@@ -117,7 +143,13 @@ fn launch(app: AppHandle, shell: Arc<Shell>) {
                 }
                 supervise(app, shell);
             }
-            Err(error) => fail(&app, &shell, error),
+            outcome => {
+                // Still holding the lock: a quit now waits for this kill instead of
+                // leaving the child behind.
+                let error = core.abort(outcome, core::READY_TIMEOUT);
+                drop(phase);
+                fail(&app, &shell, error);
+            }
         }
     });
 }
@@ -132,26 +164,60 @@ fn supervise(app: AppHandle, shell: Arc<Shell>) {
             let tail = core.tail();
             *phase = Phase::Failed(StartError { message, tail });
             drop(phase);
+            *shell.port.lock().unwrap() = None;
             return show_local(&app, &shell, "failed");
         }
     }
 }
 
 fn stop_core(shell: &Shell) {
-    let previous = std::mem::replace(&mut *shell.phase.lock().unwrap(), Phase::Quitting);
-    if let Phase::Running(core) = previous {
+    let core = take_for_quit(&mut shell.phase.lock().unwrap());
+    if let Some(core) = core {
         core.stop();
+    }
+}
+
+/// Creates `dir` if needed and makes it 0700, also when it already exists.
+fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+/// Takes the core out for quitting, running or still starting, and marks the shell Quitting.
+fn take_for_quit(phase: &mut Phase) -> Option<Core> {
+    match std::mem::replace(phase, Phase::Quitting) {
+        Phase::Running(core) | Phase::Starting(Some(core)) => Some(core),
+        _ => None,
+    }
+}
+
+/// What the window does with a link or navigation: see navigation::decide.
+fn allow_navigation(shell: &Shell, url: &Url) -> bool {
+    let port = *shell.port.lock().unwrap();
+    match navigation::decide(url, &shell.local, port) {
+        Nav::Allow => true,
+        Nav::External => {
+            open_external(url);
+            false
+        }
+        Nav::Deny => false,
+    }
+}
+
+/// Opens an http(s) link in the default browser. Argument vector, no shell.
+fn open_external(url: &Url) {
+    if !matches!(url.scheme(), "http" | "https") {
+        return;
+    }
+    if let Ok(mut child) = std::process::Command::new("/usr/bin/open").arg(url.as_str()).spawn() {
+        thread::spawn(move || child.wait());
     }
 }
 
 /// `~/Library/Application Support/Unanchored`, created with mode 0700.
 fn data_folder(app: &AppHandle) -> Result<PathBuf, String> {
     let data = app.path().data_dir().map_err(|e| e.to_string())?.join("Unanchored");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&data)
-        .map_err(|_| format!("Could not create the data folder {}.", redact::line(&data.display().to_string())))?;
+    ensure_private_dir(&data).map_err(|_| format!("Could not create the data folder {}.", redact::line(&data.display().to_string())))?;
     Ok(data)
 }
 
@@ -239,16 +305,28 @@ fn main() {
                 return Ok(());
             }
             let handle = app.handle().clone();
+            // `tauri dev` serves the page from the CLI's server (devUrl); a build from tauri://.
+            let local = match &app.config().build.dev_url {
+                Some(dev) => dev.join("index.html")?,
+                None => Url::parse("tauri://localhost/index.html")?,
+            };
             let shell = Arc::new(Shell {
-                phase: Mutex::new(Phase::Starting),
+                phase: Mutex::new(Phase::Starting(None)),
                 paths: core_paths(&handle),
-                local: Mutex::new(None),
+                local,
+                port: Mutex::new(None),
             });
             app.manage(shell.clone());
             let config = app.config().app.windows.iter().find(|w| w.label == MAIN).cloned();
-            let window =
-                WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?.build()?;
-            *shell.local.lock().unwrap() = Some(window.url()?);
+            let (nav, popup) = (shell.clone(), shell.clone());
+            WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
+                .on_navigation(move |url| allow_navigation(&nav, url))
+                // target="_blank" and window.open: never a new webview; web links go to the browser
+                .on_new_window(move |url, _features| {
+                    allow_navigation(&popup, &url);
+                    NewWindowResponse::Deny
+                })
+                .build()?;
             launch(handle, shell);
             Ok(())
         })
@@ -265,4 +343,42 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
+
+    #[test]
+    fn data_folder_is_private_even_if_it_exists() {
+        let dir = std::env::temp_dir().join(format!("unanchored-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        ensure_private_dir(&dir.join("new")).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("new")).unwrap().permissions().mode() & 0o777, 0o700);
+        std::fs::create_dir_all(dir.join("old")).unwrap();
+        std::fs::set_permissions(dir.join("old"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&dir.join("old")).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("old")).unwrap().permissions().mode() & 0o777, 0o700);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quit_while_starting_stops_the_child() {
+        let python = std::env::var("UNANCHORED_DEV_PYTHON").unwrap_or("/opt/homebrew/bin/python3.12".into());
+        let mut cmd = std::process::Command::new(python);
+        cmd.args(["-c", "import time\ntime.sleep(60)"]);
+        let (core, _ready) = Core::launch(cmd).unwrap();
+        let pid = core.pid();
+        let mut phase = Phase::Starting(Some(core));
+        let started = Instant::now();
+        take_for_quit(&mut phase).expect("the starting core").stop();
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert!(matches!(phase, Phase::Quitting));
+        let alive = std::process::Command::new("kill").args(["-0", &pid.to_string()])
+            .stderr(std::process::Stdio::null()).status().unwrap().success();
+        assert!(!alive);
+        assert!(take_for_quit(&mut phase).is_none());
+    }
 }
