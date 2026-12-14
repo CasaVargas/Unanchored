@@ -97,6 +97,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
+| macOS app: one window, no Python, Docker or Git | Built, signed and self-tested in CI. Not run with a printer. Intel and macOS 12 checked only by build checks. See [The macOS app](docs/desktop.md) |
 | Run on an Unraid server, behind an access token | Built. Unit tested only. Not run on Unraid, not run with a printer. See [Run on Unraid](docs/unraid.md) |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
 | Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
@@ -107,7 +108,11 @@ open source answer for each and what is still open.
 
 ## Quick start
 
-You need Python 3.10 or newer and Git. The first three steps need no printer,
+**On a Mac, the app is the easy way.** Open the DMG, drag Unanchored to
+Applications and open it. It needs macOS 12 or later. See
+[The macOS app](docs/desktop.md). Untested with a real printer.
+
+From source, you need Python 3.10 or newer and Git. The first three steps need no printer,
 no Docker and no Python packages.
 
 1. **Get the code.**
@@ -288,6 +293,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
 | [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
 | [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
+| [The macOS app](docs/desktop.md) | Install, first run, the data folder, moving from `data/`, licences and building it yourself. Untested with a printer |
 | [Run on Unraid](docs/unraid.md) | The container, host names, access token, sign-in, camera keys and reverse proxies. Untested on Unraid |
 | [Command safety](docs/safety.md) | Which commands Unanchored sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |

@@ -147,7 +147,12 @@ command rule. Servers still bind to loopback only.
 - [ ] Part 2, owner steps: tag `v0.1.0` to publish the image, make the GHCR
       package public once, then submit to Community Applications after the
       hardware check.
-- [ ] Part 3: macOS app. Hardware check on a real M5.
+- [x] Part 3, code: the core quits when its parent goes away, Local Network
+      hints on the setup page, a pinned desktop lock, universal Python,
+      Mosquitto and LGPL FFmpeg, a bundle checker, the Tauri shell, packaging
+      with signing and notarization, macOS CI and docs in
+      [docs/desktop.md](docs/desktop.md). Self-tested in CI only.
+- [ ] Hardware check: macOS app with a real M5.
 - [ ] Part 4: Windows and Linux apps.
       - [ ] Check a Windows user name with non-ASCII letters (broker files,
             camera keys and the data folder).
