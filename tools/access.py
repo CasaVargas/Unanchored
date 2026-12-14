@@ -8,7 +8,6 @@ Nothing here contacts a printer or the network. It decides who may open
 the dashboard. It never starts, pauses or stops a print.
 """
 from collections import OrderedDict
-from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 import hmac
 import os
@@ -64,7 +63,10 @@ def check(given, token):
     """True when given is the token. Compares bytes in constant time."""
     if not isinstance(given, str):
         return False
-    return hmac.compare_digest(given.encode("utf-8"), token.encode("utf-8"))
+    try:
+        return hmac.compare_digest(given.encode("utf-8"), token.encode("utf-8"))
+    except UnicodeEncodeError:      # a lone surrogate from JSON is simply wrong
+        return False
 
 
 class Sessions:
@@ -141,13 +143,18 @@ def cookie(value):
 
 
 def session_from(header):
-    """The session value in a Cookie header, or None."""
-    if not header:
+    """The session value in a Cookie header, or None. Never raises.
+
+    Other apps on the same host set cookies this server also receives, so
+    each piece is read alone. One odd neighbour cannot hide ours.
+    """
+    if not isinstance(header, str):
         return None
-    jar = SimpleCookie()
-    try:
-        jar.load(header)
-    except CookieError:
-        return None
-    morsel = jar.get(COOKIE)
-    return morsel.value if morsel else None
+    for piece in header.split(";"):
+        name, sep, value = piece.partition("=")
+        if sep and name.strip() == COOKIE:
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] == '"':
+                value = value[1:-1]
+            return value or None
+    return None

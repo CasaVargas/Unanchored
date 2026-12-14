@@ -56,6 +56,20 @@ class AccessTests(unittest.TestCase):
         self.assertFalse(access.check("é", t))
         self.assertTrue(access.check(t, t))
 
+    def test_check_lone_surrogate(self):
+        import json
+        self.assertFalse(access.check(json.loads('"\\ud800"'), "t" * 40))
+
+    def test_session_from_hostile_neighbours(self):
+        for junk in ('x={"a":1}', "x=a b", 'x="unterminated', "x=a\\b"):
+            self.assertEqual(access.session_from(junk + "; unanchored_session=abc"), "abc", junk)
+            self.assertEqual(access.session_from("unanchored_session=abc; " + junk), "abc", junk)
+        self.assertIsNone(access.session_from("x=unanchored_session; y=1"))
+        self.assertEqual(access.session_from("unanchored_session=a; unanchored_session=b"), "a")
+        self.assertEqual(access.session_from('unanchored_session="abc"'), "abc")
+        self.assertIsNone(access.session_from("unanchored_session="))
+        self.assertIsNone(access.session_from("unanchored_session"))
+
     def test_sessions_expire_and_cap(self):
         clock = Clock()
         s = access.Sessions(lifetime=100, limit=2, clock=clock)
