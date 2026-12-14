@@ -28,6 +28,15 @@ class PrinterSetup(unittest.TestCase):
     def save(self, ticket):
         return self.db.action("save", {"name": "Office", "ticket": ticket})["printers"][0]
 
+    def test_core_lan_error_wording(self):
+        class Broken:
+            def action(self, op, body):
+                raise OSError
+        mine = {"error": "LAN unavailable. Check this computer's network and the printer's address."}
+        self.assertEqual(setup.run_action(Broken(), "check", {}, "hint", lan_error=mine), (503, mine))
+        code, answer = setup.run_action(Broken(), "check", {}, "hint")
+        self.assertEqual((code, answer), (503, setup.LAN_ERROR))
+
     def test_lan_only(self):
         for host in ("8.8.8.8", "localhost", "::1", "127.0.0.1", "169.254.1.1",
                      "172.32.0.1", None, 1, "192.168.0.0/24"):

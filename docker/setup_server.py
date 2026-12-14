@@ -259,7 +259,7 @@ def read_body(headers, stream, limit=2048):
         return None
 
 
-def run_action(registry, op, body, no_reply_hint):
+def run_action(registry, op, body, no_reply_hint, lan_error=LAN_ERROR):
     """One setup action as (status, JSON answer). body must be a dict or it is refused."""
     try:
         if not isinstance(body, dict):
@@ -272,7 +272,7 @@ def run_action(registry, op, body, no_reply_hint):
     except (ValueError, RecursionError):
         return 400, {"error": "Check your input."}
     except OSError:
-        return 503, dict(LAN_ERROR)
+        return 503, dict(lan_error)
     except sqlite3.Error:
         return 503, {"error": "Cannot write the printer registry. Check the volume."}
 

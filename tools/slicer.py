@@ -28,6 +28,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
 NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
+LAN_ERROR = {"error": "LAN unavailable. Check this computer's network and the printer's address."}
 NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
 SETUP_PAGES = ("/setup", "/api/printers", "/api/vendor/status")
@@ -216,9 +217,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.setup_body()
         except OSError:
-            code, answer = 503, setup_server.LAN_ERROR
+            code, answer = 503, dict(LAN_ERROR)
         else:
-            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT)
+            code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT, LAN_ERROR)
         self.send(code, json.dumps(answer).encode(), "application/json")
 
     def vendor_post(self):
@@ -398,7 +399,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = self.server.broker.action(action, link.target(db, pid), modules)
             except (subprocess.SubprocessError, OSError, KeyError, TypeError):
-                raise ValueError("Check Docker Desktop, OpenSSL, the saved M5 and port 8789.")
+                runner = getattr(self.server.broker, "runner", None)
+                hint = getattr(runner, "hint", None) or "Check the broker logs, the saved M5 and port 8789."
+                raise ValueError(hint)
         elif self.path in ("/printer/camera", "/printer/frame", "/printer/close"):
             target = link.target(db, pid)
             if self.path == "/printer/camera":
@@ -702,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "save":
                     path = profile_edit.save(lib, body.get("family"), body["kind"], body.get("name"),
                                              body.get("parent"), body.get("changes"), body.get("model") or "m5")
-                    result = {"saved": path.name, "folder": "data/profiles/mine"}
+                    result = {"saved": path.name, "folder": "your Unanchored data folder (profiles/mine)"}
                 elif action == "export":
                     kind, form = body["kind"], body.get("format")
                     if form == "prusa":
@@ -713,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                         path = profile_edit.export_orca_printer(body.get("name"))
                     else:
                         raise ValueError("OrcaSlicer exports are for filament and printer presets.")
-                    result = {"exported": path.name, "folder": "data/exports"}
+                    result = {"exported": path.name, "folder": "your Unanchored data folder (exports)"}
                 elif action == "list":
                     result = {"names": lib.names()[body["kind"]], "notes": lib.notes[:20], "mine": mine}
                 elif action == "resolve":

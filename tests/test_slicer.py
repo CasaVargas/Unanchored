@@ -267,3 +267,17 @@ class BareServer(unittest.TestCase):
     def test_health_still_answers(self):
         status, body = self.ask("GET", "/health")
         self.assertEqual((status, json.loads(body)["ok"]), (200, True))
+
+class CoreText(unittest.TestCase):
+    def test_no_docker_desktop_in_core_text(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("tools/slicer.py", "Liberator.html"):
+            self.assertNotIn("Docker Desktop", (root / name).read_text(encoding="utf-8"), name)
+
+    def test_no_checkout_folder_names_in_core_text(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("tools/slicer.py", "Liberator.html"):
+            text = (root / name).read_text(encoding="utf-8")
+            self.assertNotIn("data/profiles/mine", text, name)
+            self.assertNotIn("data/exports", text, name)
+

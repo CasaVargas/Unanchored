@@ -1043,7 +1043,7 @@
         const result = await r.json();
         if (!r.ok)
           throw Error(
-            result.error || "Open this page from http://127.0.0.1:4471.",
+            result.error || "Open this page from the address Unanchored printed when it started.",
           );
         return result;
       }

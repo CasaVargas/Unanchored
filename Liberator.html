@@ -1450,7 +1450,7 @@
             </div>
             <p id="profNote" class="mini" role="status"></p>
             <div id="profEdit" hidden>
-              <p class="mini"><b>Edit as my preset.</b> Saved in data/profiles/mine on this computer. The slicer's own files are never changed.</p>
+              <p class="mini"><b>Edit as my preset.</b> Saved in your Unanchored data folder (profiles/mine) on this computer. The slicer's own files are never changed.</p>
               <div class="group" style="flex-wrap:wrap">
                 <input id="profName" autocomplete="off" aria-label="My preset name" placeholder="My preset name">
                 <select id="profModel" aria-label="Printer model for limits"><option value="m5">M5 limits</option><option value="m5c">M5C limits</option></select>
@@ -2215,14 +2215,14 @@
         const buttons = [$("startBroker"), $("checkBroker"), $("stopBroker")];
         buttons.forEach(b => b.disabled = true);
         $("brokerHealth").textContent = "Checking…";
-        $("brokerNote").textContent = action === "start" ? "Starting Mosquitto in Docker Desktop…" : "";
+        $("brokerNote").textContent = action === "start" ? "Starting the local broker…" : "";
         $("brokerRoute").textContent = "";
         try {
           const info = await printerAPI("broker", {id:printers.value, action});
           $("brokerHealth").textContent = info.running ? "TLS verified" : "Offline";
           $("brokerNote").textContent = info.running
             ? "Broker ready. Choose Local MQTT and Monitor to check for readings. Keep Unanchored open for the LAN relay."
-            : "Start Docker Desktop, then start the broker. Unanchored prepares private certificates automatically.";
+            : "Start the broker. Unanchored prepares private certificates automatically.";
           $("brokerRoute").textContent = "Printer " + info.printer + " only · DNS " + info.domain + " → " + info.host +
             " · TCP 8789. DNS is managed separately.";
           $("stopBroker").disabled = !info.running;
