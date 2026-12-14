@@ -19,6 +19,20 @@ IN_USE = {errno.EADDRINUSE, 10048}      # 10048 is WSAEADDRINUSE on Windows
 sys.path.insert(0, str(ROOT))
 
 
+def watch_stdin(stream, stop):
+    """Call stop() once the stream reaches EOF. Reads and discards, prints nothing."""
+    def wait():
+        try:
+            while stream.read(4096):
+                pass
+        except (OSError, ValueError):
+            pass            # a closed or broken pipe counts as the parent going away
+        stop()
+    thread = threading.Thread(target=wait, daemon=True)
+    thread.start()
+    return thread
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     try:
@@ -32,6 +46,8 @@ def main(argv=None):
     parser.add_argument("--open", action="store_true", help="Open the browser.")
     parser.add_argument("--lan", action="store_true",
                         help="Listen on the network. Needs UNANCHORED_HOSTS and an access token.")
+    parser.add_argument("--exit-with-stdin", action="store_true",
+                        help="Stop when standard input closes. The desktop app uses this.")
     args = parser.parse_args(argv)
     if args.lan:
         bind = args.bind or "0.0.0.0"
@@ -74,12 +90,14 @@ def main(argv=None):
         slicer.enable_lan(server, token, names)
         print(f"LAN mode. The access token is in {where}.", file=sys.stderr, flush=True)
 
-    def stop(signum, frame):
+    def stop_server():
         # shutdown() blocks until serve_forever returns, so never call it on this thread.
         threading.Thread(target=server.shutdown, daemon=True).start()
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, lambda signum, frame: stop_server())
+    signal.signal(signal.SIGINT, lambda signum, frame: stop_server())
+    if args.exit_with_stdin:
+        watch_stdin(sys.stdin.buffer, stop_server)
 
     def ready(port):
         print(json.dumps({"ready": True, "port": port}), flush=True)

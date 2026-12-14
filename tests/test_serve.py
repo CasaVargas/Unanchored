@@ -1,5 +1,6 @@
 import contextlib
 import errno
+import importlib
 import io
 import json
 import os
@@ -9,6 +10,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 import urllib.request
@@ -16,10 +19,10 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def start(*args, env=None):
+def start(*args, env=None, stdin=None):
     """serve.py as the apps run it. Bundled, so it never seeds the registry from Docker."""
     return subprocess.Popen([sys.executable, "tools/serve.py", *args], cwd=ROOT,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             env={**os.environ, "UNANCHORED_BUNDLED": "1", **(env or {})})
 
 
@@ -28,6 +31,57 @@ def health(port):
 
 
 class ServeTests(unittest.TestCase):
+    def test_stdin_close_exits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--exit-with-stdin", "--data", tmp, "--port", "0", stdin=subprocess.PIPE)
+            try:
+                self.assertIs(json.loads(proc.stdout.readline())["ready"], True)
+                proc.stdin.close()
+                self.assertEqual(proc.wait(timeout=5), 0)
+                self.assertEqual(proc.stdout.read(), "")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_without_flag_stdin_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--data", tmp, "--port", "0", stdin=subprocess.PIPE)
+            try:
+                ready = json.loads(proc.stdout.readline())
+                proc.stdin.close()
+                time.sleep(1)
+                self.assertIsNone(proc.poll())
+                self.assertEqual(health(ready["port"]).status, 200)
+                proc.terminate()
+                self.assertEqual(proc.wait(timeout=10), 0)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_stdin_close_stops_without_printer_command(self):
+        from tools import slicer, transport
+        serve = importlib.import_module("tools.serve")
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": tmp, "UNANCHORED_BUNDLED": "1"}), \
+                mock.patch.object(transport.Link, "gcode") as sent:
+            server = slicer.build(bind="127.0.0.1", port=0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                watcher = serve.watch_stdin(io.BytesIO(b""), lambda: server.shutdown())
+                watcher.join(5)
+                thread.join(5)
+                self.assertFalse(thread.is_alive())
+            finally:
+                server.server_close()
+            sent.assert_not_called()
+
     def test_ready_line_then_health(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = start("--data", tmp, "--port", "0")

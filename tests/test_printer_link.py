@@ -98,3 +98,17 @@ class TransferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             link.exchange("192.168.1.10", "fixture", "ignored.gcode")
         protocol.assert_not_called()
+
+
+class BundledChildTests(unittest.TestCase):
+    def test_bundled_child_flags(self):
+        import os, sys
+        from unittest.mock import MagicMock
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"}), \
+                patch.object(link, "ROOT", Path(tmp)), \
+                patch.object(link, "target", return_value=("192.0.2.1", "fp")), \
+                patch.object(link.subprocess, "run", return_value=MagicMock(returncode=0)) as run:
+            link.run_session(None, "p1")
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[:4], [Path(sys.executable), "-B", "-E", "-s"])
