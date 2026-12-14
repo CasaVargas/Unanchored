@@ -369,6 +369,18 @@ class ReadTimeoutTests(unittest.TestCase):
             self.assertEqual(status, 200)
 
 
+class ServerHeaderTests(unittest.TestCase):
+    def test_server_header_hides_versions(self):
+        server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_port
+        for host in (f"127.0.0.1:{port}", f"evil.example:{port}"):
+            _, headers, _ = call(port, "GET", "/health", host=host)
+            self.assertEqual(headers["Server"], "Unanchored")
+
+
 class LanOutputTests(unittest.TestCase):
     def test_token_not_logged(self):
         lan = Lan()
