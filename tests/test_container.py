@@ -172,6 +172,14 @@ class Workflow(TestCase):
                 self.assertNotRegex(other, r"(?m)^\s+push: true")
         self.assertIn("ghcr.io/casavargas/unanchored", body)
 
+    def test_workflow_triggers(self):
+        text = WORKFLOW.read_text()
+        self.assertNotIn("pull_request_target", text)       # would run PR code with repo secrets
+        on = text.split("\npermissions:", 1)[0]
+        for path in ("tools/**", "tests/**", "docker/**", "sources.lock.json", "LICENSE",
+                     ".github/workflows/container.yml"):
+            self.assertIn(f'- "{path}"', on)
+
     def test_workflow_smoke_checks(self):
         text = WORKFLOW.read_text()
         for needed in ("/health", "access-token", "--read-only", "--tmpfs /tmp", "--cap-drop=ALL",

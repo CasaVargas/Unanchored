@@ -6,10 +6,13 @@ on:
   pull_request:
     paths:
       - "tools/**"
+      - "tests/**"
       - "docker/**"
       - "unraid/**"
       - "requirements*.txt"
       - "Liberator.html"
+      - "sources.lock.json"
+      - "LICENSE"
       - ".github/workflows/container.yml"
   push:
     tags:
