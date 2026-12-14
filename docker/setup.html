@@ -1378,9 +1378,9 @@
       };
       let desktop = "";
       const LAN_NOTE =
-        "macOS asks to let Unanchored find devices on your local network. Choose Allow, or the search finds nothing.";
+        "macOS asks to let Unanchored find devices on your local network. Choose Allow, or the connection check can't reach your printer.";
       const LAN_EMPTY =
-        "Nothing found. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.";
+        "No reply. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.";
       (async () => {
         try {
           const status = await api("vendor/status");
