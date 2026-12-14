@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Unanchored</Name>
+  <Repository>ghcr.io/casavargas/unanchored:latest</Repository>
+  <Registry>https://github.com/CasaVargas/Unanchored/pkgs/container/unanchored</Registry>
+  <Network>host</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/CasaVargas/Unanchored/issues</Support>
+  <Project>https://github.com/CasaVargas/Unanchored</Project>
+  <Overview>Runs a stock AnkerMake or eufyMake M5 on your own network, with no vendor servers, account or internet. Open the web page and sign in with the access token. Host networking is the default, so the printer can be found on the LAN. A br0 custom network also works: give the container its own address and open port 4472 on it. List every name and address you type in the browser in UNANCHORED_HOSTS. Printer control has only been tested against a simulator. This template has not been tested on a real Unraid server yet.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:4472]/</WebUI>
+  <Icon></Icon>
+  <ExtraParams>--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
+  <PostArgs></PostArgs>
+  <Config Name="Port" Target="UNANCHORED_PORT" Default="4472" Mode="" Description="Port for the web page. With host networking, pick one that is free on the server. Keep 4472 on br0." Type="Variable" Display="always" Required="true" Mask="false">4472</Config>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/unanchored" Mode="rw" Description="Settings, keys, the access token and print files. Keep it private." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/unanchored</Config>
+  <Config Name="Host names" Target="UNANCHORED_HOSTS" Default="" Mode="" Description="The names and addresses you type in the browser to open Unanchored, comma-separated. For example tower,tower.local,192.168.1.20. Other names are refused." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Access token" Target="UNANCHORED_TOKEN" Default="" Mode="" Description="Optional. At least 32 characters. Leave it empty to generate one into access-token in the app data folder." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+</Container>

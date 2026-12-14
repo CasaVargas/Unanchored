@@ -1,0 +1,17 @@
+# Used by docker/Dockerfile.server. Ignore everything, then allow only what
+# the image copies. Never allow data, captures, vendor or .git.
+**
+!tools
+!docker/setup_server.py
+!docker/setup.html
+!docker/signin.html
+!Liberator.html
+!sources.lock.json
+!requirements-local.txt
+!requirements-telemetry.txt
+!requirements-workflow.txt
+!LICENSE
+!bundle/ankerctl
+!bundle/notices
+**/__pycache__
+**/*.pyc

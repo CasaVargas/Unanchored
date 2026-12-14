@@ -1,0 +1,113 @@
+"""Static checks on the server image and the Unraid template. No Docker needed."""
+from pathlib import Path
+import re
+from unittest import TestCase
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCKERFILE = ROOT / "docker/Dockerfile.server"
+IGNORE = ROOT / "docker/Dockerfile.server.dockerignore"
+TEMPLATE = ROOT / "unraid/unanchored.xml"
+PRIVATE = ("data", "captures", "vendor", ".git")
+
+
+def instructions():
+    """Dockerfile instructions as (KEYWORD, rest), with continuation lines joined."""
+    text = re.sub(r"\\\n", " ", DOCKERFILE.read_text())
+    found = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            word, _, rest = line.partition(" ")
+            found.append((word.upper(), rest.strip()))
+    return found
+
+
+def env():
+    values = {}
+    for word, rest in instructions():
+        if word == "ENV":
+            for pair in rest.split():
+                key, _, value = pair.partition("=")
+                values[key] = value
+    return values
+
+
+def rules():
+    return [line.strip() for line in IGNORE.read_text().splitlines()
+            if line.strip() and not line.strip().startswith("#")]
+
+
+def configs():
+    return {c.get("Target"): c for c in ET.parse(TEMPLATE).getroot().iter("Config")}
+
+
+class Image(TestCase):
+    def test_base_pinned_by_digest(self):
+        froms = [rest for word, rest in instructions() if word == "FROM"]
+        self.assertEqual(len(froms), 1)
+        self.assertRegex(froms[0], r"^python:3\.12-slim@sha256:[0-9a-f]{64}$")
+
+    def test_runs_non_root_lan(self):
+        self.assertIn(("USER", "99:100"), instructions())
+        cmd = [rest for word, rest in instructions() if word == "CMD"]
+        self.assertEqual(len(cmd), 1)
+        self.assertIn('"--lan"', cmd[0])
+
+    def test_env_and_healthcheck(self):
+        values = env()
+        self.assertEqual(values.get("UNANCHORED_DATA"), "/data")
+        self.assertEqual(values.get("UNANCHORED_BUNDLED"), "1")
+        health = [rest for word, rest in instructions() if word == "HEALTHCHECK"]
+        self.assertEqual(len(health), 1)
+        self.assertIn("/health", health[0])
+        self.assertIn("UNANCHORED_PORT", health[0])
+
+    def test_never_copies_private_state(self):
+        for word, rest in instructions():
+            if word in ("COPY", "ADD"):
+                parts = [p for p in rest.split() if not p.startswith("--")]
+                for source in parts[:-1]:
+                    self.assertFalse(source.lstrip("./").startswith(PRIVATE), source)
+        found = rules()
+        self.assertEqual(found[0], "**")
+        for rule in found:
+            if rule.startswith("!"):
+                self.assertFalse(rule[1:].lstrip("/").startswith(PRIVATE), rule)
+        self.assertIn("**/__pycache__", found)
+
+    def test_verifies_protocol(self):
+        runs = [rest for word, rest in instructions() if word == "RUN"]
+        self.assertTrue(any("vendor_protocol.py verify --folder bundle/ankerctl" in r for r in runs))
+
+    def test_copies_runtime_files(self):
+        sources = set()
+        for word, rest in instructions():
+            if word == "COPY":
+                parts = [p for p in rest.split() if not p.startswith("--")]
+                sources.update(parts[:-1])
+        for name in ("tools/", "docker/setup_server.py", "docker/setup.html", "docker/signin.html",
+                     "Liberator.html", "sources.lock.json", "LICENSE", "bundle/ankerctl", "bundle/notices"):
+            self.assertIn(name, sources)
+            self.assertIn("!" + name.rstrip("/"), rules())
+
+
+class Template(TestCase):
+    def test_template_parses(self):
+        root = ET.parse(TEMPLATE).getroot()
+        self.assertEqual(root.tag, "Container")
+        self.assertEqual(root.findtext("Network"), "host")
+        self.assertEqual(root.findtext("Repository"), "ghcr.io/casavargas/unanchored:latest")
+        found = configs()
+        for target in ("UNANCHORED_PORT", "/data", "UNANCHORED_HOSTS", "UNANCHORED_TOKEN"):
+            self.assertIn(target, found)
+        self.assertEqual(found["UNANCHORED_TOKEN"].get("Mask"), "true")
+        self.assertEqual(found["UNANCHORED_HOSTS"].get("Required"), "true")
+        self.assertEqual(found["/data"].get("Default"), "/mnt/user/appdata/unanchored")
+        extra = root.findtext("ExtraParams")
+        self.assertIn("--read-only", extra)
+        self.assertIn("--cap-drop=ALL", extra)
+
+    def test_template_port_matches(self):
+        self.assertEqual(configs()["UNANCHORED_PORT"].get("Default"), env()["UNANCHORED_PORT"])
+        self.assertIn(f"[PORT:{env()['UNANCHORED_PORT']}]", ET.parse(TEMPLATE).getroot().findtext("WebUI"))

@@ -1,0 +1,36 @@
+# Unanchored server image. Build from the repo root:
+#   docker build -f docker/Dockerfile.server .
+# Needs bundle/ankerctl (tools/vendor_protocol.py build) and bundle/notices
+# (tools/vendor_protocol.py notices) in the build context first.
+
+# python:3.12-slim, multi-arch index digest (amd64 and arm64), resolved 2026-12-14.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends mosquitto ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY requirements-local.txt requirements-telemetry.txt requirements-workflow.txt /app/
+RUN pip install --no-cache-dir -r requirements-workflow.txt
+
+COPY tools/ /app/tools/
+COPY docker/setup_server.py docker/setup.html docker/signin.html /app/docker/
+COPY Liberator.html sources.lock.json LICENSE /app/
+COPY bundle/ankerctl /app/bundle/ankerctl
+COPY bundle/notices /app/licenses
+
+ENV UNANCHORED_DATA=/data UNANCHORED_BUNDLED=1 UNANCHORED_PORT=4472 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+# Fails the build if the protocol folder is missing or changed.
+RUN python tools/vendor_protocol.py verify --folder bundle/ankerctl
+
+RUN mkdir /data && chown 99:100 /data && chmod 700 /data
+VOLUME /data
+USER 99:100
+EXPOSE 4472
+
+HEALTHCHECK --interval=30s --timeout=5s \
+  CMD ["python", "-c", "import os, urllib.request as u; h = '127.0.0.1:' + os.environ['UNANCHORED_PORT']; r = u.urlopen(u.Request('http://' + h + '/health', headers={'Host': h}), timeout=4); raise SystemExit(r.status != 200)"]
+
+CMD ["python", "tools/serve.py", "--lan"]
