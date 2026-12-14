@@ -111,6 +111,8 @@ def slice_stl(data, height, density, supports):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 20        # seconds to send a request; an idle LAN client cannot hold a thread
+
     def send(self, status, data, mime="text/plain", token=None, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")

@@ -8,12 +8,18 @@ import json
 import os
 from pathlib import Path
 import secrets
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools import slicer  # noqa: E402
 HOSTS = "tower.local,192.0.2.10"
 
 
@@ -256,6 +262,28 @@ class HostNameTests(unittest.TestCase):
         for host in (f"printer.local:{port}x", f"evil.example:{port}", f"http:{port}", "unanchored"):
             status, _, body = call(port, "GET", "/health", host=host)
             self.assertEqual((status, body), (403, b"Add this address to UNANCHORED_HOSTS."), host)
+
+
+class ReadTimeoutTests(unittest.TestCase):
+    """A client that never finishes its request is closed, so it cannot hold a thread."""
+
+    def test_default_timeout(self):
+        self.assertEqual(slicer.Handler.timeout, 20)
+
+    def test_half_request_closed(self):
+        with mock.patch.object(slicer.Handler, "timeout", 0.3):
+            server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            port = server.server_port
+            with socket.create_connection(("127.0.0.1", port), timeout=3) as idle:
+                idle.sendall(b"GET /health HTTP/1.1\r\n")
+                began = time.monotonic()
+                self.assertEqual(idle.recv(1024), b"")
+                self.assertLess(time.monotonic() - began, 1.5)
+            status, _, _ = call(port, "GET", "/health", host=f"127.0.0.1:{port}")
+            self.assertEqual(status, 200)
 
 
 class LanOutputTests(unittest.TestCase):
