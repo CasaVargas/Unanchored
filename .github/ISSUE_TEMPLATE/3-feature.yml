@@ -1,0 +1,30 @@
+name: Feature request
+description: Something Unanchored should do.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Out of scope: firmware flashing or modification, Klipper conversion,
+        and bypassing vendor authentication. See
+        [pain points](https://github.com/CasaVargas/Unanchored/blob/main/docs/pain-points.md#out-of-scope).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do with your printer, and what stops you.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+  - type: dropdown
+    id: model
+    attributes:
+      label: Printer
+      multiple: true
+      options:
+        - M5
+        - M5C
