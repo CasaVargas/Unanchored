@@ -366,9 +366,9 @@ mod tests {
 
     #[test]
     fn quit_while_starting_stops_the_child() {
-        let python = std::env::var("UNANCHORED_DEV_PYTHON").unwrap_or("/opt/homebrew/bin/python3.12".into());
-        let mut cmd = std::process::Command::new(python);
-        cmd.args(["-c", "import time\ntime.sleep(60)"]);
+        // Any child that keeps running will do. /bin/sleep is on every Mac, CI runners included.
+        let mut cmd = std::process::Command::new("/bin/sleep");
+        cmd.arg("60");
         let (core, _ready) = Core::launch(cmd).unwrap();
         let pid = core.pid();
         let mut phase = Phase::Starting(Some(core));
