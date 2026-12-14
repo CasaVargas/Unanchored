@@ -197,6 +197,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/vendor/status":
             status = {"available": True, "login": bool(getattr(self.server, "allow_vendor_login", False)),
                       "exists": paths.ankerctl_profile().is_file()}
+            if os.environ.get("UNANCHORED_DESKTOP") == "1" and sys.platform == "darwin":
+                status["desktop"] = "macos"       # the Mac app asks for Local Network access
             self.send(200, json.dumps(status).encode(), "application/json")
         else:
             listing = {"printers": self.server.registry.listing()}

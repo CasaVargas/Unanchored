@@ -102,6 +102,27 @@ class AppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"<html", body)
 
+    def vendor_status(self):
+        status, body = self.ask("GET", "/api/vendor/status", headers={"X-Liberator": "setup"})
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def test_setup_state_desktop(self):
+        with mock.patch.dict(os.environ, {"UNANCHORED_DESKTOP": "1"}), mock.patch.object(slicer.sys, "platform", "darwin"):
+            self.assertEqual(self.vendor_status()["desktop"], "macos")
+        with mock.patch.dict(os.environ, {"UNANCHORED_DESKTOP": "1"}), mock.patch.object(slicer.sys, "platform", "linux"):
+            self.assertNotIn("desktop", self.vendor_status())
+        with mock.patch.dict(os.environ), mock.patch.object(slicer.sys, "platform", "darwin"):
+            os.environ.pop("UNANCHORED_DESKTOP", None)
+            self.assertNotIn("desktop", self.vendor_status())
+
+    def test_setup_page_has_local_network_copy(self):
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        self.assertIn("macOS asks to let Unanchored find devices on your local network. "
+                      "Choose Allow, or the search finds nothing.", page)
+        self.assertIn("Nothing found. If you chose Don't Allow, turn on Unanchored in System Settings, "
+                      "Privacy & Security, Local Network.", page)
+
     def test_setup_listing_needs_header(self):
         self.assertEqual(self.ask("GET", "/api/printers")[0], 403)
         status, body = self.ask("GET", "/api/printers", headers={"X-Liberator": "setup"})

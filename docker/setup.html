@@ -886,6 +886,7 @@
               Enter the address from your router’s device list. Unanchored checks
               only this address.
             </p>
+            <p class="small" id="lan-note" hidden></p>
             <label for="host">Printer IPv4 address</label
             ><input
               id="host"
@@ -899,6 +900,7 @@
               This checks for a compatible LAN reply. It won’t start a print or
               change the printer’s settings.
             </p>
+            <p class="small" id="lan-empty" hidden></p>
             <div class="actions">
               <button data-back="choose" type="button">Back</button
               ><button class="primary">Check connection</button>
@@ -1216,6 +1218,7 @@
       $("ip").onsubmit = (e) => {
         e.preventDefault();
         const ip = $("host").value.trim();
+        $("lan-empty").hidden = true;
         task(async () => {
           const btn = e.submitter || $("ip").querySelector(".primary");
           btn.textContent = "Checking…";
@@ -1234,6 +1237,9 @@
               ? "Update printer"
               : "Save printer";
             show("save");
+          } catch (err) {
+            if (desktop === "macos") $("lan-empty").hidden = false;
+            throw err;
           } finally {
             btn.textContent = "Check connection";
           }
@@ -1370,9 +1376,20 @@
         keys.confirmed = false;
         keysStart("import", { profile }, 10000);
       };
+      let desktop = "";
+      const LAN_NOTE =
+        "macOS asks to let Unanchored find devices on your local network. Choose Allow, or the search finds nothing.";
+      const LAN_EMPTY =
+        "Nothing found. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.";
       (async () => {
         try {
           const status = await api("vendor/status");
+          if (status.desktop === "macos") {
+            desktop = "macos";
+            $("lan-note").textContent = LAN_NOTE;
+            $("lan-empty").textContent = LAN_EMPTY;
+            $("lan-note").hidden = false;
+          }
           if (status.available !== true) return;
           keys.exists = status.exists === true;
           $("signin").hidden = status.login !== true;
