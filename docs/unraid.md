@@ -19,8 +19,11 @@ Printer control has only been tested against the simulator. The
 
 ## Install from the template
 
-The template is `unraid/unanchored.xml` in this repo. Add it as a template
-URL or paste it into Docker, Add Container. Its settings:
+The template is `unraid/unanchored.xml` in this repo. How Unraid adds a user
+template depends on the Unraid version and has not been checked. On recent
+versions, copying the file to
+`/boot/config/plugins/dockerMan/templates-user/` is believed to work. You can
+also enter the same settings by hand in Docker, Add Container. Its settings:
 
 | Setting | Variable | Default |
 |---|---|---|
@@ -35,7 +38,7 @@ The template uses host networking and these extra parameters:
 **New app data folder.** The container runs as user `99:100`. Run this once
 before the first start:
 
-    chown 99:100 /mnt/user/appdata/unanchored
+    mkdir -p /mnt/user/appdata/unanchored && chown 99:100 /mnt/user/appdata/unanchored
 
 Without it the container exits with "check the data folder ... writable".
 
@@ -56,9 +59,11 @@ own token add `-e UNANCHORED_TOKEN='<your token>'`.
 ## Host names and `UNANCHORED_HOSTS`
 
 The server only answers to names you list. List every name and address you
-type in the browser, comma-separated, with the port if it is not the default
-for the scheme. Case does not matter: `Tower` also matches `tower`. A pasted
-address such as `http://tower.local:4472/` is cut to `tower.local:4472`.
+type in the browser, comma-separated. The container's own port is added for
+you, so `tower` also allows `tower:4472`. List a port only for a port mapping
+or a proxy on another port. Case does not matter: `Tower` also matches
+`tower`. A pasted address such as `http://tower.local:4472/` is cut to
+`tower.local:4472`.
 
 If you open an unlisted name, the page shows a 403 with this text:
 
@@ -149,9 +154,13 @@ Not tested with a real proxy.
 ## Networking
 
 **host (default).** The container shares the server's network, so it can find
-the printer on the LAN. The camera and MQTT relay listens on port 8789. If you
-change `UNANCHORED_PORT`, the template's WebUI link still opens 4472. Open the
-new port by hand.
+the printer on the LAN. If you change `UNANCHORED_PORT`, the template's WebUI
+link still opens 4472. Open the new port by hand.
+
+**Port 8789, the printer relay.** It carries the printer's MQTT traffic to
+the local broker. It is not behind the access token. It runs only after you
+start the local broker, and it accepts connections only from the saved
+printer's address.
 
 **br0.** Give the container its own address and open port 4472 on it. The
 printer relay is on 8789 of that address.
