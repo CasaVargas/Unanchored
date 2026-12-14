@@ -1,6 +1,9 @@
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch
@@ -102,6 +105,43 @@ class Vendored(Fixture, TestCase):
         (self.out / "libflagship/pppp").symlink_to(elsewhere, target_is_directory=True)
         with self.assertRaises(local.LocalError):
             vp.verify(self.out, self.sha)
+
+    def verify_cli(self):
+        lock_root = self.tmp / "cliroot"
+        lock_root.mkdir()
+        (lock_root / "sources.lock.json").write_text('{"sources": {"%s": "%s"}}' % (local.REPO, self.sha))
+        patch.object(vp.paths, "ROOT", lock_root).start()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            vp.main(["verify", "--folder", str(self.out)])
+        return out.getvalue()
+
+    def test_verify_cli_passes_good_folder(self):
+        self.built()
+        self.assertEqual(self.verify_cli(), f"Verified {self.out}\n")
+
+    def test_verify_cli_fails_changed_byte(self):
+        self.built()
+        with (self.out / "libflagship/pppp.py").open("ab") as f:
+            f.write(b" ")
+        with self.assertRaises(SystemExit) as raised:
+            self.verify_cli()
+        self.assertTrue(str(raised.exception.code).startswith("Cannot verify: Protocol file changed"))
+
+    def test_verify_cli_fails_missing_folder(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.verify_cli()
+        self.assertEqual(raised.exception.code, "Cannot verify: Protocol folder has no manifest.")
+
+    def test_verify_cli_exit_code_nonzero(self):
+        self.built()
+        with (self.out / "libflagship/pppp.py").open("ab") as f:
+            f.write(b" ")
+        run = subprocess.run([sys.executable, "tools/vendor_protocol.py", "verify", "--folder", str(self.out)],
+                             cwd=vp.paths.ROOT, capture_output=True, text=True,
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Cannot verify:", run.stderr)
 
     def use(self):
         lock_root = self.tmp / "lockroot"

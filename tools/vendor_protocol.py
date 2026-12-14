@@ -140,8 +140,17 @@ def main(argv=None):
     cmd = sub.add_parser("notices")
     cmd.add_argument("--snapshot", type=Path, default=paths.ROOT / "data/snapshot")
     cmd.add_argument("--out", type=Path, default=paths.ROOT / "bundle/notices")
+    cmd = sub.add_parser("verify")
+    cmd.add_argument("--folder", type=Path, default=paths.ROOT / "bundle/ankerctl")
     args = parser.parse_args(argv)
     lock = json.loads((paths.ROOT / "sources.lock.json").read_text())
+    if args.command == "verify":
+        try:
+            verify(args.folder, lock["sources"][REPO])
+        except (LocalError, OSError) as error:
+            sys.exit(f"Cannot verify: {error}")
+        print(f"Verified {args.folder}")
+        return
     try:
         (build if args.command == "build" else notices)(args.snapshot, args.out, lock)
     except (LocalError, ValueError, subprocess.CalledProcessError, OSError) as error:
