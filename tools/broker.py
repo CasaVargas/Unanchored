@@ -37,6 +37,65 @@ def acls(serial):
     return app, printer
 
 
+def make_certs(base, domain):
+    """Write the CA, broker and app certificates and keys under base."""
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+    except ImportError:
+        raise ValueError("Install the workflow dependencies first.") from None
+    import datetime
+    import ipaddress
+    base = Path(base)
+    (base / "server").mkdir(mode=0o700, exist_ok=True)
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def name(cn):
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+    def write(path, data):
+        path = base / path
+        path.touch(mode=0o600)
+        path.chmod(0o600)
+        path.write_bytes(data)
+
+    def save(key, key_path, cert, cert_path):
+        write(key_path, key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
+        write(cert_path, cert.public_bytes(serialization.Encoding.PEM))
+
+    def build(subject, key, issuer, signer, days, *extensions):
+        builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
+                   .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=days)))
+        for extension, critical in extensions:
+            builder = builder.add_extension(extension, critical)
+        return builder.sign(signer, hashes.SHA256())
+
+    ca_key = rsa.generate_private_key(65537, 3072)
+    ca_name = name("Liberator MQTT CA")
+    ca = build(ca_name, ca_key, ca_name, ca_key, 3650,
+               (x509.BasicConstraints(ca=True, path_length=None), True),
+               (x509.KeyUsage(False, False, False, False, False, True, True, False, False), True),
+               (x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), False))
+    save(ca_key, "ca.key", ca, "server/ca.pem")
+    for stem, cn, usage, sans in [
+            ("server/broker", domain, ExtendedKeyUsageOID.SERVER_AUTH,
+             [x509.DNSName(domain), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            ("app", "liberator", ExtendedKeyUsageOID.CLIENT_AUTH, [])]:
+        key = rsa.generate_private_key(65537, 2048)
+        extensions = [(x509.BasicConstraints(ca=False, path_length=None), True),
+                      (x509.ExtendedKeyUsage([usage]), False),
+                      (x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)]
+        if sans:
+            extensions.append((x509.SubjectAlternativeName(sans), False))
+        cert = build(name(cn), key, ca_name, ca_key, 825, *extensions)
+        save(key, stem + ".key", cert, stem + ".pem")
+
+
 def provision(serial, domain, printer_ip, host):
     if live.BROKER.exists() or HOME.exists():
         raise ValueError("Existing broker settings preserved. Check the selected M5.")
@@ -46,22 +105,7 @@ def provision(serial, domain, printer_ip, host):
         server = base / "server"
         server.mkdir(mode=0o700)
 
-        def openssl(*args):
-            subprocess.run(["openssl", *args], cwd=base, check=True, timeout=20,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        openssl("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "3650",
-                "-subj", "/CN=Liberator MQTT CA", "-addext", "basicConstraints=critical,CA:TRUE",
-                "-keyout", "ca.key", "-out", "server/ca.pem")
-        for name, cn, ext in [
-                ("server/broker", domain, f"serverAuth\nsubjectAltName=DNS:{domain},IP:127.0.0.1"),
-                ("app", "liberator", "clientAuth")]:
-            (base / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=" + ext + "\n")
-            openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + cn,
-                    "-keyout", name + ".key", "-out", "request.csr")
-            openssl("x509", "-req", "-in", "request.csr", "-CA", "server/ca.pem",
-                    "-CAkey", "ca.key", "-CAcreateserial", "-days", "825", "-extfile",
-                    "extensions", "-out", name + ".pem")
+        make_certs(base, domain)
         app, printer = acls(serial)
         (server / "app.acl").write_text(app)
         (server / "printer.acl").write_text(printer)
