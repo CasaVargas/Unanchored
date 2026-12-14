@@ -1,0 +1,21 @@
+{
+  "sources": {},
+  "assets": {
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-aarch64-apple-darwin-install_only_stripped.tar.gz": "3bd0bed8be496ce15ab7cd4e6d0426a43d72c238c3e101a618f078b8204ce937",
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-apple-darwin-install_only_stripped.tar.gz": "d09ad35535460dab4e0138ff7773c6d28694efa012898b5ae82d278e9d6f157d"
+  },
+  "exports": {
+    "eclipse-mosquitto/mosquitto@4a757270c88123d2ea24614e6aea49ed993cca84": {
+      "paths": ["."],
+      "sha256": "8a39297725f859f9f66c9d9d52ef9306bd2dc63d9be25851e4ce7af91766a0fd"
+    },
+    "openssl/openssl@938b2b47eb2a7c2d12fd0f23aa14b560249883ca": {
+      "paths": ["."],
+      "sha256": "3a91edd6955af0f79771438b38f011afe728f549b3cce00c3d21fae047c045f8"
+    },
+    "FFmpeg/FFmpeg@bfc1195a2bc9b3d88cd4d1fddfb23193a6ef08ee": {
+      "paths": ["."],
+      "sha256": "fc3dbc65dc7b192de3facc8b57bf0c6d5ee35be51ba074c07032c9fc09fc9af7"
+    }
+  }
+}

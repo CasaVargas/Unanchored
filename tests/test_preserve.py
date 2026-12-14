@@ -60,6 +60,28 @@ class Preservation(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p.verify(out, lock, sealing=True)
 
+    def test_whole_tree_export_needs_entries(self):
+        """paths ["."] is the whole commit. git archive names entries without "./"."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "o/r@" + "1" * 40
+            tar = p.export_path(root, name)
+            tar.parent.mkdir(parents=True)
+            src = root / "COPYING"
+            src.write_text("license")
+            with p.tarfile.open(tar, "w") as archive:
+                archive.add(src, arcname="COPYING")
+            lock = {"sources": {}, "assets": {},
+                    "exports": {name: {"paths": ["."], "sha256": p.digest(tar)}}}
+            (root / p.LOCK.name).write_text(json.dumps(lock))
+            p.verify(root, lock, sealing=True)
+            with p.tarfile.open(tar, "w"):
+                pass
+            lock["exports"][name]["sha256"] = p.digest(tar)
+            (root / p.LOCK.name).write_text(json.dumps(lock))
+            with self.assertRaises(ValueError):
+                p.verify(root, lock, sealing=True)
+
     def test_extras_lock_uses_its_own_snapshot_directory(self):
         calls = []
         original = p.LOCK

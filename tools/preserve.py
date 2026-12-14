@@ -111,6 +111,10 @@ def verify(root, lock, sealing=False):
         with tarfile.open(path) as archive:
             names = archive.getnames()
         for wanted in spec["paths"]:
+            if wanted == ".":           # whole commit; git archive drops the "./" prefix
+                if not names:
+                    raise ValueError(f"Export {name} is empty")
+                continue
             if not any(n == wanted or n.startswith(wanted.rstrip("/") + "/") for n in names):
                 raise ValueError(f"Export {name} lacks {wanted}")
         paths.append(path)
