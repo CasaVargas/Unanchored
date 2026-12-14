@@ -130,13 +130,14 @@ class Handler(BaseHTTPRequestHandler):
         hosts = getattr(self.server, "hosts", None)
         if hosts is None:
             hosts = {f"127.0.0.1:{self.server.server_port}"}
-        return self.headers.get("Host") in hosts
+        return (self.headers.get("Host") or "").lower() in hosts
 
     def same_origin(self):
         """The Origin header names the same site as Host. https counts only in LAN mode."""
         host, origin = self.headers.get("Host"), self.headers.get("Origin")
         if host is None or origin is None:
             return False
+        host, origin = host.lower(), origin.lower()
         if origin == "http://" + host:
             return True
         return bool(getattr(self.server, "lan", None)) and origin == "https://" + host
@@ -873,15 +874,25 @@ def build(bind="127.0.0.1", port=4472):
 def enable_lan(server, token, names):
     """Turn on LAN mode: sessions, the sign-in limiter, the token and the extra Host names.
 
-    Names are used as given, so IPv6 literals must be in brackets. Camera keys
-    can only be imported here: the vendor sign-in stays off.
+    Names compare without case. A pasted URL is cut to its host and port.
+    IPv6 literals must be in brackets. Camera keys can only be imported here:
+    the vendor sign-in stays off.
     """
     server.lan = access.Sessions()
     server.limiter = access.Limiter()
     server.token = token
     server.allow_vendor_login = False
-    for name in names:
+    for name in filter(None, map(host_name, names)):
         server.hosts.update({name, f"{name}:{server.server_port}"})
+
+
+def host_name(entry):
+    """One UNANCHORED_HOSTS entry as the browser sends it: no scheme, no path, lower case."""
+    name = entry.strip()
+    for scheme in ("http://", "https://"):
+        if name.lower().startswith(scheme):
+            name = name[len(scheme):]
+    return name.split("/", 1)[0].strip().lower()
 
 
 def run(server, open_browser=False, ready=None):

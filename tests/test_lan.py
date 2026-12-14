@@ -70,11 +70,11 @@ def call(port, method, path, host=None, headers=None, body=None):
 class Lan:
     """One running LAN server and the requests the tests need."""
 
-    def __init__(self):
+    def __init__(self, hosts=HOSTS):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
         (self.data / "upload-key").write_text(secrets.token_urlsafe(32) + "\n")
-        self.proc = start("--lan", "--port", "0", data=self.data)
+        self.proc = start("--lan", "--port", "0", data=self.data, hosts=hosts)
         line = self.proc.stdout.readline()
         if not line:
             _, err = finish(self.proc)
@@ -226,6 +226,36 @@ class LanTests(unittest.TestCase):
 
     def test_token_file_private(self):
         self.assertEqual((self.lan.data / "access-token").stat().st_mode & 0o777, 0o600)
+
+
+class HostNameTests(unittest.TestCase):
+    """Host names compare without case, and URL-shaped entries are cut to the name."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lan = Lan(hosts=" Tower , http://Printer.Local:8443/unanchored ,HTTPS://Proxy.Example/")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.lan.close()
+
+    def test_case_does_not_matter(self):
+        port = self.lan.port
+        for host in (f"tower:{port}", f"TOWER:{port}", f"Tower:{port}", "tower",
+                     "printer.local:8443", "PRINTER.local:8443", "proxy.example", f"proxy.example:{port}"):
+            status, _, _ = call(port, "GET", "/health", host=host)
+            self.assertEqual(status, 200, host.replace(str(port), "PORT"))
+
+    def test_signin_with_mixed_case(self):
+        port = self.lan.port
+        status, _, _ = self.lan.signin(self.lan.token, host=f"Tower:{port}", origin=f"http://TOWER:{port}")
+        self.assertEqual(status, 200)
+
+    def test_unlisted_still_refused(self):
+        port = self.lan.port
+        for host in (f"printer.local:{port}x", f"evil.example:{port}", f"http:{port}", "unanchored"):
+            status, _, body = call(port, "GET", "/health", host=host)
+            self.assertEqual((status, body), (403, b"Add this address to UNANCHORED_HOSTS."), host)
 
 
 class LanOutputTests(unittest.TestCase):

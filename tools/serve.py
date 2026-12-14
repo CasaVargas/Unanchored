@@ -49,7 +49,7 @@ def main(argv=None):
         return 1
 
     if args.lan:
-        names = [n.strip() for n in os.environ.get("UNANCHORED_HOSTS", "").split(",") if n.strip()]
+        names = [n for n in map(slicer.host_name, os.environ.get("UNANCHORED_HOSTS", "").split(",")) if n]
         if not names:
             print("Set UNANCHORED_HOSTS to the names and addresses you use to open Unanchored.", file=sys.stderr)
             return 2

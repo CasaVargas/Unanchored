@@ -57,7 +57,8 @@ own token add `-e UNANCHORED_TOKEN='<your token>'`.
 
 The server only answers to names you list. List every name and address you
 type in the browser, comma-separated, with the port if it is not the default
-for the scheme. Write names as you type them in the browser.
+for the scheme. Case does not matter: `Tower` also matches `tower`. A pasted
+address such as `http://tower.local:4472/` is cut to `tower.local:4472`.
 
 If you open an unlisted name, the page shows a 403 with this text:
 
