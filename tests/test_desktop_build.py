@@ -618,7 +618,7 @@ class Bundle(TestCase):
 
     def test_flags_builder_paths(self):
         home = str(Path.home())
-        (self.app / "Contents/Resources/leak.txt").write_text(f"built in {home}/x\n")
+        (self.app / "Contents/Resources/leak.txt").write_text(f"built in {home}/.cargo/x\n")
         (self.app / "Contents/Resources/repo.txt").write_text(f"at {ROOT}\n")
         self.assertFlagged("Contents/Resources/leak.txt", "path")
         self.assertFlagged("Contents/Resources/repo.txt", "path")
