@@ -406,15 +406,18 @@ class Tools(TestCase):
         self.assertIn("h264_videotoolbox", encoders)
         self.assertEqual(timelapse.encoder(ffmpeg), "h264_videotoolbox")
         with tempfile.TemporaryDirectory() as tmp:
+            frames = Path(tmp)
             subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
-                            "testsrc=size=320x240:rate=2", "-frames:v", "2", "-start_number", "1",
+                            "testsrc=size=321x241:rate=2", "-frames:v", "2", "-start_number", "1",
                             f"{tmp}/frame-%05d.jpg"], check=True, timeout=60)
+            lapse = timelapse.Timelapse(frames / "unused", lambda: None)
+            # The render's own command: odd-size padding, -b:v, -allow_sw, +faststart.
+            command = lapse.command(frames, 2, ffmpeg, "h264_videotoolbox")
+            self.assertIn("-allow_sw", command)
+            clip = frames / "render.part.mp4"
             for arch in ("arm64", "x86_64"):
-                clip = Path(tmp) / f"{arch}.mp4"
-                subprocess.run(["arch", f"-{arch}", ffmpeg, "-nostdin", "-loglevel", "error",
-                                "-framerate", "2", "-start_number", "1", "-i", f"{tmp}/frame-%05d.jpg",
-                                "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", str(clip)],
-                               check=True, timeout=120)
+                clip.unlink(missing_ok=True)
+                subprocess.run(["arch", f"-{arch}", *command], check=True, timeout=120)
                 self.assertGreater(clip.stat().st_size, 0, arch)
                 self.assertEqual(clip.read_bytes()[4:8], b"ftyp", arch)
 
@@ -446,6 +449,7 @@ class Tools(TestCase):
             self.assertIn(f"https://github.com/{repo}", text)
             self.assertRegex(text, r"\b[0-9a-f]{40}\b")
             self.assertIn("onfigure", text)
+        self.assertIn("VERSION", (licenses / "ffmpeg-SOURCE.txt").read_text())
 
     def test_no_build_paths(self):
         needles = {bytes(str(ROOT), "utf-8"), bytes(str(Path.home()), "utf-8")}

@@ -55,6 +55,10 @@ ignores. Nothing uploads them.
 - Per-layer mode on a real printer. It depends on the layer notice (MQTT
   1052), which has not been seen from hardware.
 - A whole-print capture and the size of its video.
+- The desktop app's VideoToolbox encode on a real macOS 12 machine, on real
+  Intel hardware (only Rosetta on Apple silicon was tried), and on a Mac
+  without a hardware H.264 encoder. Such a Mac should fall back to software
+  encoding, or to MPEG-4 if VideoToolbox still refuses.
 
 ## Manual checklist for an M5
 

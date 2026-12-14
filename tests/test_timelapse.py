@@ -182,6 +182,9 @@ if [ "$2" = "-encoders" ]; then
 fi
 for last; do :; done
 echo "$@" >> "$(dirname "$0")/calls"
+case " $* " in
+  *" h264_videotoolbox "*) [ -f "$(dirname "$0")/vtfail" ] && exit 1 ;;
+esac
 echo video > "$last"
 """
 
@@ -228,6 +231,33 @@ class Encoder(unittest.TestCase):
         for encoders, expected in cases:
             with self.subTest(encoders=encoders):
                 self.assertEqual(self.chosen(encoders), expected)
+
+    def test_videotoolbox_allows_software_encoding(self):
+        # Without a hardware H.264 encoder (older Macs, VMs) VideoToolbox
+        # refuses unless software encoding is allowed.
+        args = self.lapse.command(Path("/x"), 10, "ffmpeg", "h264_videotoolbox")
+        self.assertEqual(args[args.index("-allow_sw") + 1], "1")
+        self.assertNotIn("-allow_sw", self.lapse.command(Path("/x"), 10, "ffmpeg", "libx264"))
+
+    def test_failed_videotoolbox_render_retries_once_with_mpeg4(self):
+        (self.bin / "vtfail").write_text("")
+        lines = " V....D h264_videotoolbox    VT\n V....D mpeg4                MPEG-4"
+        (self.bin / "encoders").write_text(ENCODERS.format(lines=lines))
+        with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.bin)}):
+            self.lapse.render(self.name, 10, wait=True)
+        self.assertEqual(self.lapse.listing()[0]["render"], "done")
+        calls = (self.bin / "calls").read_text().splitlines()
+        self.assertEqual(calls[0], "probe")
+        codecs = [c.split()[c.split().index("-c:v") + 1] for c in calls[1:]]
+        self.assertEqual(codecs, ["h264_videotoolbox", "mpeg4"])
+
+    def test_failed_mpeg4_render_is_not_retried(self):
+        (self.bin / "encoders").write_text(ENCODERS.format(lines=""))
+        (self.bin / "ffmpeg").write_text(FAKE_FFMPEG.replace("echo video >", "exit 1; echo video >"))
+        with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.bin)}):
+            self.lapse.render(self.name, 10, wait=True)
+        self.assertEqual(self.lapse.listing()[0]["render"], "FFmpeg could not make the video.")
+        self.assertEqual(len((self.bin / "calls").read_text().splitlines()), 2)    # probe, one render
 
     def test_failed_probe_falls_back_to_mpeg4(self):
         (self.bin / "broken").write_text("")

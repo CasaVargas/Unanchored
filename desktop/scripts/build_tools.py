@@ -43,8 +43,9 @@ MOSQUITTO_CMAKE = ("-DWITH_TLS=ON", "-DWITH_CLIENTS=OFF", "-DWITH_APPS=OFF",
 # autodetect off, no TLS library (not even SecureTransport) and no external
 # library is linked, so the network protocols have no TLS (the plan's
 # --disable-network-tls-libs is not an FFmpeg option). libavutil still links
-# CoreFoundation, CoreVideo and CoreMedia from /System on every Darwin build. Default decoders and demuxers stay. --disable-debug keeps
-# absolute build paths (DWARF) out of the objects.
+# CoreFoundation, CoreVideo and CoreMedia from /System on every Darwin build.
+# Default decoders and demuxers stay. --disable-debug keeps absolute build
+# paths (DWARF) out of the objects.
 # --enable-videotoolbox (R11) adds macOS's own H.264 encoder from /System for
 # the timelapse render, because libx264 is GPL.
 FFMPEG_CONFIGURE = ("--disable-autodetect", "--disable-doc", "--disable-ffplay",
@@ -141,7 +142,9 @@ def write_licenses(dest, sources, lock, notes):
     for key, configure in notes.items():
         sha = export_name(lock, key).rsplit("@", 1)[1]
         version = f"OpenSSL: {export_name(lock, 'openssl')} (static, linked in)" \
-            if key == "mosquitto" else "License: LGPL-2.1-or-later"
+            if key == "mosquitto" else ("License: LGPL-2.1-or-later\nChange: the build adds a "
+                                        "VERSION file (RELEASE plus the short commit) so "
+                                        "the version names the pinned source")
         (dest / f"{key}-SOURCE.txt").write_text(
             source_note(REPOS[key], sha, version, configure))
 

@@ -31,8 +31,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDER = paths.data_dir() / "timelapse"
 # Video encoders in order of preference, each with its quality options.
 # libx264 is GPL, so the app's LGPL FFmpeg lacks it and uses the system's
-# VideoToolbox encoder. mpeg4 is built into every FFmpeg.
-ENCODER_OPTIONS = {"libx264": (), "h264_videotoolbox": ("-b:v", "8M"), "mpeg4": ("-q:v", "3")}
+# VideoToolbox encoder; -allow_sw lets it run on Macs and VMs without a
+# hardware H.264 encoder. mpeg4 is built into every FFmpeg.
+ENCODER_OPTIONS = {"libx264": (), "h264_videotoolbox": ("-b:v", "8M", "-allow_sw", "1"),
+                   "mpeg4": ("-q:v", "3")}
 NAME = re.compile(r"\d{8}T\d{6}Z")
 MODES = ("interval", "layer")
 MAX_FRAMES = 3000
@@ -160,6 +162,10 @@ class Timelapse:
                 "-c:v", codec, *ENCODER_OPTIONS[codec], "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 str(path / "render.part.mp4")]
 
+    def encode(self, path, fps, ffmpeg, codec):
+        subprocess.run(self.command(path, fps, ffmpeg, codec), check=True, timeout=900,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def render(self, name, fps=30, wait=False):
         """Make timelapse.mp4 from the frames of one capture."""
         path = self.capture_path(name)
@@ -180,8 +186,16 @@ class Timelapse:
             draft = path / "render.part.mp4"
             try:
                 ffmpeg = str(paths.tool("ffmpeg") or "ffmpeg")
-                subprocess.run(self.command(path, fps, ffmpeg, encoder(ffmpeg)), check=True, timeout=900,
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                codec = encoder(ffmpeg)
+                try:
+                    self.encode(path, fps, ffmpeg, codec)
+                except subprocess.CalledProcessError:
+                    if codec != "h264_videotoolbox":
+                        raise
+                    # VideoToolbox can still refuse on some Macs. One more try
+                    # with mpeg4. This is a local encode, not a printer
+                    # action, so the never-retry rule does not apply.
+                    self.encode(path, fps, ffmpeg, "mpeg4")
                 draft.replace(path / VIDEO)
                 self.rendering[name] = "done"
             except (subprocess.SubprocessError, OSError):
