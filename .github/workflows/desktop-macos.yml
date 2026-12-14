@@ -1,0 +1,192 @@
+# Builds the macOS desktop app (universal) on a hosted runner and uploads the DMG.
+# Signs and notarizes only when the signing secrets exist and the run is not a pull
+# request from a fork. Otherwise the app is signed ad hoc and not notarized. Nothing
+# here publishes a release.
+#
+# Secrets the owner adds: MACOS_CERT_P12 (base64 Developer ID Application .p12),
+# MACOS_CERT_PASSWORD, APPLE_API_KEY_P8 (the AuthKey .p8 text), APPLE_API_KEY_ID,
+# APPLE_API_ISSUER.
+name: desktop-macos
+
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "desktop.lock.json"
+      - "tools/**"
+      - "docker/setup*.html"
+      - "docker/signin.html"
+      - "docker/setup_server.py"
+      - "Liberator.html"
+      - "requirements*.txt"
+      - ".github/workflows/desktop-macos.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      # Hosted macOS runners have no hardware H.264 encoder (VideoToolbox).
+      UNANCHORED_NO_HW_ENCODER: "1"
+      UNANCHORED_SNAPSHOT: ${{ github.workspace }}/data/ci-snapshot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Build tools and Rust targets
+        run: |
+          # preserve.py exports must match the pinned checksums: no line-ending changes.
+          git config --global core.autocrlf false
+          brew install cmake nasm
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Restore the source snapshot
+        id: snapshot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci-snapshot
+          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
+
+      - name: Fetch the source snapshot
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/ci-snapshot
+
+      - name: Verify the source snapshot
+        run: python tools/preserve.py verify data/ci-snapshot
+
+      - name: Restore the desktop snapshot
+        id: desktop
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/desktop
+          key: desktop-snapshot-${{ hashFiles('desktop.lock.json') }}
+
+      - name: Fetch the desktop snapshot
+        if: steps.desktop.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/desktop --lock desktop.lock.json
+
+      - name: Verify the desktop snapshot
+        run: python tools/preserve.py verify data/desktop --lock desktop.lock.json
+
+      # The stamps in each folder make a stale cache safe: package_macos.sh rebuilds
+      # when its inputs changed.
+      - name: Restore the built runtime and tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            desktop/build/runtime
+            desktop/build/tools
+          key: desktop-build-${{ hashFiles('desktop.lock.json', 'desktop/scripts/build_*.py', 'desktop/scripts/universal.py', 'desktop/requirements-macos*.txt') }}
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+      - name: "Signing: check for secrets"
+        id: signing
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          CERT: ${{ secrets.MACOS_CERT_P12 }}
+        run: |
+          if [ -n "$CERT" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No signing certificate: the build is ad hoc and not notarized."
+          fi
+
+      - name: "Signing: import the certificate"
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          CERT: ${{ secrets.MACOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/unanchored-signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "UNANCHORED_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          chmod 600 "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Developer ID Application:.*/\1/p' | head -n 1)"
+          [ -n "$identity" ] || { echo "::error::No Developer ID Application identity in the certificate"; exit 1; }
+          echo "::add-mask::$identity"
+          echo "UNANCHORED_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: "Signing: write the notary key"
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          KEY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY_P8" ] || [ -z "$KEY_ID" ] || [ -z "$KEY_ISSUER" ]; then
+            echo "::warning::No App Store Connect API key: the app is signed but not notarized."
+            exit 0
+          fi
+          echo "::add-mask::$KEY_ID"
+          echo "::add-mask::$KEY_ISSUER"
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s\n' "$KEY_P8" > "$key")
+          chmod 600 "$key"
+          {
+            echo "APPLE_API_KEY_PATH=$key"
+            echo "APPLE_API_KEY_ID=$KEY_ID"
+            echo "APPLE_API_ISSUER=$KEY_ISSUER"
+          } >> "$GITHUB_ENV"
+
+      - name: Package the app
+        run: desktop/scripts/package_macos.sh "$GITHUB_WORKSPACE/data/desktop"
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unanchored-macos-universal-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'adhoc' }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
+
+      - name: "Signing: clean up"
+        if: always()
+        run: |
+          if [ -n "${UNANCHORED_KEYCHAIN:-}" ]; then
+            security list-keychains -d user -s login.keychain-db || true
+            security delete-keychain "$UNANCHORED_KEYCHAIN" || true
+          fi
+          rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/AuthKey.p8"

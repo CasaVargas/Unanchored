@@ -466,3 +466,79 @@ class SignatureCheck(TestCase):
     def test_real_notarized_app_passes(self):
         app = next(a for a in NOTARIZED_APPS if Path(a).is_dir())
         self.assertEqual(package_steps.check_signatures([app]), [])
+
+
+WORKFLOW = ROOT / ".github/workflows/desktop-macos.yml"
+
+
+def workflow_steps():
+    """(name, text) for each step of the macos job."""
+    steps, current = [], None
+    in_steps = False
+    for line in WORKFLOW.read_text().splitlines():
+        if line == "    steps:":
+            in_steps = True
+        elif in_steps and line.startswith("      - "):
+            current = [line]
+            steps.append(current)
+        elif in_steps and current is not None:
+            current.append(line)
+    out = []
+    for lines in steps:
+        text = "\n".join(lines)
+        match = re.search(r'name:\s*"?([^"\n]+)"?', text)
+        out.append((match.group(1) if match else "", text))
+    return out
+
+
+class MacosWorkflow(TestCase):
+    def test_macos_workflow_pins(self):
+        uses = re.findall(r"(?m)^\s*(?:-\s+)?uses:\s*(.*)$", WORKFLOW.read_text())
+        self.assertTrue(uses)
+        for value in uses:
+            self.assertRegex(value, r"^\S+@[0-9a-f]{40}\s+#\s*v\d")
+
+    def test_macos_workflow_permissions(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotRegex(text, r"(?m)^\s+(contents: write|packages: write|id-token: write)")
+
+    def test_macos_workflow_no_pull_request_target(self):
+        self.assertNotIn("pull_request_target", WORKFLOW.read_text())
+
+    def test_secrets_only_in_signing_steps(self):
+        steps = workflow_steps()
+        self.assertTrue(steps)
+        using = [name for name, text in steps if "secrets." in text]
+        self.assertEqual(len(using), 3, using)
+        for name, text in steps:
+            if "secrets." in text:
+                self.assertTrue(name.startswith("Signing:"), name)
+        self.assertNotIn("secrets.", WORKFLOW.read_text().split("    steps:")[0])
+        # The gate: only for non-fork runs, and later steps need its output.
+        gate = dict(steps)["Signing: check for secrets"]
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", gate)
+        for name in ("Signing: import the certificate", "Signing: write the notary key"):
+            self.assertIn("steps.signing.outputs.enabled == 'true'", dict(steps)[name])
+        # Secret values go through env, never straight into a command line.
+        for name, text in steps:
+            for line in text.splitlines():
+                if "secrets." in line:
+                    self.assertRegex(line, r"^\s+[A-Z_0-9]+: \$\{\{ secrets\.\w+ \}\}$", name)
+
+    def test_keychain_deleted_always(self):
+        cleanup = dict(workflow_steps())["Signing: clean up"]
+        self.assertIn("if: always()", cleanup)
+        self.assertIn("security delete-keychain", cleanup)
+        self.assertIn("AuthKey.p8", cleanup)
+        text = WORKFLOW.read_text()
+        self.assertIn("(umask 077 &&", text)
+        self.assertIn("chmod 600", text)
+        self.assertIn("::add-mask::", text)
+        self.assertNotIn("echo \"$KEY_P8\"", text)
+
+    def test_macos_workflow_runs_tests_before_packaging(self):
+        names = [name for name, _ in workflow_steps()]
+        self.assertLess(names.index("Unit tests"), names.index("Package the app"))
+        self.assertLess(names.index("Rust tests"), names.index("Package the app"))
+        self.assertLess(names.index("Verify the desktop snapshot"), names.index("Package the app"))

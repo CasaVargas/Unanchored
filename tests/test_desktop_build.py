@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from unittest import TestCase, skipUnless
+from unittest import TestCase, skipIf, skipUnless
 import urllib.request
 
 from tests.test_container import instructions
@@ -398,6 +398,8 @@ class Tools(TestCase):
         self.assertIn("mjpeg", names["encoders"])
         self.assertIn("scale", names["filters"])
 
+    @skipIf(os.environ.get("UNANCHORED_NO_HW_ENCODER") == "1",
+            "CI sets this: hosted macOS runners have no hardware H.264 encoder")
     def test_ffmpeg_videotoolbox_encodes(self):
         """The timelapse render's encoder in the app (tools/timelapse.py), on both slices."""
         ffmpeg = str(TOOLS / "bin/ffmpeg")
