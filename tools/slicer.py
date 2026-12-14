@@ -16,7 +16,7 @@ if __package__:
 else:
     import printer_link as link
 from docker import setup_server
-from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads
+from tools import broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
@@ -30,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
 NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
+VENDOR_ACTIONS = {"/api/vendor/login": 2048, "/api/vendor/import": 65536}
+NO_WORKFLOW = "Install the workflow dependencies first."
 LIMIT = 32 * 1024 * 1024
 BUSY = threading.Lock()
 
@@ -142,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup_get(self):
         """Health, the setup page, the preview and the saved-printer list. True if handled."""
-        if self.path not in ("/health", "/setup", "/preview", "/api/printers"):
+        if self.path not in ("/health", "/setup", "/preview", "/api/printers", "/api/vendor/status"):
             return False
         if not self.valid():
             self.send(403, b"Forbidden")
@@ -154,26 +156,83 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, (ROOT / "Liberator.html").read_bytes(), "text/html")
         elif self.headers.get("X-Liberator") != "setup":
             self.send(403, b"Forbidden")
+        elif self.path == "/api/vendor/status":
+            status = {"available": True, "login": bool(self.server.allow_vendor_login),
+                      "exists": paths.ankerctl_profile().is_file()}
+            self.send(200, json.dumps(status).encode(), "application/json")
         else:
             listing = {"printers": self.server.registry.listing()}
             self.send(200, json.dumps(listing).encode(), "application/json")
         return True
 
-    def setup_post(self):
-        """The setup page's actions, with the same checks as docker/setup_server.py."""
+    def setup_allowed(self):
+        """The setup page's POST checks, as in docker/setup_server.py. Sends 403 and False if not."""
         host = self.headers.get("Host")
         if (not self.valid() or self.headers.get("Origin") != "http://" + host
                 or self.headers.get("X-Liberator") != "setup"
                 or self.headers.get_content_type() != "application/json"):
-            return self.send(403, b"Forbidden")
+            self.send(403, b"Forbidden")
+            return False
+        return True
+
+    def setup_body(self, limit=2048):
+        """The JSON body, or None if it is the wrong size or not JSON. OSError if unreadable."""
+        self.connection.settimeout(8)
+        return setup_server.read_body(self.headers, self.rfile, limit)
+
+    def setup_post(self):
+        """The setup page's actions, with the same checks as docker/setup_server.py."""
+        if not self.setup_allowed():
+            return
         try:
-            self.connection.settimeout(8)
-            body = setup_server.read_body(self.headers, self.rfile)
+            body = self.setup_body()
         except OSError:
             code, answer = 503, setup_server.LAN_ERROR
         else:
             code, answer = setup_server.run_action(self.server.registry, self.path[5:], body, NO_REPLY_HINT)
         self.send(code, json.dumps(answer).encode(), "application/json")
+
+    def vendor_post(self):
+        """Camera keys by a one-time vendor sign-in or an imported profile. Keys never go back."""
+        if not self.setup_allowed():
+            return
+        signin = self.path == "/api/vendor/login"
+        if signin and not self.server.allow_vendor_login:
+            return self.answer(403, {"error": "Sign-in is off here. Import default.json instead."})
+        if signin and getattr(self.server, "modules", None) is None:
+            return self.answer(503, {"error": NO_WORKFLOW})
+        try:
+            body = self.setup_body(VENDOR_ACTIONS[self.path])
+        except OSError:
+            return self.answer(400, {"error": "Check your input."})
+        if not isinstance(body, dict) or not isinstance(body.get("replace", False), bool):
+            return self.answer(400, {"error": "Check your input."})
+        target = paths.ankerctl_profile()
+        try:
+            if signin:
+                fields = [body.get(k, "") for k in ("email", "password", "region", "captcha_id", "captcha_answer")]
+                if (not all(isinstance(f, str) and len(f) <= 512 for f in fields)
+                        or not fields[0] or not fields[1] or fields[2] not in vendor_keys.REGIONS):
+                    return self.answer(400, {"error": "Check your input."})
+                result = vendor_keys.login(*fields, path=target, replace=body.get("replace", False))
+            else:
+                if not isinstance(body.get("profile"), dict):
+                    raise ValueError(vendor_keys.NOT_PROFILE)
+                count = vendor_keys.validate(body["profile"])
+                backup = vendor_keys.save(body["profile"], target, body.get("replace", False))
+                result = {"saved": True, "printers": count, "backup": backup.name if backup else None}
+        except ImportError:
+            return self.answer(503, {"error": NO_WORKFLOW})
+        except vendor_keys.Exists as exc:
+            return self.answer(409, {"error": str(exc)})
+        except ValueError as exc:
+            return self.answer(400, {"error": str(exc)})
+        except OSError:
+            return self.answer(500, {"error": "Could not save the profile. Check the data folder."})
+        self.answer(200, result)
+
+    def answer(self, code, data):
+        self.send(code, json.dumps(data).encode(), "application/json")
 
     def do_GET(self):
         if self.setup_get():
@@ -628,6 +687,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.upload() if self.slicer_request() else None
         if self.path in SETUP_ACTIONS:
             return self.setup_post()
+        if self.path in VENDOR_ACTIONS:
+            return self.vendor_post()
         if (not self.valid() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")

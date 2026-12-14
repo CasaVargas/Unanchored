@@ -326,7 +326,9 @@ With no profile, run **Setup-Camera.command** once for the US region.
 This optional step uses the pinned ankerctl CLI to contact the vendor
 and store a private profile in the Mac user's Application Support folder.
 Do not share the profile. The app matches the saved device identity before
-using its keys. Read the [broker options](docs/telemetry.md#slicer-monitor).
+using its keys. The setup page can also sign in once or import a
+default.json, and keeps the old file as a backup. See
+[camera keys](docs/local.md#camera-keys). Read the [broker options](docs/telemetry.md#slicer-monitor).
 
 - **Open camera** streams LAN video to this tab. Hiding the tab releases the
   camera. Close it before connecting or transferring. No recording is made.

@@ -15,7 +15,10 @@ printer would then lose its LAN session, camera and MQTT control, and could
 only print from a USB drive.
 
 Keep the keys you have. Unanchored and ankerctl store them under `data/`.
-Back that folder up.
+Back that folder up. The keys are in the ankerctl profile, default.json.
+When you replace it from the setup page, the old file is kept as a dated
+`.bak` next to it ([camera keys](local.md#camera-keys)). Copy one of those
+files somewhere safe too.
 
 ## Firmware
 

@@ -389,6 +389,66 @@
       dialog::backdrop {
         background: #05070abb;
       }
+      .keys {
+        background: #191c21;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 22px 24px;
+        margin-top: 16px;
+      }
+      .keys h3 + p {
+        margin-top: 6px;
+      }
+      .keys .field {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .keys label {
+        margin: 0;
+        width: 96px;
+        flex-shrink: 0;
+      }
+      .keys input,
+      .keys select {
+        display: block;
+        width: 260px;
+        max-width: 100%;
+        height: 40px;
+        padding: 0 12px;
+        font: inherit;
+        font-size: 15px;
+        color: inherit;
+        border: 1px solid #3b414a;
+        border-radius: 11px;
+        background: #111418;
+      }
+      .keys select:focus-visible {
+        outline: 2px solid var(--mint);
+        outline-offset: 3px;
+      }
+      .keys button {
+        height: 40px;
+        padding: 0 16px;
+      }
+      .keys .actions {
+        margin-top: 12px;
+        justify-content: flex-start;
+      }
+      .keys .topic {
+        border-top: 1px solid var(--line);
+        margin-top: 22px;
+        padding-top: 22px;
+      }
+      #captcha-image {
+        display: block;
+        height: 60px;
+        margin: 12px 0 0 108px;
+        border-radius: 8px;
+        background: white;
+      }
       [hidden] {
         display: none !important;
       }
@@ -862,6 +922,59 @@
           <button hidden id="cancel" style="margin-top: 18px">Cancel</button>
         </div>
       </section>
+      <section class="keys" id="keys" hidden aria-labelledby="keys-title">
+        <h3 id="keys-title">Camera keys</h3>
+        <p class="small">
+          The camera and MQTT need your printer's keys. They are saved in a
+          private ankerctl profile, default.json. Do not share it.
+        </p>
+        <form id="signin" class="topic" hidden>
+          <h3>Sign in once</h3>
+          <p class="small">
+            One-time vendor login for your M5 camera and MQTT profile. Your
+            email and password go to the vendor once, from this computer, and
+            are not saved.
+          </p>
+          <div class="field">
+            <label for="region">Region</label
+            ><select id="region">
+              <option value="us">US</option>
+              <option value="eu">EU</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="email">Email</label
+            ><input id="email" type="email" maxlength="254" required autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="password">Password</label
+            ><input id="password" type="password" maxlength="256" required autocomplete="current-password" />
+          </div>
+          <div id="captcha" hidden>
+            <img id="captcha-image" alt="Security check from the vendor" />
+            <div class="field">
+              <label for="captcha-answer">Characters</label
+              ><input id="captcha-answer" maxlength="32" autocomplete="off" />
+            </div>
+          </div>
+          <div class="actions">
+            <button class="primary" id="signin-go">Sign in</button>
+          </div>
+        </form>
+        <div class="topic">
+          <h3>Import a profile</h3>
+          <p class="small">
+            Already have default.json from ankerctl? It is checked before it is
+            saved.
+          </p>
+          <input id="profile-file" type="file" accept=".json,application/json" hidden />
+          <div class="actions">
+            <button id="profile-pick">Import default.json</button>
+          </div>
+        </div>
+        <div id="keys-status" class="status" role="status"></div>
+        <div id="keys-error" class="error" role="alert"></div>
+      </section>
       <p class="hint small">
         Checks measure the full request from this browser, including the Mac
         helper when active. The monitor stops on an error or when you leave this
@@ -878,6 +991,14 @@
       <div class="actions">
         <button id="keep">Cancel</button
         ><button class="danger" id="remove">Forget printer</button>
+      </div>
+    </dialog>
+    <dialog id="replace">
+      <h2>Replace your saved keys?</h2>
+      <p>The old file is kept as a backup.</p>
+      <div class="actions">
+        <button id="replace-keep">Cancel</button
+        ><button class="primary" id="replace-go">Replace keys</button>
       </div>
     </dialog>
     <script>
@@ -1133,6 +1254,127 @@
         });
       };
       task(async () => list((await api("printers")).printers));
+
+      // Camera keys. Hidden unless this server offers them (the container answers 404).
+      // Sign-in runs only on a click. Nothing here retries it.
+      const keys = { exists: false, confirmed: false, captcha: "", pending: null };
+      function keysSay(text, error) {
+        $("keys-status").textContent = error ? "" : text;
+        $("keys-error").textContent = error ? text : "";
+      }
+      async function keysSend(op, data, wait) {
+        const controls = $("keys").querySelectorAll("button,input,select");
+        controls.forEach((c) => (c.disabled = true));
+        keysSay(op === "login" ? "Signing in…" : "Checking the file…");
+        try {
+          const r = await fetch("/api/vendor/" + op, {
+            method: "POST",
+            headers: {
+              "X-Liberator": "setup",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ ...data, replace: keys.confirmed }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(wait),
+          });
+          const result = await r.json().catch(() => ({}));
+          if (r.status === 409) {
+            keys.exists = true;
+            keys.pending = [op, data, wait];
+            keysSay("");
+            $("replace").showModal();
+            return;
+          }
+          if (!r.ok) throw Error(result.error || "Check the server and try again.");
+          if (result.captcha) {
+            const image = String(result.captcha.image || "");
+            $("captcha-image").src = image.startsWith("data:image/") ? image : "";
+            keys.captcha = String(result.captcha.id || "");
+            $("captcha").hidden = false;
+            $("captcha-answer").value = "";
+            $("captcha-answer").focus();
+            keysSay("The vendor asks for a security check. Type the characters, then select Sign in.");
+            return;
+          }
+          keys.exists = true;
+          keys.confirmed = false;
+          keys.captcha = "";
+          $("captcha").hidden = true;
+          $("password").value = $("captcha-answer").value = "";
+          keysSay(
+            "Keys saved for " +
+              result.printers +
+              (result.printers === 1 ? " printer." : " printers.") +
+              (result.backup ? " The old file is kept as " + result.backup + "." : ""),
+          );
+        } catch (e) {
+          keysSay(
+            e.name === "TimeoutError"
+              ? "No answer in time. Check the connection and try again."
+              : e.message || "Check the server and try again.",
+            true,
+          );
+        } finally {
+          controls.forEach((c) => (c.disabled = false));
+        }
+      }
+      function keysStart(op, data, wait) {
+        if (keys.exists && !keys.confirmed) {
+          keys.pending = [op, data, wait];
+          $("replace").showModal();
+        } else keysSend(op, data, wait);
+      }
+      $("replace-go").onclick = () => {
+        $("replace").close();
+        const pending = keys.pending;
+        keys.pending = null;
+        keys.confirmed = true;
+        if (pending) keysSend(...pending);
+      };
+      $("replace-keep").onclick = () => {
+        $("replace").close();
+        keys.pending = null;
+        keysSay("Your saved keys were kept.");
+      };
+      $("signin").onsubmit = (e) => {
+        e.preventDefault();
+        const data = {
+          region: $("region").value,
+          email: $("email").value.trim(),
+          password: $("password").value,
+        };
+        if (keys.captcha) {
+          data.captcha_id = keys.captcha;
+          data.captcha_answer = $("captcha-answer").value.trim();
+        }
+        keysStart("login", data, 90000);
+      };
+      $("profile-pick").onclick = () => $("profile-file").click();
+      $("profile-file").onchange = async () => {
+        const file = $("profile-file").files[0];
+        $("profile-file").value = "";
+        if (!file) return;
+        let profile;
+        try {
+          if (file.size > 60000) throw Error();
+          profile = JSON.parse(await file.text());
+        } catch {
+          return keysSay("This is not an ankerctl profile.", true);
+        }
+        keys.confirmed = false;
+        keysStart("import", { profile }, 10000);
+      };
+      (async () => {
+        try {
+          const status = await api("vendor/status");
+          if (status.available !== true) return;
+          keys.exists = status.exists === true;
+          $("signin").hidden = status.login !== true;
+          $("keys").hidden = false;
+        } catch {
+          // Not offered here.
+        }
+      })();
     </script>
   </body>
 </html>

@@ -248,11 +248,11 @@ DOCKER_HINT = ("Verify the IP and compare Mac and Docker using Check-Printer.com
 LAN_ERROR = {"error": "LAN unavailable. Check Docker Desktop network permissions."}
 
 
-def read_body(headers, stream):
+def read_body(headers, stream, limit=2048):
     """The JSON body of a setup POST, or None if it is the wrong size or not JSON."""
     try:
         size = int(headers.get("Content-Length", "0"))
-        if not 1 <= size <= 2048:
+        if not 1 <= size <= limit:
             return None
         return json.loads(stream.read(size))
     except (ValueError, RecursionError):
