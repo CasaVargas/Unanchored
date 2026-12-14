@@ -10,10 +10,11 @@ import time
 import webbrowser
 
 if __package__:
-    from . import local, telemetry
+    from . import local, telemetry, paths, telemetry
 else:
     import local
     import telemetry
+    import paths
 
 TTL = 60
 WINDOW = 3600
@@ -116,8 +117,7 @@ def server(monitor, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path.home() /
-                        "Library/Application Support/ankerctl/default.json")
+    parser.add_argument("--config", type=Path, default=paths.ankerctl_profile())
     parser.add_argument("--printer", type=int, required=True)
     parser.add_argument("--broker", type=telemetry.endpoint, required=True)
     parser.add_argument("--port", type=int, default=8883)

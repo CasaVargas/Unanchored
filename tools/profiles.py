@@ -18,6 +18,11 @@ import re
 import sys
 import tarfile
 
+if __package__:
+    from . import paths
+else:
+    import paths
+
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = ("machine", "process", "filament")
 PRUSA_KIND = {"printer": "machine", "print": "process", "filament": "filament"}
@@ -217,9 +222,11 @@ def diff(a, b):
             "notes": notes, "problems": a["problems"] + b["problems"]}
 
 
-def sources(root=None, home=None, apps=None):
+def sources(root=None, home=None, apps=None, data=None):
     """Places on this computer that hold presets. Only the ones that exist."""
     root, home, apps = Path(root or ROOT), Path(home or Path.home()), Path(apps or "/Applications")
+    # An explicit root keeps its own data folder, so a test root never reads the real one.
+    data = Path(data) if data else (root / "data" if root != ROOT else paths.data_dir())
     support = home / "Library/Application Support"
     found = []
 
@@ -234,9 +241,9 @@ def sources(root=None, home=None, apps=None):
         offer(app.lower(), f"Installed {app} (Anker bundle and your presets)",
               [support / folder / "vendor/Anker.ini", support / folder / "vendor/AnkerMake.ini",
                *(support / folder / kind for kind in PRUSA_KIND)])
-    for tar in sorted(root.glob("data/*/exports/*.tar")):
+    for tar in sorted(data.glob("*/exports/*.tar")):
         offer(f"snapshot:{tar.parent.parent.name}:{tar.name}", f"Sealed snapshot {tar.parent.parent.name}", [tar])
-    offer("dropped", "Files in data/profiles", [root / "data/profiles"])
+    offer("dropped", "Files in data/profiles", [data / "profiles"])
     return found
 
 

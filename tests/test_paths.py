@@ -1,5 +1,7 @@
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -84,6 +86,58 @@ class Paths(unittest.TestCase):
         self.assertTrue(paths.bundled())
         self.setenv(UNANCHORED_BUNDLED=None)
         self.assertFalse(paths.bundled())
+
+
+MODULES = {
+    "console": "REPORTS", "control": "PRESETS", "homeassistant": "STORE", "macros": "STORE", "plan": "STORE",
+    "history": "STORE", "live": ("PROFILE", "BROKER"), "settings": "LOG",
+    "profile_edit": ("MINE", "BACKUPS", "EXPORTS"), "spools": ("STORE", "LOG"), "notify": "STORE",
+    "timelapse": "FOLDER", "uploads": ("FOLDER", "KEY"), "broker": "HOME",
+}
+
+
+class Relocated(unittest.TestCase):
+    def test_state_follows_data_dir(self):
+        script = (
+            "import importlib, json\n"
+            f"table = {MODULES!r}\n"
+            "out = {}\n"
+            "for name, consts in table.items():\n"
+            "    mod = importlib.import_module('tools.' + name)\n"
+            "    for const in ((consts,) if isinstance(consts, str) else consts):\n"
+            "        out[name + '.' + const] = str(getattr(mod, const))\n"
+            "print(json.dumps(out))\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, "-c", script], cwd=paths.ROOT, capture_output=True, text=True,
+                                    env=dict(os.environ, UNANCHORED_DATA=tmp))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            values = json.loads(result.stdout)
+            self.assertEqual(len(values), 19)
+            for key, value in values.items():
+                self.assertTrue(value.startswith(str(Path(tmp).absolute())), (key, value))
+
+    def session(self, bundled):
+        from tools import printer_link
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(printer_link, "ROOT", Path(tmp)), \
+                mock.patch.object(printer_link, "target", return_value=("192.168.1.5", "fp")), \
+                mock.patch.dict(os.environ, {"UNANCHORED_BUNDLED": "1"} if bundled else {}), \
+                mock.patch("subprocess.run") as run:
+            if not bundled:
+                os.environ.pop("UNANCHORED_BUNDLED", None)
+            run.side_effect = lambda cmd, **kw: calls.append(cmd) or mock.Mock(returncode=0, stdout="")
+            printer_link.run_session(object(), 1)
+        return calls
+
+    def test_session_uses_own_python_when_bundled(self):
+        calls = self.session(True)
+        self.assertEqual(calls[0][0], Path(sys.executable))
+
+    def test_session_refuses_without_venv_in_dev(self):
+        with self.assertRaises(ValueError) as caught:
+            self.session(False)
+        self.assertIn("docs/local.md", str(caught.exception))
 
 
 if __name__ == "__main__":

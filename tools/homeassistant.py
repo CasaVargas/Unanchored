@@ -30,9 +30,10 @@ import threading
 import time
 
 from tools import notify
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/homeassistant.json"
+STORE = paths.data_dir() / "homeassistant.json"
 DEVICE = "liberator_m5"
 BASE = "liberator/m5"
 STATE, AVAILABILITY = BASE + "/state", BASE + "/availability"

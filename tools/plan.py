@@ -19,8 +19,10 @@ import os
 import threading
 import time
 
+from tools import paths
+
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/plan.json"
+STORE = paths.data_dir() / "plan.json"
 TICK = 120                  # seconds a bed-clear tick lasts
 MAX_ITEMS = 50
 STATES = ("waiting", "staged", "printed")

@@ -21,9 +21,11 @@ import math
 import os
 import threading
 
+from tools import paths
+
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/spools.json"
-LOG = ROOT / "data/spool-log.jsonl"
+STORE = paths.data_dir() / "spools.json"
+LOG = paths.data_dir() / "spool-log.jsonl"
 DENSITY = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "PA": 1.14, "PC": 1.20}
 MAX_SPOOLS = 200
 

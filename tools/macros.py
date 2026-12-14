@@ -13,9 +13,10 @@ import json
 import re
 
 from tools import safety, transport
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "data/macros.json"
+STORE = paths.data_dir() / "macros.json"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 +._-]{0,31}")
 INPUT = re.compile(r"[a-z][a-z0-9_]{0,15}")
 SLOT = re.compile(r"\{([^{}]*)\}")

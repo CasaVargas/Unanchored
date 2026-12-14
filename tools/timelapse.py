@@ -24,8 +24,10 @@ import subprocess
 import threading
 import time
 
+from tools import paths
+
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "data/timelapse"
+FOLDER = paths.data_dir() / "timelapse"
 NAME = re.compile(r"\d{8}T\d{6}Z")
 MODES = ("interval", "layer")
 MAX_FRAMES = 3000
@@ -133,10 +135,10 @@ class Timelapse:
             job = dict(self.active) if self.active else None
         if job:
             job = {k: job[k] for k in ("name", "mode", "seconds", "count")}
-        return {"active": job, "note": self.stopped, "ffmpeg": bool(shutil.which("ffmpeg")), "captures": self.listing()}
+        return {"active": job, "note": self.stopped, "ffmpeg": bool(paths.tool("ffmpeg")), "captures": self.listing()}
 
     def command(self, path, fps):
-        return [shutil.which("ffmpeg") or "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-framerate", str(fps),
+        return [str(paths.tool("ffmpeg") or "ffmpeg"), "-nostdin", "-loglevel", "error", "-y", "-framerate", str(fps),
                 "-start_number", "1", "-i", str(path / "frame-%05d.jpg"), "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path / "render.part.mp4")]
 
@@ -152,7 +154,7 @@ class Timelapse:
                 raise ValueError("This video is already being made.")
             if len(list(path.glob("frame-*.jpg"))) < 2:
                 raise ValueError("At least two frames are needed.")
-            if not shutil.which("ffmpeg"):
+            if not paths.tool("ffmpeg"):
                 raise ValueError("Install FFmpeg to make the video.")
             self.rendering[name] = "running"
 

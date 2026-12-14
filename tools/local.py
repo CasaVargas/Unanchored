@@ -12,6 +12,11 @@ import tempfile
 import time
 import uuid
 
+if __package__:
+    from . import paths
+else:
+    import paths
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "Django1982/ankermake-m5-protocol"
 LAN = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -166,7 +171,7 @@ def main():
     parser.add_argument("--printer", required=True, type=int)
     parser.add_argument("--ip", help="Override the saved private IPv4 address for this run")
     parser.add_argument("--config", type=Path,
-                        default=Path.home() / "Library/Application Support/ankerctl/default.json")
+                        default=paths.ankerctl_profile())
     parser.add_argument("--file", type=Path)
     parser.add_argument("--idle-and-replace-upload", action="store_true",
                         help="I verified the printer is idle and accept replacing the last upload")

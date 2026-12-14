@@ -29,9 +29,10 @@ import re
 import time
 
 from tools import safety, transport
+from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORTS = ROOT / "data/reports"
+REPORTS = paths.data_dir() / "reports"
 READS = ("M115", "M114", "M105", "M851", "M119")
 ABOUT = {"M115": "Firmware version and capabilities", "M114": "Position",
          "M105": "Temperatures", "M851": "Probe Z offset", "M119": "Endstop states"}

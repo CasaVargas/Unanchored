@@ -12,8 +12,9 @@ import threading
 import time
 
 from tools import live, telemetry
+from tools import paths
 
-HOME = Path.home() / "Library/Application Support/Liberator/mqtt"
+HOME = paths.broker_home()
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"us": "make-mqtt.ankermake.com", "eu": "make-mqtt-eu.ankermake.com"}
 
