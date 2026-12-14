@@ -12,7 +12,7 @@ The printer stays stock.
 *The Print page. This is the simulated M5 from the project's lab, not a real
 printer.*
 
-Free and open source under the MIT license. No account, no subscription, no
+Free and open source under the AGPL-3.0 license. No account, no subscription, no
 telemetry. The dashboard binds to `127.0.0.1`.
 
 > **Status: experimental.** The LAN session and the live camera work on a
@@ -584,13 +584,19 @@ list of what still needs a printer is at the end of
 
 ## License
 
-The code and documents in this repository are under the [MIT license](LICENSE).
+Copyright © 2026 Casa Vargas LLC. The code and documents in this repository
+are under the [GNU Affero General Public License v3.0 or later](LICENSE)
+(AGPL-3.0-or-later). You may use, change and share Unanchored, including for
+money, as long as you pass on the full source of your version under the same
+license. That includes running a changed version as a service for others.
+
+Earlier commits, before the license change on 2026-12-14, were published
+under the MIT license. Copies made from those commits keep it.
 
 Unanchored does not include the printer protocol code. For LAN sessions it
 loads the pinned ankerctl fork (`Django1982/ankermake-m5-protocol`) from your
-own snapshot at run time. That code is GPL-3.0. MIT is compatible with the
-GPL, but if you ship Unanchored together with that code, the combination
-falls under the GPL-3.0. This is a plain reading, not legal advice.
+own snapshot at run time. That code is GPL-3.0, which can be combined with
+AGPL-3.0 code. This is a plain reading, not legal advice.
 
 The upstream projects that the snapshot preserves, and that the watcher
 builds, keep their own licenses. OrcaSlicer, the Ankermgmt PrusaSlicer
