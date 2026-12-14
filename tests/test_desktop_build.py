@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from unittest import TestCase, skipIf, skipUnless
+from unittest import TestCase, mock, skipIf, skipUnless
 import urllib.request
 
 from tests.test_container import instructions
@@ -601,6 +601,20 @@ class Bundle(TestCase):
         self.assertFlagged("Info.plist", "NSLocalNetworkUsageDescription")
         (self.app / "Contents/Info.plist").unlink()
         self.assertFlagged("Info.plist", "missing")
+
+    def test_ci_home_is_not_a_builder_path(self):
+        # On GitHub Actions HOME is /Users/runner, the same home every upstream
+        # wheel was built in, so prebuilt wheels name it. Only our own paths count there.
+        builder_paths = self.check_bundle.builder_paths
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "HOME": "/Users/runner"}), \
+                mock.patch.object(Path, "home", return_value=Path("/Users/runner")):
+            needles = builder_paths()
+        self.assertNotIn(b"/Users/runner", needles)
+        for path in (str(ROOT), "/Users/runner/.cargo", "/Users/runner/.rustup",
+                     "/Users/runner/Library/Caches"):
+            self.assertIn(path.encode(), needles)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            self.assertIn(str(Path.home()).encode(), builder_paths())
 
     def test_flags_builder_paths(self):
         home = str(Path.home())

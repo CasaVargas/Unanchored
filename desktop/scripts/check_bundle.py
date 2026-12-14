@@ -121,7 +121,18 @@ def check_plist(app, problems):
 
 
 def builder_paths():
-    paths = {str(REPO), str(Path.home()), os.environ.get("HOME", "")}
+    """Paths of this build that must not end up in the app.
+
+    On GitHub Actions the home folder is /Users/runner, which is also where
+    every upstream wheel built on GitHub's runners was compiled, so prebuilt
+    wheels name it. There only this build's own places under home count."""
+    homes = {str(Path.home()), os.environ.get("HOME", "")} - {""}
+    paths = {str(REPO)}
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for home in homes:
+            paths.update(f"{home}/{place}" for place in (".cargo", ".rustup", "Library/Caches"))
+    else:
+        paths |= homes
     return [p.encode() for p in paths if len(p) > 1]
 
 
