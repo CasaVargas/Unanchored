@@ -11,7 +11,12 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-class Vendored(TestCase):
+LICENSE_TEXT = "GNU GENERAL PUBLIC LICENSE\nVersion 3\n"
+
+
+class Fixture:
+    extra = {"LICENSE": LICENSE_TEXT}
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -19,7 +24,7 @@ class Vendored(TestCase):
         repo = self.tmp / "repo"
         for name, text in {"cli/__init__.py": "", "libflagship/__init__.py": "",
                            "libflagship/pppp.py": "X = 1\n", "libflagship/ppppapi.py": "Y = 2\n",
-                           "ssl/ankermake-mqtt.crt": "cert\n"}.items():
+                           "ssl/ankermake-mqtt.crt": "cert\n", **self.extra}.items():
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text(text)
         git("-C", str(repo), "init", "-q")
@@ -37,6 +42,8 @@ class Vendored(TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(patch.stopall)
 
+
+class Vendored(Fixture, TestCase):
     def built(self):
         vp.build(self.snap, self.out, self.lock)
 
@@ -120,3 +127,39 @@ class Vendored(TestCase):
         self.use()
         with self.assertRaises(local.LocalError), local.protocol():
             pass
+
+
+    def test_notices_written(self):
+        out = self.tmp / "notices"
+        written = vp.notices(self.snap, out, self.lock)
+        self.assertEqual([p.name for p in written], ["ankerctl-LICENSE.txt", "ankerctl-SOURCE.txt"])
+        self.assertEqual((out / "ankerctl-LICENSE.txt").read_text(), LICENSE_TEXT)
+        source = (out / "ankerctl-SOURCE.txt").read_text()
+        self.assertIn(self.sha, source)
+        self.assertIn(local.REPO, source)
+        self.assertIn("This copy of ankerctl is GPL-3.0. Its source is at the commit above.", source)
+
+    def test_notices_refuse_existing_out(self):
+        out = self.tmp / "notices"
+        out.mkdir()
+        with self.assertRaises(local.LocalError):
+            vp.notices(self.snap, out, self.lock)
+
+
+class NoLicense(Fixture, TestCase):
+    extra = {}
+
+    def test_notices_need_license(self):
+        out = self.tmp / "notices"
+        with self.assertRaises(local.LocalError):
+            vp.notices(self.snap, out, self.lock)
+        self.assertFalse(out.exists())
+
+
+class CopyingOnly(Fixture, TestCase):
+    extra = {"COPYING": "copying text\n"}
+
+    def test_notices_fall_back_to_copying(self):
+        out = self.tmp / "notices"
+        vp.notices(self.snap, out, self.lock)
+        self.assertEqual((out / "ankerctl-LICENSE.txt").read_text(), "copying text\n")

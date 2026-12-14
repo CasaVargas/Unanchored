@@ -41,17 +41,25 @@ def _listing(folder):
     return found
 
 
+GIT = ["git", "-c", "protocol.allow=never", "-c", "protocol.file.allow=always"]
+LICENSE_NAMES = ("LICENSE", "COPYING")
+
+
+def _clone(snapshot, lock, tmp):
+    """Verify the snapshot, clone the pinned bundle without a checkout, return the SHA."""
+    preserve.verify(snapshot, lock)
+    bundle = Path(snapshot) / "repos" / (REPO + ".bundle")
+    subprocess.run([*GIT, "clone", "-q", "--no-checkout", str(bundle), tmp], check=True)
+    return lock["sources"][REPO]
+
+
 def build(snapshot, out, lock):
     snapshot, out = Path(snapshot), Path(out)
     if out.exists():
         raise LocalError("Output folder already exists. Choose a new one.")
-    preserve.verify(snapshot, lock)
-    bundle = snapshot / "repos" / (REPO + ".bundle")
-    sha = lock["sources"][REPO]
-    git = ["git", "-c", "protocol.allow=never", "-c", "protocol.file.allow=always"]
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([*git, "clone", "-q", "--no-checkout", str(bundle), tmp], check=True)
-        subprocess.run([*git, "-C", tmp, "checkout", "-q", sha, "--", *FILES], check=True)
+        sha = _clone(snapshot, lock, tmp)
+        subprocess.run([*GIT, "-C", tmp, "checkout", "-q", sha, "--", *FILES], check=True)
         out.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=out.parent, prefix=".vendor-"))
         try:
@@ -70,6 +78,35 @@ def build(snapshot, out, lock):
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+
+def notices(snapshot, out, lock):
+    """Write ankerctl's license and a source link for the pinned commit."""
+    snapshot, out = Path(snapshot), Path(out)
+    if out.exists():
+        raise LocalError("Output folder already exists. Choose a new one.")
+    with tempfile.TemporaryDirectory() as tmp:
+        sha = _clone(snapshot, lock, tmp)
+        text = None
+        for name in LICENSE_NAMES:
+            shown = subprocess.run([*GIT, "-C", tmp, "show", f"{sha}:{name}"], capture_output=True)
+            if shown.returncode == 0:
+                text = shown.stdout
+                break
+    if text is None:
+        raise LocalError("The pinned ankerctl has no license file.")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(dir=out.parent, prefix=".notices-"))
+    try:
+        (staging / "ankerctl-LICENSE.txt").write_bytes(text)
+        (staging / "ankerctl-SOURCE.txt").write_text(
+            f"https://github.com/{REPO}\nCommit {sha}\n"
+            "This copy of ankerctl is GPL-3.0. Its source is at the commit above.\n")
+        staging.rename(out)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return [out / "ankerctl-LICENSE.txt", out / "ankerctl-SOURCE.txt"]
 
 
 def verify(folder, sha):
@@ -100,12 +137,15 @@ def main(argv=None):
     cmd = sub.add_parser("build")
     cmd.add_argument("--snapshot", type=Path, default=paths.ROOT / "data/snapshot")
     cmd.add_argument("--out", type=Path, default=paths.ROOT / "bundle/ankerctl")
+    cmd = sub.add_parser("notices")
+    cmd.add_argument("--snapshot", type=Path, default=paths.ROOT / "data/snapshot")
+    cmd.add_argument("--out", type=Path, default=paths.ROOT / "bundle/notices")
     args = parser.parse_args(argv)
     lock = json.loads((paths.ROOT / "sources.lock.json").read_text())
     try:
-        build(args.snapshot, args.out, lock)
+        (build if args.command == "build" else notices)(args.snapshot, args.out, lock)
     except (LocalError, ValueError, subprocess.CalledProcessError, OSError) as error:
-        sys.exit(f"Cannot build: {error}")
+        sys.exit(f"Cannot {args.command}: {error}")
     print(f"Wrote {args.out}")
 
 
