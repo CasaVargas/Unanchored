@@ -106,6 +106,62 @@ Repo: https://github.com/CasaVargas/Unanchored
 Built on the work of the ankerctl and Ankermgmt people, who did the hard
 protocol research. This would not exist without them.
 
+## r/3Dprinting version
+
+Most readers there do not own an M5. This version leads with the general
+problem and is shorter. Post it a day or two after r/AnkerMake. Use the
+subreddit's project or self-promotion flair if it has one, and attach
+`print-dark.png` and `viewer-dark.png`.
+
+### Title
+
+**My printer's maker paused the whole product line. I built an open source way to keep it running with no account, no cloud and no internet.**
+
+### Body
+
+Anker paused the AnkerMake line in 2025. My M5 still prints fine, but the
+stock setup leans on an app, an account and servers that nobody has
+promised to keep running. A working printer should not depend on that.
+
+So I built **Unanchored**. It runs on your own computer and talks to a
+stock M5 over your LAN. No firmware mod, no Klipper conversion, no account.
+
+What works today:
+
+- A sealed offline archive of the firmware, slicer profiles and open
+  source tools the printer depends on, pinned by SHA-256.
+- Finding the printer on the LAN and watching its camera in a browser.
+- A G-code check against the real firmware limits before you print.
+- "Send to printer" from OrcaSlicer and PrusaSlicer landing on your own
+  machine, through an OctoPrint-shaped upload host.
+- Print-failure detection that runs locally with the Obico model.
+- One dashboard for temperatures, tuning, a guarded G-code console,
+  filament, print history and Home Assistant sensors.
+
+What does not, yet:
+
+- Starting, pausing and stopping a print is **tested in simulation only**,
+  not on hardware. The screenshots show the simulated printer.
+- First setup contacts the vendor once for the printer's keys, and Wi-Fi
+  setup for a new or reset printer still needs the vendor app once.
+- M5C support is simulation only. I do not own one.
+- The slicing screen needs a Mac with Cura.
+
+It is free and MIT licensed. No subscription, no telemetry. The dashboard
+binds to 127.0.0.1.
+
+How it was built: I wrote this with a lot of help from Claude, an AI
+coding assistant, and about half the commits say so in the history. That
+is one reason the list above is blunt about what has only been simulated.
+
+If you own an M5 or M5C, a report from a real printer is the most useful
+thing you could add. If you own something else that needs a vendor cloud,
+I would like to hear how you are handling it.
+
+Repo: https://github.com/CasaVargas/Unanchored
+
+Built on the protocol research of the ankerctl and Ankermgmt people.
+
 ## First comment, posted by you
 
 Happy to answer anything. The honest status of every feature is in the
