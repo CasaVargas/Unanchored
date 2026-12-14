@@ -73,7 +73,14 @@ sends `tower.local:8080`. List `tower.local:8080`, with the port.
 
 ## Access token
 
-Every page and every route except `/health` needs the token.
+Every page and route needs a session, except:
+
+- `/health`, which answers only `ok` and the protocol state;
+- the sign-in page `/signin` and its `POST /signin`;
+- the two upload-host routes, `/api/version` and `POST /api/files/local`,
+  which need the upload API key instead (see [Send from a slicer](#send-from-a-slicer)).
+
+You get a session by signing in with the token.
 
 - If you set `UNANCHORED_TOKEN`, that value is used. It must be at least 32
   characters.
@@ -105,8 +112,9 @@ use HTTPS through a reverse proxy with its own host name.
 
 ## Camera keys
 
-The container has no vendor sign-in. LAN mode turns it off so that the
-container never contacts vendor servers or asks for a vendor account.
+The container has no vendor sign-in, so a vendor password never crosses your
+network. If you choose the vendor MQTT source in Monitor, the container does
+connect to the vendor's MQTT server.
 
 Make a `default.json` on a computer that can reach the printer: use the
 Unanchored desktop app or ankerctl. Then open the setup page in the container

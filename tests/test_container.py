@@ -181,3 +181,26 @@ class Workflow(TestCase):
                        "hashFiles('sources.lock.json')", "preserve.py verify data/ci-snapshot",
                        "vendor_protocol.py verify --folder bundle/ankerctl"):
             self.assertIn(needed, text)
+
+
+class Docs(TestCase):
+    """Safety claims about LAN mode match the code."""
+    FILES = (ROOT / "docs/unraid.md", ROOT / "docs/safety.md", ROOT / "tools/serve.py")
+
+    def text(self, path):
+        return " ".join(path.read_text().split()).lower()
+
+    def test_no_overclaims(self):
+        for path in self.FILES:
+            text = self.text(path)
+            self.assertFalse("never contacts vendor servers" in text, path.name)
+            for claim in ("every route except `/health`", "every route but /health",
+                          "every page and every route except"):
+                self.assertFalse(claim in text, f"{path.name}: {claim}")
+
+    def test_open_routes_named(self):
+        from tools import slicer
+        for path in (ROOT / "docs/safety.md", ROOT / "docs/unraid.md"):
+            text = path.read_text()
+            for method, route in sorted(slicer.OPEN):
+                self.assertTrue(re.search(rf"`({method} )?{re.escape(route)}`", text), f"{path.name}: {method} {route}")

@@ -2,7 +2,8 @@
 """Run the whole app from one process. Used by the desktop app and the container.
 
 Loopback only, unless --lan. LAN mode is for the container: it listens on
-every interface and every route but /health needs the access token.
+every interface and needs a session from the access token, except for
+/health, the sign-in page and the upload-host routes (which need their API key).
 """
 import argparse
 import errno
