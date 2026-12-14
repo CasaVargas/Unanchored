@@ -1,8 +1,21 @@
 # Firmware updates and Wi-Fi setup without the vendor
 
-Research notes from December 2026. Neither job can be done offline yet. This
-page records what exists, what Unanchored keeps, and what to do while the
-vendor services still answer.
+Research notes, updated 2026-12-14. Neither job can be done offline yet. Two
+community projects have come close, and this page summarises what they report.
+**Unanchored has not checked any of their results on a printer.** The page
+also says what Unanchored keeps and what to do while the vendor services still
+answer.
+
+## Do not factory reset
+
+The printer's MQTT key and device key change every time it is factory reset
+and paired again with the vendor app ([OpenPolyPrint](#sources), on an M5C).
+After the vendor servers are gone, nothing can fetch the new keys. A reset
+printer would then lose its LAN session, camera and MQTT control, and could
+only print from a USB drive.
+
+Keep the keys you have. Unanchored and ankerctl store them under `data/`.
+Back that folder up.
 
 ## Firmware
 
@@ -19,19 +32,49 @@ vendor services still answer.
 
 The Phase 0 snapshot has six `eufyMake-Marlin` release archives (v2.0.44 to
 v3.0.46). Each one holds only the motion controller image
-(`firmware_V*.bin` and `.hex`). The M5 also runs a Linux system board with the
-network, camera and app services. The vendor's over-the-air package updates
-both, and that package is not published. The extras snapshot adds the M5C Marlin
-source, but no M5C release images exist on GitHub.
+(`firmware_V*.bin` and `.hex`). The M5 also runs a Linux system board, an
+Ingenic X2000, with the network, camera, Bluetooth and app services. The
+vendor's update package covers both boards, and it is not published. The extras
+snapshot adds the M5C Marlin source, but no M5C release images exist on GitHub.
 
-Writing these images to the motion controller needs a direct hardware
-connection. Flashing is [out of scope](pain-points.md#out-of-scope), so Unanchored documents the
-files and does not flash them.
+### What the update package is
 
-The vendor API has an `/ota/get_rom_version` endpoint, called with the
-printer serial and a device code (`libflagship/httpapi.py` in the pinned
-reference). No open tool uses it to download an update package. Doing that
-would need an account and live vendor servers, and the format is undocumented.
+[M5-Open](#sources) took a read-only copy of an M5's storage and got root on
+the Linux board. It reports:
+
+- The package is an encrypted ZIP of about 58 MB, served from Amazon S3.
+- The printer finds it through the vendor's hub update check
+  (`/v2/hub/ota/get_rom_version`). That call takes the serial number and a
+  security code computed from the printer's device ID (DUID) and Wi-Fi MAC
+  address. It does not need an account token. The pinned ankerctl already
+  has this call (`AnkerHTTPHubApiV2.ota_get_rom_version`).
+- The ZIP's AES key is wrapped with an RSA key that appears to be the same on
+  every M5.
+- The printer installs a package only if every part carries a valid RSA-2048
+  signature made with the vendor's key. Changed firmware is refused. A genuine
+  package saved today should still pass that check later.
+- The storage has two system slots, A and B, and a flag that picks the one to
+  boot. An update writes the slot that is not running.
+
+[OpenPolyPrint](#sources) asked a different endpoint (`/v1/app/...`) for M5C
+updates and was refused every time. That endpoint needs request signatures
+made inside the vendor app. The hub endpoint above is the one to use.
+
+### Installing a saved package offline
+
+There is no confirmed way yet. What M5-Open reports:
+
+- With root, an update script on the printer installs a local package into
+  the spare slot. Getting root needs a soldered serial connection, so it is
+  not an owner-friendly path and is outside Unanchored's scope.
+- Static analysis found a built-in USB "factory mode" update path in the
+  printer software. It has not been tried on hardware yet. If it works, an
+  owner could install a saved genuine package from a USB drive with no
+  soldering.
+
+Flashing changed firmware is [out of scope](pain-points.md#out-of-scope).
+Whether Unanchored should document installing a saved, unchanged, vendor-signed
+package is an open question until the USB path is confirmed.
 
 ### What to do now
 
@@ -41,9 +84,9 @@ would need an account and live vendor servers, and the format is undocumented.
    should not take an unknown update.
 3. Keep the Phase 0 and extras snapshots. They hold the source and motion
    controller images for repair work later.
-
-**Open:** capture and archive the full over-the-air package for each model.
-This needs a working account and a test printer.
+4. Save your own printer's update package while the servers answer. A tool for
+   this is planned, see [update package capture](ota-capture.md). Until then,
+   M5-Open's notes describe the request.
 
 ## Wi-Fi setup for a new or reset printer
 
@@ -55,24 +98,51 @@ network details and binds the printer to an account
 A printer already on Wi-Fi keeps its network across reboots. Unanchored never
 changes that.
 
-### What open projects have
+### What is known about the Bluetooth protocol
 
-No open project implements Bluetooth provisioning. Neither ankerctl fork,
-ankerctl-ng nor the Go remake has any Bluetooth or SSID code. The Ankermgmt
-research notes list one related MQTT command, `ZZ_MQTT_CMD_BLE_ONOFF` (1031),
-which probably switches the Bluetooth radio
+[OpenPolyPrint](#sources) recorded the official app pairing a factory-fresh
+M5C in September 2026 and decoded most of it. It reports:
+
+- One custom Bluetooth service with one characteristic. Commands are written
+  to it and replies come back as notifications.
+- Each message starts with the ASCII bytes `MA`, has a length and a direction
+  header, and ends with an XOR checksum.
+- Seven commands: Wi-Fi list, Wi-Fi connect, activate, control, PIN,
+  confirm with the printer's button, and factory set-up.
+- The session opens with an elliptic-curve key exchange (secp256k1) using
+  keys that change on every connection. OpenPolyPrint's own client completes
+  this step, and the printer then reports its serial number and firmware.
+- After that, every command payload is encrypted with a key tied to the
+  session. Replaying the app's exact messages gets an acknowledgement and no
+  action. About 140 guessed key derivations failed the same way.
+
+The missing piece is how that session key is derived. In the app it sits in
+native code behind a commercial anti-tampering wrapper. The printer side runs
+on the Linux board, the same board M5-Open has copied and rooted. Reading the
+derivation from the printer's own program may be easier than unwrapping the
+app. Nobody has reported trying that yet.
+
+Only the M5C has been tested. The M5 likely uses the same protocol, since
+both share the same app, but this is unconfirmed.
+
+### Tools that claim to do it
+
+`foofoodog/ankerprint` has a `ble provision` command. It sends the network
+name and password as plain JSON, without the key exchange or encryption
+described above, so the printer will most likely ignore it. There is no report
+of it working on a printer.
+
+Before this research, no ankerctl fork, ankerctl-ng or the Go remake had any
+Bluetooth code. The Ankermgmt notes list one related MQTT command,
+`ZZ_MQTT_CMD_BLE_ONOFF` (1031), which probably switches the Bluetooth radio
 ([message types](https://github.com/Ankermgmt/ankermake-m5-research/blob/master/mqtt/message-types.md)).
 
 ### How to close this gap
 
-These steps need a printer, a phone with the vendor app, and a Bluetooth logger
-(for example nRF Connect, or Android's HCI snoop log):
-
-1. Factory reset the printer and record the full pairing session.
-2. Identify the GATT service and characteristics the app writes to, and
-   whether the network name and password are encrypted.
-3. Check whether the printer accepts network details without the account
-   binding step.
+1. Find the session key derivation, either in the printer's Bluetooth program
+   from a storage copy or in the unwrapped app.
+2. Confirm it against a recorded pairing session.
+3. Check whether the printer joins Wi-Fi without the account binding step.
 4. If it does, add a `provision` command to the Phase 1B local client that
    needs explicit confirmation.
 
@@ -88,3 +158,16 @@ location and the file, then tap **Print**
 ([eufyMake](https://service.eufymake.com/article-description/How-to-Transfer-Data-and-Start-Printing)).
 This needs no Wi-Fi, account or Unanchored service. The M5C has no screen, so
 this path does not apply to it.
+
+## Sources
+
+- [OpenPolyPrint](https://github.com/OishiiCha/OpenPolyPrint), read at
+  `343a409`: `planning/apk-decompilation-findings.md` and `tools/ble_probe/`.
+  No license is published, so Unanchored cites its findings and copies no code.
+- [M5-Open](https://github.com/M5-Open/M5-Open), read at `1c5eb32`:
+  `docs/project-history.md` and `docs/findings/`. Code GPL-3.0, documents
+  CC-BY-SA-4.0.
+- [foofoodog/ankerprint](https://github.com/foofoodog/ankerprint), read at
+  `4836624`: `core/ble.py`.
+- [Django1982/ankermake-m5-protocol](https://github.com/Django1982/ankermake-m5-protocol)
+  at the pinned `cc800e2`: `libflagship/httpapi.py` and `libflagship/seccode.py`.

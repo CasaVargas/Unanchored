@@ -111,3 +111,16 @@ milestones on GitHub.
       Assistant has read it.
 - [x] 21 (#29) M5C transport. Simulation only. Needs an M5C tester. LAN send
       and start still accept the M5 only.
+
+## Firmware and Wi-Fi without the vendor
+
+Research summary in [docs/firmware-and-wifi.md](docs/firmware-and-wifi.md).
+
+- [x] Survey community work on Bluetooth Wi-Fi setup and the update package
+      (OpenPolyPrint, M5-Open). Add the factory-reset warning.
+- [x] Spec the update package capture: [docs/ota-capture.md](docs/ota-capture.md).
+- [ ] Record one real hub update-check reply on an M5, identifiers removed.
+- [ ] Build `tools/ota_capture.py` with loopback tests against that reply.
+- [ ] Decide whether installing a saved, unchanged, vendor-signed package is in
+      scope, once M5-Open confirms or rules out the USB path.
+- [ ] Bluetooth provisioning, once the session key derivation is known.
