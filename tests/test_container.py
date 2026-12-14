@@ -92,7 +92,25 @@ class Image(TestCase):
             self.assertIn("!" + name.rstrip("/"), rules())
 
 
+    def test_app_readable_by_runtime_user(self):
+        words = [word for word, _ in instructions()]
+        found = instructions()
+        chmod = [i for i, (word, rest) in enumerate(found) if word == "RUN" and rest == "chmod -R a+rX /app"]
+        self.assertEqual(len(chmod), 1)
+        last_copy = max(i for i, word in enumerate(words) if word in ("COPY", "ADD"))
+        self.assertGreater(chmod[0], last_copy)
+        self.assertLess(chmod[0], words.index("USER"))
+
+
+CHOWN = "If this folder is new, run chown 99:100 /mnt/user/appdata/unanchored once, then start the container."
+
+
 class Template(TestCase):
+    def test_template_says_how_to_own_appdata(self):
+        root = ET.parse(TEMPLATE).getroot()
+        self.assertIn(CHOWN, root.findtext("Overview"))
+        self.assertIn(CHOWN, configs()["/data"].get("Description"))
+
     def test_template_parses(self):
         root = ET.parse(TEMPLATE).getroot()
         self.assertEqual(root.tag, "Container")

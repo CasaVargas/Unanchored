@@ -44,7 +44,8 @@ def main(argv=None):
     from tools import access, paths, slicer  # after the env var: modules read paths at import
 
     def unwritable():
-        print(f"Could not start: check the data folder {paths.data_dir()} is writable.", file=sys.stderr)
+        hint = " The container runs as user 99:100." if paths.bundled() else ""
+        print(f"Could not start: check the data folder {paths.data_dir()} is writable.{hint}", file=sys.stderr)
         return 1
 
     if args.lan:

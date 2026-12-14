@@ -19,6 +19,8 @@ COPY docker/setup_server.py docker/setup.html docker/signin.html /app/docker/
 COPY Liberator.html sources.lock.json LICENSE /app/
 COPY bundle/ankerctl /app/bundle/ankerctl
 COPY bundle/notices /app/licenses
+# The image runs as 99:100. Make sure it can read everything it ships.
+RUN chmod -R a+rX /app
 
 ENV UNANCHORED_DATA=/data UNANCHORED_BUNDLED=1 UNANCHORED_PORT=4472 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 

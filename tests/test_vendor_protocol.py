@@ -60,6 +60,15 @@ class Vendored(Fixture, TestCase):
         self.assertIn("ssl/ankermake-mqtt.crt", names)
         vp.verify(self.out, self.sha)
 
+    def test_build_output_readable_by_all(self):
+        self.built()
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o755)
+
+    def test_notices_output_readable_by_all(self):
+        out = self.tmp / "notices"
+        vp.notices(self.snap, out, self.lock)
+        self.assertEqual(out.stat().st_mode & 0o777, 0o755)
+
     def test_build_refuses_existing_out(self):
         self.built()
         with self.assertRaises(local.LocalError):

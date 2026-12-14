@@ -74,6 +74,7 @@ def build(snapshot, out, lock):
             lines = [f"# commit {sha}"]
             lines += [f"{preserve.digest(p)}  {name}" for name, p in _listing(staging).items()]
             (staging / MANIFEST).write_text("\n".join(lines) + "\n")
+            os.chmod(staging, 0o755)            # mkdtemp is 0700; the image runs as another user
             staging.rename(out)
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
@@ -102,6 +103,7 @@ def notices(snapshot, out, lock):
         (staging / "ankerctl-SOURCE.txt").write_text(
             f"https://github.com/{REPO}\nCommit {sha}\n"
             "This copy of ankerctl is GPL-3.0. Its source is at the commit above.\n")
+        os.chmod(staging, 0o755)
         staging.rename(out)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
