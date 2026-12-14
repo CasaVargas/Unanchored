@@ -3,9 +3,14 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import os
 import re
+import shutil
 import subprocess
-from unittest import TestCase
+import sys
+import tempfile
+from unittest import TestCase, skipUnless
+import urllib.request
 
 from tests.test_container import instructions
 from tests.test_vendor_protocol import Fixture
@@ -23,6 +28,35 @@ def load_stage_core():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"desktop/scripts/{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def requirement_lines(path):
+    """Logical requirement lines: continuations joined, comments and blanks dropped."""
+    text = path.read_text().replace("\\\n", " ")
+    lines = (re.sub(r"(^|\s)#.*", "", line).strip() for line in text.splitlines())
+    return [line for line in lines if line]
+
+
+def canonical(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def workflow_pins(path=ROOT / "requirements-workflow.txt"):
+    pins = {}
+    for line in requirement_lines(path):
+        if line.startswith("-r "):
+            pins.update(workflow_pins(path.parent / line[3:].strip()))
+            continue
+        name, version = line.split("==")
+        pins[canonical(name)] = version.strip()
+    return pins
 
 
 def tracked(path):
@@ -103,3 +137,115 @@ class Stage(Fixture, TestCase):
         with self.assertRaises(local.LocalError):
             self.stage_core.stage(self.snap, self.dest, self.lock)
         self.assertEqual(list(self.dest.iterdir()), [])
+
+
+ON_MAC = sys.platform == "darwin"
+RUNTIME = ROOT / "desktop/build/runtime"
+SNAPSHOT = ROOT / "data/snapshot"
+
+
+def archs(path):
+    return set(subprocess.check_output(["lipo", "-archs", str(path)], text=True).split())
+
+
+@skipUnless(ON_MAC, "needs lipo and cc")
+class Merge(TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.universal = load_script("universal")
+        self.arm, self.intel, self.out = self.tmp / "arm", self.tmp / "intel", self.tmp / "out"
+        for tree in (self.arm, self.intel):
+            (tree / "lib").mkdir(parents=True)
+            (tree / "lib/note.txt").write_text("same\n")
+
+    def build_fat(self):
+        source = self.tmp / "hello.c"
+        source.write_text("int main(void) { return 0; }\n")
+        fat = self.tmp / "hello"
+        subprocess.check_call(["cc", "-arch", "arm64", "-arch", "x86_64",
+                               "-mmacosx-version-min=12.0", "-o", str(fat), str(source)])
+        return fat
+
+    def test_merge_lipos_thin_slices(self):
+        fat = self.build_fat()
+        for tree, arch in ((self.arm, "arm64"), (self.intel, "x86_64")):
+            (tree / "bin").mkdir()
+            subprocess.check_call(["lipo", str(fat), "-thin", arch, "-output", str(tree / "bin/hello")])
+            os.symlink("hello", tree / "bin/hi")
+        self.assertEqual(archs(self.arm / "bin/hello"), {"arm64"})
+        self.universal.merge(self.arm, self.intel, self.out)
+        self.assertEqual(archs(self.out / "bin/hello"), {"arm64", "x86_64"})
+        self.assertTrue(os.access(self.out / "bin/hello", os.X_OK))
+        self.assertEqual(os.readlink(self.out / "bin/hi"), "hello")
+        self.assertEqual((self.out / "lib/note.txt").read_text(), "same\n")
+
+    def test_merge_rejects_one_sided_file(self):
+        (self.arm / "lib/extra.txt").write_text("x")
+        with self.assertRaisesRegex(ValueError, "Only in one architecture: lib/extra.txt"):
+            self.universal.merge(self.arm, self.intel, self.out)
+
+    def test_merge_rejects_differing_text(self):
+        (self.intel / "lib/note.txt").write_text("other\n")
+        with self.assertRaisesRegex(ValueError, "Differs between architectures: lib/note.txt"):
+            self.universal.merge(self.arm, self.intel, self.out)
+
+    def test_merge_rejects_escaping_symlink(self):
+        for tree in (self.arm, self.intel):
+            os.symlink("../../outside", tree / "lib/link")
+        with self.assertRaisesRegex(ValueError, "lib/link"):
+            self.universal.merge(self.arm, self.intel, self.out)
+
+
+class Requirements(TestCase):
+    def test_requirements_cover_workflow(self):
+        lines = requirement_lines(ROOT / "desktop/requirements-macos.txt")
+        mac = {}
+        for line in lines:
+            self.assertRegex(line, r"--hash=sha256:[0-9a-f]{64}", line)
+            name, rest = line.split("==", 1)
+            mac[canonical(name)] = rest.split()[0]
+        pins = workflow_pins()
+        self.assertGreater(len(pins), 10)
+        for name, version in pins.items():
+            self.assertEqual(mac.get(name), version, name)
+
+
+@skipUnless(ON_MAC, "the runtime is macOS only")
+@skipUnless(RUNTIME.is_dir(), "build it with desktop/scripts/build_runtime.py")
+@skipUnless((SNAPSHOT / "SHA256SUMS").is_file(), "needs a sealed data/snapshot")
+class Runtime(TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.app = self.tmp / "app"
+        self.data = self.tmp / "data"
+        self.data.mkdir()
+        load_stage_core().stage(SNAPSHOT, self.app)
+        shutil.copytree(RUNTIME / "python", self.app / "python", symlinks=True)
+        subprocess.check_call(["chmod", "-R", "a-w", str(self.app)])
+
+    def tearDown(self):
+        subprocess.call(["chmod", "-R", "u+w", str(self.app)])
+        shutil.rmtree(self.tmp)
+
+    def test_runtime_runs_read_only(self):
+        proc = subprocess.Popen(
+            [str(self.app / "python/bin/python3"), "-B", "-E", "-s", "core/tools/serve.py",
+             "--port", "0", "--data", str(self.data)],
+            cwd=self.app, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, env={"UNANCHORED_BUNDLED": "1", "PATH": "/usr/bin:/bin", "HOME": str(self.data)})
+        try:
+            ready = json.loads(proc.stdout.readline())
+            self.assertIs(ready["ready"], True)
+            url = f"http://127.0.0.1:{ready['port']}/health"
+            with urllib.request.urlopen(url, timeout=10) as answer:
+                self.assertIs(json.loads(answer.read())["protocol"], True)
+        finally:
+            proc.terminate()
+            try:
+                proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(list(self.app.rglob("__pycache__")), [])
+        self.assertEqual(list(self.app.rglob("*.pyc")), [])
