@@ -93,7 +93,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Filament presets from your own calibration, for OrcaSlicer and PrusaSlicer | Works. Slicer import dialogs untested |
 | Send from any slicer through the ankerctl OctoPrint-compatible API | Works, but the pinned ankerctl still uses vendor MQTT for status |
 | Find a printer on the LAN and keep a local registry | Works on a stock M5 |
-| Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys |
+| Live camera in the browser | Works on a stock M5. First setup contacts the vendor once for keys. The setup page can now get the keys by vendor sign-in or by importing a file, and it backs them up. Sign-in has not been tried against the real vendor or a printer |
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
