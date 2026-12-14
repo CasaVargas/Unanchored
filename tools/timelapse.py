@@ -10,7 +10,8 @@ Two modes:
 - layer: keep one frame each time the printer reports a new layer number.
 
 Frames are JPEG files under data/timelapse/<start time>/. The video is made
-with FFmpeg on this computer. The head is not parked for a frame: the link
+with FFmpeg on this computer: libx264 if that FFmpeg has it, else macOS
+VideoToolbox H.264 (the app's LGPL build), else mpeg4. The head is not parked for a frame: the link
 cannot time a picture to the head position.
 
 The M5C has no camera. Tested with made-up frames only. No real print has
@@ -28,6 +29,10 @@ from tools import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = paths.data_dir() / "timelapse"
+# Video encoders in order of preference, each with its quality options.
+# libx264 is GPL, so the app's LGPL FFmpeg lacks it and uses the system's
+# VideoToolbox encoder. mpeg4 is built into every FFmpeg.
+ENCODER_OPTIONS = {"libx264": (), "h264_videotoolbox": ("-b:v", "8M"), "mpeg4": ("-q:v", "3")}
 NAME = re.compile(r"\d{8}T\d{6}Z")
 MODES = ("interval", "layer")
 MAX_FRAMES = 3000
@@ -35,6 +40,18 @@ MAX_FRAME_BYTES = 2 * 1024 * 1024
 MIN_FREE = 1024 ** 3            # do not start with less than 1 GiB free
 MAX_CAPTURES = 50
 VIDEO = "timelapse.mp4"
+
+
+def encoder(ffmpeg):
+    """The first encoder in ENCODER_OPTIONS that this FFmpeg lists. mpeg4 when it cannot say."""
+    try:
+        listing = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True,
+                                 timeout=30, stdin=subprocess.DEVNULL)
+    except (subprocess.SubprocessError, OSError):
+        return "mpeg4"
+    names = set() if listing.returncode else {
+        line.split()[1] for line in listing.stdout.splitlines() if len(line.split()) > 1}
+    return next((name for name in ENCODER_OPTIONS if name in names), "mpeg4")
 
 
 class Timelapse:
@@ -137,10 +154,11 @@ class Timelapse:
             job = {k: job[k] for k in ("name", "mode", "seconds", "count")}
         return {"active": job, "note": self.stopped, "ffmpeg": bool(paths.tool("ffmpeg")), "captures": self.listing()}
 
-    def command(self, path, fps):
-        return [str(paths.tool("ffmpeg") or "ffmpeg"), "-nostdin", "-loglevel", "error", "-y", "-framerate", str(fps),
+    def command(self, path, fps, ffmpeg, codec):
+        return [ffmpeg, "-nostdin", "-loglevel", "error", "-y", "-framerate", str(fps),
                 "-start_number", "1", "-i", str(path / "frame-%05d.jpg"), "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path / "render.part.mp4")]
+                "-c:v", codec, *ENCODER_OPTIONS[codec], "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                str(path / "render.part.mp4")]
 
     def render(self, name, fps=30, wait=False):
         """Make timelapse.mp4 from the frames of one capture."""
@@ -161,8 +179,9 @@ class Timelapse:
         def work():
             draft = path / "render.part.mp4"
             try:
-                subprocess.run(self.command(path, fps), check=True, timeout=900, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                ffmpeg = str(paths.tool("ffmpeg") or "ffmpeg")
+                subprocess.run(self.command(path, fps, ffmpeg, encoder(ffmpeg)), check=True, timeout=900,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 draft.replace(path / VIDEO)
                 self.rendering[name] = "done"
             except (subprocess.SubprocessError, OSError):

@@ -111,6 +111,8 @@ class Capture(unittest.TestCase):
                 self.lapse.render(name, fps=500)
 
             def fake(args, **kwargs):
+                if "-encoders" in args:
+                    return subprocess.CompletedProcess(args, 0, " V....D libx264  H.264\n", "")
                 self.assertEqual((kwargs["check"], kwargs["stdin"]), (True, subprocess.DEVNULL))
                 Path(args[-1]).write_bytes(b"video")
             with patch.object(timelapse.subprocess, "run", side_effect=fake) as run:
@@ -119,6 +121,7 @@ class Capture(unittest.TestCase):
             self.assertEqual(args[:2], ["/usr/bin/ffmpeg", "-nostdin"])
             self.assertEqual(args[args.index("-framerate") + 1], "24")
             self.assertEqual(args[args.index("-i") + 1], str(self.root / name / "frame-%05d.jpg"))
+            self.assertEqual(args[args.index("-c:v") + 1], "libx264")
             self.assertEqual((self.root / name / "timelapse.mp4").read_bytes(), b"video")
             self.assertFalse((self.root / name / "render.part.mp4").exists())
             with patch.object(timelapse.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "ffmpeg")):
@@ -161,6 +164,74 @@ class Capture(unittest.TestCase):
         self.assertEqual((row["frames"], row["render"]), (6, "done"))
         self.assertGreater(row["video"], 500)
         self.assertEqual(self.lapse.video(name).read_bytes()[4:8], b"ftyp")
+
+
+ENCODERS = """Encoders:
+ V..... = Video
+ ------
+ V....D mjpeg                MJPEG (Motion JPEG)
+{lines}
+ A....D aac                  AAC (Advanced Audio Coding)
+"""
+FAKE_FFMPEG = """#!/bin/sh
+if [ "$2" = "-encoders" ]; then
+  echo probe >> "$(dirname "$0")/calls"
+  [ -f "$(dirname "$0")/broken" ] && exit 1
+  cat "$(dirname "$0")/encoders"
+  exit 0
+fi
+for last; do :; done
+echo "$@" >> "$(dirname "$0")/calls"
+echo video > "$last"
+"""
+
+
+class Encoder(unittest.TestCase):
+    """The render picks an H.264 encoder the FFmpeg in use actually has."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.bin = Path(tmp.name) / "bin"
+        self.bin.mkdir()
+        (self.bin / "ffmpeg").write_text(FAKE_FFMPEG)
+        (self.bin / "ffmpeg").chmod(0o755)
+        self.lapse = timelapse.Timelapse(Path(tmp.name) / "timelapse", lambda: None, Clock(),
+                                         lambda path: 5 * 1024 ** 3)
+        self.lapse.start("interval", 2)
+        self.name = self.lapse.status()["active"]["name"]
+        self.lapse.frame(jpeg(1))
+        self.lapse.frame(jpeg(2))
+        self.lapse.stop()
+        (Path(tmp.name) / "timelapse" / self.name / "frame-00002.jpg").write_bytes(jpeg(2))
+
+    def chosen(self, encoders):
+        lines = "\n".join(f" V....D {name:<20} some encoder" for name in encoders)
+        (self.bin / "encoders").write_text(ENCODERS.format(lines=lines))
+        (self.bin / "calls").unlink(missing_ok=True)
+        with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.bin)}):
+            self.lapse.render(self.name, 10, wait=True)
+        self.assertEqual(self.lapse.listing()[0]["render"], "done")
+        calls = (self.bin / "calls").read_text().splitlines()
+        self.assertEqual(calls[0], "probe")                     # once per render, first
+        self.assertEqual(len(calls), 2)
+        args = calls[1].split()
+        return args[args.index("-c:v") + 1]
+
+    def test_each_combination(self):
+        cases = [(("libx264", "h264_videotoolbox", "mpeg4"), "libx264"),
+                 (("libx264",), "libx264"),
+                 (("h264_videotoolbox", "mpeg4"), "h264_videotoolbox"),
+                 (("h264_videotoolbox",), "h264_videotoolbox"),
+                 (("mpeg4",), "mpeg4"),
+                 ((), "mpeg4"),
+                 (("libx264rgb", "h264_videotoolboxx"), "mpeg4")]      # whole names only
+        for encoders, expected in cases:
+            with self.subTest(encoders=encoders):
+                self.assertEqual(self.chosen(encoders), expected)
+
+    def test_failed_probe_falls_back_to_mpeg4(self):
+        (self.bin / "broken").write_text("")
+        self.assertEqual(self.chosen(("libx264",)), "mpeg4")
 
 
 class CameraHook(unittest.TestCase):

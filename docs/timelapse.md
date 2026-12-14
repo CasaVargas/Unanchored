@@ -40,8 +40,11 @@ Nothing is sent to the printer.
   timelapses already stored.
 - **Delete** removes the frames and the video of one timelapse after you
   confirm. Other files you put in that folder are left alone.
-- The video is 30 frames per second, H.264, made by FFmpeg on this
-  computer. Without FFmpeg, frames are still saved.
+- The video is 30 frames per second, made by FFmpeg on this computer.
+  It is H.264 from libx264 when your FFmpeg has it. The desktop app's
+  FFmpeg has no libx264 (that would make it GPL), so it uses the H.264
+  encoder built into macOS (VideoToolbox). An FFmpeg with neither makes
+  MPEG-4 Part 2. Without FFmpeg, frames are still saved.
 
 Frames are pictures of your room. They stay in `data/timelapse`, which Git
 ignores. Nothing uploads them.

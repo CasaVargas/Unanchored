@@ -14,7 +14,7 @@ import urllib.request
 
 from tests.test_container import instructions
 from tests.test_vendor_protocol import Fixture
-from tools import local, vendor_protocol as vp
+from tools import local, timelapse, vendor_protocol as vp
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "desktop.lock.json"
@@ -326,7 +326,7 @@ class ToolsBuilder(TestCase):
         for banned in ("--enable-gpl", "--enable-nonfree", "--enable-version3"):
             self.assertNotIn(banned, flags)
         for wanted in ("--disable-autodetect", "--disable-doc", "--disable-ffplay",
-                       "--disable-ffprobe"):
+                       "--disable-ffprobe", "--enable-videotoolbox"):
             self.assertIn(wanted, flags)
 
     def test_refuses_unsealed_lock_dir(self):
@@ -397,6 +397,26 @@ class Tools(TestCase):
         self.assertIn("h264", names["decoders"])
         self.assertIn("mjpeg", names["encoders"])
         self.assertIn("scale", names["filters"])
+
+    def test_ffmpeg_videotoolbox_encodes(self):
+        """The timelapse render's encoder in the app (tools/timelapse.py), on both slices."""
+        ffmpeg = str(TOOLS / "bin/ffmpeg")
+        encoders = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True,
+                                  text=True, check=True).stdout.split()
+        self.assertIn("h264_videotoolbox", encoders)
+        self.assertEqual(timelapse.encoder(ffmpeg), "h264_videotoolbox")
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                            "testsrc=size=320x240:rate=2", "-frames:v", "2", "-start_number", "1",
+                            f"{tmp}/frame-%05d.jpg"], check=True, timeout=60)
+            for arch in ("arm64", "x86_64"):
+                clip = Path(tmp) / f"{arch}.mp4"
+                subprocess.run(["arch", f"-{arch}", ffmpeg, "-nostdin", "-loglevel", "error",
+                                "-framerate", "2", "-start_number", "1", "-i", f"{tmp}/frame-%05d.jpg",
+                                "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", str(clip)],
+                               check=True, timeout=120)
+                self.assertGreater(clip.stat().st_size, 0, arch)
+                self.assertEqual(clip.read_bytes()[4:8], b"ftyp", arch)
 
     def test_mosquitto_runs(self):
         out = subprocess.run([str(TOOLS / "bin/mosquitto"), "-h"], capture_output=True, text=True)

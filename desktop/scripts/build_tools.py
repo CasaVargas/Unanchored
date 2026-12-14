@@ -45,9 +45,11 @@ MOSQUITTO_CMAKE = ("-DWITH_TLS=ON", "-DWITH_CLIENTS=OFF", "-DWITH_APPS=OFF",
 # --disable-network-tls-libs is not an FFmpeg option). libavutil still links
 # CoreFoundation, CoreVideo and CoreMedia from /System on every Darwin build. Default decoders and demuxers stay. --disable-debug keeps
 # absolute build paths (DWARF) out of the objects.
+# --enable-videotoolbox (R11) adds macOS's own H.264 encoder from /System for
+# the timelapse render, because libx264 is GPL.
 FFMPEG_CONFIGURE = ("--disable-autodetect", "--disable-doc", "--disable-ffplay",
                     "--disable-ffprobe", "--disable-debug", "--disable-shared",
-                    "--enable-static", "--target-os=darwin")
+                    "--enable-static", "--target-os=darwin", "--enable-videotoolbox")
 FFMPEG_ARCH = {"arm64": "aarch64", "x86_64": "x86_64"}
 LICENSES = {     # export -> (file in the source, name under licenses/)
     "mosquitto": [("LICENSE.txt", "mosquitto-LICENSE.txt"), ("epl-v20", "mosquitto-epl-v20"),
