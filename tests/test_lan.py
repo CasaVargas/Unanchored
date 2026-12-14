@@ -4,9 +4,12 @@ The access token is read from <data>/access-token and never printed. Assertions
 that involve it use fixed messages so a failure cannot show it.
 """
 import http.client
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -18,8 +21,8 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from tools import slicer  # noqa: E402
+
+from tools import access, slicer
 HOSTS = "tower.local,192.0.2.10"
 
 
@@ -232,6 +235,86 @@ class LanTests(unittest.TestCase):
 
     def test_token_file_private(self):
         self.assertEqual((self.lan.data / "access-token").stat().st_mode & 0o777, 0o600)
+
+    def test_every_route_needs_a_session(self):
+        """Every route literal in slicer.py, with forged headers and no cookie, is refused."""
+        source = (ROOT / "tools/slicer.py").read_text()
+        routes = set(re.findall(r'"(/[A-Za-z][A-Za-z0-9/_.\-]*)"', source)) | slicer.SETUP_ACTIONS | {
+            "/", "/timelapse/20260101T000000Z.mp4", "/slice/0.20/15/off", "/printer/start",
+            "/printer/list", "/signout"}
+        self.assertGreater(len(routes), 40)
+        host = self.lan.host()
+        odd = []
+        for path in sorted(routes):
+            for method in ("GET", "POST"):
+                if (method, path) in slicer.OPEN:
+                    continue
+                for kind in ("slice", "setup", "signin"):
+                    headers = {"Origin": "http://" + host, "X-Liberator": kind,
+                               "Content-Type": "application/json"}
+                    status, _, _ = call(self.lan.port, method, path, headers=headers,
+                                        body="{}" if method == "POST" else None)
+                    if status not in (401, 303):
+                        odd.append((method, path, kind, status))
+        self.assertEqual(odd, [])
+
+
+class EmptySessions(access.Sessions):
+    """A session table that is falsy when empty. The gate must not read that as LAN off."""
+
+    def __len__(self):
+        return 0
+
+
+class LanStateTests(unittest.TestCase):
+    def test_gate_does_not_use_truthiness(self):
+        server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
+        server.hosts = {f"127.0.0.1:{server.server_port}"}
+        slicer.enable_lan(server, "t" * 40, ["tower.local"])
+        server.lan = EmptySessions()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_port
+        status, headers, _ = call(port, "GET", "/", host=f"127.0.0.1:{port}")
+        self.assertEqual((status, headers["Location"]), (303, "/signin"))
+        status, _, _ = call(port, "POST", "/printer/list", host=f"127.0.0.1:{port}", headers={
+            "Origin": f"http://127.0.0.1:{port}", "X-Liberator": "slice"}, body="{}")
+        self.assertEqual(status, 401)
+        status, _, body = call(port, "GET", "/signin", host=f"127.0.0.1:{port}")
+        self.assertEqual(status, 200)
+        self.assertIn(b'"/signin"', body)
+
+    def build(self, bind):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        for patch in (mock.patch.object(slicer.homeassistant, "STORE", folder / "homeassistant.json"),
+                      mock.patch.object(slicer.live, "BROKER", folder / "broker.json"),
+                      mock.patch.object(slicer.link, "registry", mock.MagicMock())):
+            patch.start()
+            self.addCleanup(patch.stop)
+        server = slicer.build(bind=bind, port=0)
+        served = []
+        server.serve_forever = lambda: served.append(True)
+        return server, served
+
+    def test_run_refuses_open_bind_without_lan(self):
+        server, served = self.build("0.0.0.0")
+        ready = []
+        with self.assertRaises(RuntimeError) as caught, contextlib.redirect_stderr(io.StringIO()):
+            slicer.run(server, ready=ready.append)
+        self.assertIn("LAN mode", str(caught.exception))
+        self.assertEqual((served, ready), ([], []))
+        self.assertEqual(server.socket.fileno(), -1)      # closed
+
+    def test_run_serves_open_bind_with_lan(self):
+        server, served = self.build("0.0.0.0")
+        slicer.enable_lan(server, "t" * 40, ["tower.local"])
+        with contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(slicer.link.local, "protocol", mock.MagicMock(side_effect=ImportError(name="x"))):
+            slicer.run(server)
+        self.assertEqual(served, [True])
 
 
 class HostNameTests(unittest.TestCase):

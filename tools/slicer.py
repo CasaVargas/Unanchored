@@ -127,6 +127,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def lan(self):
+        """LAN mode is on. Checked by identity: a session table may be empty and still on."""
+        return getattr(self.server, "lan", None) is not None
+
     def valid(self):
         """The Host header is one the server answers to. Bare servers allow loopback only."""
         hosts = getattr(self.server, "hosts", None)
@@ -142,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         host, origin = host.lower(), origin.lower()
         if origin == "http://" + host:
             return True
-        return bool(getattr(self.server, "lan", None)) and origin == "https://" + host
+        return self.lan() and origin == "https://" + host
 
     def slicer_request(self):
         """An upload-host request from a slicer: right Host, no browser Origin, the API key."""
@@ -269,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def gate(self):
         """LAN mode only: a listed Host, then a session or an open route. Sends the refusal and False."""
-        if not getattr(self.server, "lan", None):
+        if not self.lan():
             return True
         if not self.valid():
             self.send(403, UNLISTED)
@@ -331,7 +335,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.gate():
             return
-        if self.path == "/signin" and getattr(self.server, "lan", None):
+        if self.path == "/signin" and self.lan():
             return self.send(200, (ROOT / "docker/signin.html").read_bytes(), "text/html")
         if self.setup_get():
             return
@@ -786,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.gate():
             return
-        if self.path in ("/signin", "/signout") and getattr(self.server, "lan", None):
+        if self.path in ("/signin", "/signout") and self.lan():
             return self.signin() if self.path == "/signin" else self.signout()
         if self.path == "/api/files/local":
             return self.upload() if self.slicer_request() else None
@@ -901,6 +905,9 @@ def run(server, open_browser=False, ready=None):
     """Load the protocol, start a saved local broker, then serve until stopped."""
     with ExitStack() as stack:
         try:
+            address = server.server_address[0]
+            if address != "127.0.0.1" and getattr(server, "lan", None) is None:
+                raise RuntimeError(f"Refusing to serve on {address} without LAN mode.")
             try:
                 server.modules = stack.enter_context(link.local.protocol())
             except ImportError as exc:          # only the module name: the message can hold a full path
