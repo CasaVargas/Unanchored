@@ -121,8 +121,13 @@ Docker. The app finds `mosquitto` in `UNANCHORED_BIN`, then on the PATH.
 - Listeners are on 127.0.0.1 only: 8883 for the app (client certificate
   required) and 18789 for the printer relay. Settings are in
   `server/native.conf` in the broker folder.
-- The log is `broker.log` in the broker folder.
-- The app stops Mosquitto when it exits. It never restarts it by itself.
+- The log is `broker.log` in the broker folder, with access for your user
+  only. It logs errors only, so the printer serial stays out of it.
+- When the app exits normally, it stops the Mosquitto it started. It never
+  restarts it by itself.
+- After a forced quit or a crash, an old Mosquitto can keep running. A new
+  start then says another broker is already using port 8883. Stop the old one
+  by hand, for example in Activity Monitor, then start again.
 - The relay rule is unchanged. It listens on port 8789 and accepts only the
   saved printer's address.
 - In a packaged build with no Mosquitto, the app says to reinstall. It does not

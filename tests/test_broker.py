@@ -184,6 +184,29 @@ class Native(unittest.TestCase):
         self.start(manager)
         self.assertIsNotNone(manager.runner.process)
 
+    def test_start_fails_when_new_broker_exits(self):
+        # A leftover broker answers the handshake while the new one exits: port in use.
+        manager = self.managed()
+        import sys
+        self.fake.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(1)\n")
+        with self.assertRaises(ValueError) as caught:
+            self.start(manager)
+        self.assertIn("Another broker is already using port 8883", str(caught.exception))
+        self.assertIn(broker.NativeRunner.hint, str(caught.exception))
+        broker.Relay.assert_not_called()
+
+    def test_start_after_crash_spawns_again(self):
+        manager = self.managed()
+        self.start(manager)
+        first = manager.runner.process
+        first.kill()
+        first.wait(5)
+        self.start(manager)
+        second = manager.runner.process
+        self.assertIsNot(second, first)
+        self.assertNotEqual(second.pid, first.pid)
+        self.assertIsNone(second.poll())
+
     @unittest.skipUnless(shutil.which("mosquitto") and importlib.util.find_spec("cryptography"),
                          "needs mosquitto and cryptography")
     def test_real_mosquitto_handshake(self):

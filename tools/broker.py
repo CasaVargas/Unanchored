@@ -193,6 +193,16 @@ class NativeRunner:
             self.process = subprocess.Popen([str(self.binary), "-c", str(conf)],
                                             stdout=log, stderr=log, stdin=subprocess.DEVNULL)
 
+    def exited(self, grace=.5):
+        """True if the broker process ended within grace seconds."""
+        if not self.process:
+            return True
+        try:
+            self.process.wait(grace)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
     def stop(self):
         process, self.process = self.process, None
         if not process or process.poll() is not None:
@@ -324,6 +334,7 @@ class Manager:
                 (HOME / "server" / name).chmod(0o600)
             if self.runner is None:
                 self.runner = runner()
+            before = getattr(self.runner, "process", None)
             self.runner.start()
             if stale:
                 self.runner.restart()
@@ -336,6 +347,13 @@ class Manager:
                 time.sleep(.25)
             else:
                 raise ValueError("MQTT handshake failed. " + self.runner.hint)
+            # A broker left over from an earlier run answers the handshake while ours
+            # exits with "Address already in use". Only a new child is checked.
+            if (isinstance(self.runner, NativeRunner) and self.runner.process is not before
+                    and self.runner.exited()):
+                self.runner.process = None
+                raise ValueError("Another broker is already using port 8883. Stop it, then try again. "
+                                 + self.runner.hint)
             if not self.relay:
                 self.relay = Relay(opts)
                 threading.Thread(target=self.relay.serve_forever, daemon=True).start()
