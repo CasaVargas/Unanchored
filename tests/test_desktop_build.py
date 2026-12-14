@@ -507,7 +507,7 @@ class Bundle(TestCase):
     def test_flags_thin_binary(self):
         thin = self.app / "Contents/Resources/thin"
         subprocess.check_call(["lipo", str(self.fat), "-thin", "arm64", "-output", str(thin)])
-        self.assertFlagged("Contents/Resources/thin", "arm64")
+        self.assertFlagged("Contents/Resources/thin", "needs arm64 and x86_64, has arm64")
 
     def test_flags_high_minos(self):
         high = self.app / "Contents/Resources/high"
@@ -526,6 +526,53 @@ class Bundle(TestCase):
         linked = self.compile("linked", "int fake(void);\nint main(void) { return fake(); }\n", str(lib))
         shutil.copy(linked, self.app / "Contents/Resources/linked")
         self.assertFlagged("Contents/Resources/linked", "/opt/homebrew/lib/libfake.dylib")
+
+    def test_flags_patch_minos(self):
+        patch = self.app / "Contents/Resources/patch"
+        subprocess.check_call(["vtool", "-set-build-version", "macos", "12.0.1", "12.0.1",
+                               "-replace", "-output", str(patch), str(self.fat)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertFlagged("Contents/Resources/patch", "12.0.1")
+
+    def test_flags_no_minos(self):
+        bare = self.app / "Contents/Resources/bare"
+        subprocess.check_call(["vtool", "-remove-build-version", "macos",
+                               "-replace", "-output", str(bare), str(self.fat)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertFlagged("Contents/Resources/bare", "no minimum macOS version")
+
+    def test_flags_otool_failure(self):
+        from unittest import mock
+        real = subprocess.run
+
+        def run(argv, *args, **kwargs):
+            if argv[0] == "otool":
+                return subprocess.CompletedProcess(argv, 1, "", "boom")
+            return real(argv, *args, **kwargs)
+        with mock.patch.object(self.check_bundle.subprocess, "run", side_effect=run):
+            self.assertFlagged("Contents/MacOS/Unanchored", "otool failed")
+
+    def test_flags_missing_otool(self):
+        from unittest import mock
+        real = subprocess.run
+
+        def run(argv, *args, **kwargs):
+            if argv[0] == "otool":
+                raise FileNotFoundError("otool")
+            return real(argv, *args, **kwargs)
+        with mock.patch.object(self.check_bundle.subprocess, "run", side_effect=run):
+            self.assertFlagged("Contents/MacOS/Unanchored", "otool failed")
+
+    def test_flags_dotdot_load(self):
+        lib = self.tmp / "libdots.dylib"
+        c = self.tmp / "dots.c"
+        c.write_text("int fake(void) { return 1; }\n")
+        subprocess.check_call(["cc", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib",
+                               "-mmacosx-version-min=12.0", "-install_name", "@rpath/../../opt/libdots.dylib",
+                               "-o", str(lib), str(c)])
+        linked = self.compile("dotted", "int fake(void);\nint main(void) { return fake(); }\n", str(lib))
+        shutil.copy(linked, self.app / "Contents/Resources/dotted")
+        self.assertFlagged("Contents/Resources/dotted", "libdots.dylib")
 
     def test_flags_pycache(self):
         cache = self.app / "Contents/Resources/lib/__pycache__"

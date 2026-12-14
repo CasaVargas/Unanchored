@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from universal import BOTH, archs, is_macho  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
-MIN_MACOS = (12, 0)
 # Names under Contents/Resources/licenses/. The wheel licences are a folder.
 REQUIRED_LICENCES = (
     "ankerctl-LICENSE.txt", "ankerctl-SOURCE.txt",
@@ -25,19 +24,31 @@ REQUIRED_LICENCES = (
     "THIRD-PARTY-RUST.txt",
 )
 WHEEL_LICENCES = "wheels"
-ALLOWED_LOADS = ("/usr/lib/", "/System/", "@rpath", "@loader_path", "@executable_path")
+ALLOWED_LOADS = ("/usr/lib/", "/System/", "@rpath/", "@loader_path/", "@executable_path/")
 
 
 def version(text):
-    parts = [int(p) for p in re.findall(r"\d+", text)[:2]]
-    return tuple(parts + [0] * (2 - len(parts)))
+    """The full dotted version as a tuple without trailing zeros, so 12.0.1 > 12.0."""
+    parts = [int(p) for p in re.findall(r"\d+", text)]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def otool(flag, path):
+    try:
+        result = subprocess.run(["otool", flag, str(path)], capture_output=True, text=True)
+    except OSError as error:
+        raise ValueError(f"otool failed: {error}")
+    if result.returncode:
+        raise ValueError("otool failed: " + (result.stderr.strip() or f"exit {result.returncode}"))
+    return result.stdout
 
 
 def minimums(path):
     """Every minimum macOS version in the file's load commands, one per slice."""
-    out = subprocess.run(["otool", "-l", str(path)], capture_output=True, text=True).stdout
     found, cmd, mac = [], "", False
-    for line in out.splitlines():
+    for line in otool("-l", path).splitlines():
         words = line.split()
         if len(words) == 2 and words[0] == "cmd":
             cmd, mac = words[1], False
@@ -51,19 +62,30 @@ def minimums(path):
 
 
 def loads(path):
-    out = subprocess.run(["otool", "-L", str(path)], capture_output=True, text=True).stdout
+    out = otool("-L", path)
     return [line.split(" (")[0].strip() for line in out.splitlines() if line.startswith(("\t", " "))]
+
+
+def allowed_load(target):
+    return target.startswith(ALLOWED_LOADS) and ".." not in target.split("/")
 
 
 def check_macho(rel, path, problems):
     found = archs(path)
     if not BOTH <= found:
         problems.append(f"{rel}: needs arm64 and x86_64, has {' '.join(sorted(found)) or 'none'}")
-    for text in minimums(path):
-        if version(text) > MIN_MACOS:
+    try:
+        versions, targets = minimums(path), loads(path)
+    except ValueError as error:
+        problems.append(f"{rel}: {error}")
+        return
+    if len(versions) < max(len(found), 1):
+        problems.append(f"{rel}: no minimum macOS version in every slice")
+    for text in versions:
+        if version(text) > version("12.0"):
             problems.append(f"{rel}: minimum macOS {text} is above 12.0")
-    for target in dict.fromkeys(loads(path)):
-        if not target.startswith(ALLOWED_LOADS):
+    for target in dict.fromkeys(targets):
+        if not allowed_load(target):
             problems.append(f"{rel}: loads {target}, outside the bundle and the system")
 
 
