@@ -99,8 +99,11 @@ rm -rf "$BUILD/core-stage"
 # 2. Python runtime.
 step "2/10 Python runtime"
 runtime_inputs=("$LOCK_DIR/desktop.lock.json" "$SCRIPTS/build_runtime.py" "$SCRIPTS/universal.py"
+                "$ROOT/tools/preserve.py"
                 "$DESKTOP/requirements-macos.txt" "$DESKTOP/requirements-macos-build.txt")
-if [ "$(decide "$BUILD/runtime" "${runtime_inputs[@]}")" = reuse ]; then
+# Captured first: inside [ ] a failing decide would not stop the script.
+runtime_plan="$(decide "$BUILD/runtime" "${runtime_inputs[@]}")"
+if [ "$runtime_plan" = reuse ]; then
     echo "Reusing $BUILD/runtime (inputs unchanged)"
 else
     rm -rf "$BUILD/runtime"
@@ -111,8 +114,9 @@ fi
 # 3. Mosquitto and FFmpeg.
 step "3/10 tools"
 tools_inputs=("$LOCK_DIR/desktop.lock.json" "$SCRIPTS/build_tools.py" "$SCRIPTS/build_runtime.py"
-              "$SCRIPTS/universal.py")
-if [ "$(decide "$BUILD/tools" "${tools_inputs[@]}")" = reuse ]; then
+              "$SCRIPTS/universal.py" "$ROOT/tools/preserve.py")
+tools_plan="$(decide "$BUILD/tools" "${tools_inputs[@]}")"
+if [ "$tools_plan" = reuse ]; then
     echo "Reusing $BUILD/tools (inputs unchanged)"
 else
     rm -rf "$BUILD/tools"

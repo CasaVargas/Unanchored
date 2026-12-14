@@ -310,12 +310,54 @@ class BuildStamp(TestCase):
         self.assertIn("package_steps.py\" stamp", code)
         self.assertIn("desktop.lock.json", code)
         self.assertRegex(code, r'force=.*UNANCHORED_SIGN_IDENTITY|UNANCHORED_SIGN_IDENTITY.*force')
+        # decide's errors must stop the script: never inside a [ ] test
+        self.assertNotRegex(code, r'\[ "\$\(decide')
+        self.assertRegex(code, r'(?m)^runtime_plan="\$\(decide ')
+        self.assertRegex(code, r'(?m)^tools_plan="\$\(decide ')
+        for name in ("runtime_inputs", "tools_inputs"):
+            block = code[code.index(name + "=("):]
+            self.assertIn("tools/preserve.py", block[:block.index(")")])
+
+
+# Real `codesign -dv --verbose=4` output of a notarized Developer ID app on this
+# Mac (the authority name and Team ID replaced). Flags sit inside the
+# CodeDirectory line; "Executable Segment flags=0x1" is not the code flags.
+REAL_DV = """Executable=/Applications/Example.app/Contents/MacOS/Example
+Identifier=com.example.app
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20500 size=640 flags=0x10000(runtime) hashes=9+7 location=embedded
+VersionPlatform=1
+VersionMin=786432
+VersionSDK=1703936
+Hash type=sha256 size=32
+CandidateCDHash sha256=ccb89179432ea4e4c90d7cc3333058eddc870a85
+Hash choices=sha256
+CMSDigestType=2
+Executable Segment base=0
+Executable Segment limit=16384
+Executable Segment flags=0x1
+Page size=4096
+CDHash=ccb89179432ea4e4c90d7cc3333058eddc870a85
+Signature size=9012
+Authority=Developer ID Application: Example Corp (ABCDE12345)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=Dec 9, 2026 at 1:13:26 AM
+Notarization Ticket=stapled
+Info.plist entries=39
+TeamIdentifier=ABCDE12345
+Runtime Version=26.0.0
+Sealed Resources version=2 rules=13 files=3268
+Internal requirements count=1 size=180
+"""
+NOTARIZED_APPS = ("/Applications/Visual Studio Code.app", "/Applications/Google Chrome.app",
+                  "/Applications/Firefox.app", "/Applications/Slack.app")
 
 
 STUB_CODESIGN = """#!/bin/sh
 printf '%s\\n' "$*" >> "$CODESIGN_LOG"
 case "$1" in
-  -dv) printf 'Executable=%s\\nflags=0x10000(runtime)\\nTimestamp=1 Jan 2027\\nTeamIdentifier=%s\\n' "$3" "$STUB_TEAM" >&2 ;;
+  -dv) sed "s/ABCDE12345/$STUB_TEAM/" "$STUB_DV" >&2 ;;
 esac
 exit 0
 """
@@ -336,6 +378,8 @@ class SignFakeApp(TestCase):
         shutil.copy2(targets[0], targets[1])
         shutil.copy2(targets[0], targets[2])
         (app / "Contents/Resources/readme.txt").write_text("not code")
+        (app / "Contents/Info.plist").write_bytes(
+            plistlib.dumps({"CFBundleExecutable": "unanchored", "CFBundleIdentifier": "com.example.fake"}))
         stub = Path(tmp, "stub")
         stub.mkdir()
         (stub / "codesign").write_text(STUB_CODESIGN)
@@ -345,8 +389,10 @@ class SignFakeApp(TestCase):
     def sign(self, tmp, identity, team="TEAMSTUB"):
         app, stub = self.make_app(tmp)
         log = Path(tmp, "codesign.log")
+        dv = Path(tmp, "dv.txt")
+        dv.write_text(REAL_DV)
         env = dict(os.environ, PATH=f"{stub}:{os.environ['PATH']}", CODESIGN_LOG=str(log),
-                   STUB_TEAM=team, PYTHON=sys.executable)
+                   STUB_TEAM=team, STUB_DV=str(dv), PYTHON=sys.executable)
         env.pop("UNANCHORED_SIGN_IDENTITY", None)
         if identity:
             env["UNANCHORED_SIGN_IDENTITY"] = identity
@@ -369,7 +415,10 @@ class SignFakeApp(TestCase):
         self.assertIn("--entitlements", signs[2])
         self.assertTrue(any(c.startswith("--verify --deep --strict") for c in calls))
         checked = [c for c in calls if c.startswith("-dv")]
-        self.assertEqual(len(checked), 4)
+        # each of the four, once per slice (codesign -dv shows only one slice)
+        self.assertEqual(len(checked), 8)
+        for arch in ("arm64", "x86_64"):
+            self.assertEqual(sum(f"--arch {arch} " in c for c in checked), 4)
         self.assertGreater(calls.index(checked[0]), calls.index(signs[-1]))
 
     def test_ad_hoc_signs_plain(self):
@@ -392,15 +441,28 @@ class SignFakeApp(TestCase):
 
 
 class SignatureCheck(TestCase):
-    GOOD = "flags=0x10000(runtime)\nTimestamp=1 Jan 2027\nTeamIdentifier=TEAMSTUB\n"
+    GOOD = REAL_DV
 
-    def test_parse(self):
+    def test_parse_real_output(self):
         self.assertEqual(package_steps.signature_problems({"a": self.GOOD, "b": self.GOOD}), [])
-        no_runtime = self.GOOD.replace("0x10000(runtime)", "0x0(none)")
-        no_stamp = self.GOOD.replace("Timestamp=1 Jan 2027\n", "")
-        other = self.GOOD.replace("TEAMSTUB", "OTHERTEAM")
+        no_runtime = self.GOOD.replace("flags=0x10000(runtime)", "flags=0x2(adhoc)")
+        no_stamp = self.GOOD.replace("Timestamp=Dec 9, 2026 at 1:13:26 AM\n", "")
+        other = self.GOOD.replace("TeamIdentifier=ABCDE12345", "TeamIdentifier=FGHIJ67890")
         problems = package_steps.signature_problems(
             {"a": self.GOOD, "b": no_runtime, "c": no_stamp, "d": other})
-        self.assertTrue(any("b" in p and "runtime" in p for p in problems))
-        self.assertTrue(any("c" in p and "timestamp" in p for p in problems))
+        self.assertTrue(any(p.startswith("b:") and "runtime" in p for p in problems))
+        self.assertTrue(any(p.startswith("c:") and "timestamp" in p for p in problems))
         self.assertTrue(any("Team" in p for p in problems))
+        self.assertFalse(any(p.startswith("a:") for p in problems))
+
+    def test_segment_flags_are_not_code_flags(self):
+        only_segment = self.GOOD.replace(
+            "CodeDirectory v=20500 size=640 flags=0x10000(runtime) hashes=9+7 location=embedded\n", "")
+        problems = package_steps.signature_problems({"x": only_segment})
+        self.assertTrue(any("runtime" in p for p in problems))
+
+    @skipUnless(sys.platform == "darwin" and any(Path(a).is_dir() for a in NOTARIZED_APPS),
+                "needs a notarized app in /Applications")
+    def test_real_notarized_app_passes(self):
+        app = next(a for a in NOTARIZED_APPS if Path(a).is_dir())
+        self.assertEqual(package_steps.check_signatures([app]), [])

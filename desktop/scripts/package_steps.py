@@ -14,11 +14,13 @@ printer or the network.
 import hashlib
 import json
 from pathlib import Path
+import plistlib
+import re
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from universal import is_macho  # noqa: E402
+from universal import archs, is_macho  # noqa: E402
 
 STAMP = ".inputs"
 
@@ -54,33 +56,58 @@ def machos(root):
     return sorted(found, key=lambda p: (-len(p.parts), str(p)))
 
 
+CODE_FLAGS = re.compile(r"\bflags=0x[0-9a-fA-F]+\(([^)]*)\)")
+
+
 def signature_problems(details):
-    """details: path -> `codesign -dv --verbose=4` output. Empty list when all pass."""
+    """details: label -> `codesign -dv --verbose=4` output. Empty list when all pass.
+
+    The code flags sit in the CodeDirectory line, for example
+    "CodeDirectory v=20500 size=640 flags=0x10000(runtime) hashes=9+7".
+    """
     problems, teams = [], {}
-    for path, text in details.items():
+    for label, text in details.items():
         fields = {}
         for line in text.splitlines():
             key, _, value = line.partition("=")
             fields.setdefault(key.strip(), value.strip())
-        if "runtime" not in fields.get("flags", ""):
-            problems.append(f"{path}: no hardened runtime")
+        flags = CODE_FLAGS.search(text)
+        if not flags or "runtime" not in flags.group(1).split(","):
+            problems.append(f"{label}: no hardened runtime")
         if not fields.get("Timestamp"):
-            problems.append(f"{path}: no secure timestamp")
+            problems.append(f"{label}: no secure timestamp")
         team = fields.get("TeamIdentifier", "")
         if not team or team == "not set":
-            problems.append(f"{path}: no Team ID")
-        teams.setdefault(team, []).append(path)
+            problems.append(f"{label}: no Team ID")
+        teams.setdefault(team, []).append(label)
     if len(teams) > 1:
         problems.append("More than one Team ID: " + ", ".join(sorted(teams)))
     return problems
 
 
+def slices(path):
+    """The architectures to check: the file's own, or an app's main executable's."""
+    path = Path(path)
+    if path.is_dir():
+        try:
+            info = plistlib.loads((path / "Contents/Info.plist").read_bytes())
+            path = path / "Contents/MacOS" / info["CFBundleExecutable"]
+        except (OSError, KeyError, plistlib.InvalidFileException) as error:
+            raise ValueError(f"{path}: no readable main executable in Info.plist ({error})")
+    return sorted(archs(path)) if path.is_file() else []
+
+
 def check_signatures(paths):
+    """`codesign -dv` shows one slice, so each architecture is checked on its own."""
     details = {}
     for path in paths:
-        result = subprocess.run(["codesign", "-dv", "--verbose=4", str(path)],
-                                capture_output=True, text=True)
-        details[str(path)] = result.stdout + result.stderr
+        for arch in slices(path) or [None]:
+            command = ["codesign", "-dv", "--verbose=4"]
+            if arch:
+                command += ["--arch", arch]
+            result = subprocess.run(command + [str(path)], capture_output=True, text=True)
+            label = f"{path} ({arch})" if arch else str(path)
+            details[label] = result.stdout + result.stderr
     return signature_problems(details)
 
 
