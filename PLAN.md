@@ -138,8 +138,15 @@ command rule. Servers still bind to loopback only.
       native broker was tested only on a Mac with Homebrew Mosquitto, against
       the handshake test. Vendor sign-in has not been tried against the real
       vendor or a printer. Neither has run with a printer.
-- [ ] Part 2: Unraid container plus LAN mode (`--lan`). Hardware check: a LAN
-      session and camera on a real M5 from the container.
+- [x] Part 2, code: LAN mode (`--lan`) with host check, access token, sign-in
+      and rate limit; camera keys by import only; server image and Unraid
+      template; CI that publishes the image on `v*` tags; docs in
+      [docs/unraid.md](docs/unraid.md). Unit tested only.
+- [ ] Part 2, hardware check: LAN session and camera on a real M5 from the
+      container on Unraid.
+- [ ] Part 2, owner steps: tag `v0.1.0` to publish the image, make the GHCR
+      package public once, then submit to Community Applications after the
+      hardware check.
 - [ ] Part 3: macOS app. Hardware check on a real M5.
 - [ ] Part 4: Windows and Linux apps.
       - [ ] Check a Windows user name with non-ASCII letters (broker files,

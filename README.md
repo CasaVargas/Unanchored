@@ -97,6 +97,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Temperatures and progress | Verified through vendor MQTT. The local broker awaits a hardware check |
 | Upload and start a print directly | Simulation only |
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
+| Run on an Unraid server, behind an access token | Built. Unit tested only. Not run on Unraid, not run with a printer. See [Run on Unraid](docs/unraid.md) |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
 | Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
 | Klipper conversion, firmware changes | Out of scope |
@@ -138,6 +139,10 @@ no Docker and no Python packages.
    then **Start-Slicer.command** to [slice, watch and send](#connect-watch-and-print-on-a-mac).
    On other systems, [Liberator.html](Liberator.html) opens straight from disk
    as an offline G-code viewer.
+
+**Run on Unraid.** A container image and template run the same server on
+your home network behind an access token. See [Run on Unraid](docs/unraid.md).
+Untested on a real Unraid server or printer.
 
 An M5 also prints from a USB-C flash drive with no network at all. Steps are
 in [firmware and Wi-Fi](docs/firmware-and-wifi.md#printing-with-no-network-at-all).
@@ -283,6 +288,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Home and jog](docs/motion.md) | Home, jog and motors off from the dashboard, how position and print state are known, and the manual M5 checklist |
 | [Temperature and fan](docs/control.md) | Nozzle, bed and fan from the dashboard, presets, Cooldown and the manual M5 checklist |
 | [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
+| [Run on Unraid](docs/unraid.md) | The container, host names, access token, sign-in, camera keys and reverse proxies. Untested on Unraid |
 | [Command safety](docs/safety.md) | Which commands Unanchored sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
 | [Slicer setup](docs/slicer-setup.md) | Sending jobs from OrcaSlicer, PrusaSlicer or Cura |
