@@ -46,6 +46,19 @@ Dark is the default. The switch is at the foot of the rail, or in the
 header when the page is opened from disk. The choice is kept in this
 browser's local storage under `liberator-theme`. Nothing is sent anywhere.
 
+## Icon
+
+The mark is the **nozzle anchor**: an anchor turned upside down so that it
+is also a hotend, laying down three printed layers. "Anker" is German for
+anchor, and Unanchored cuts the printer loose. The art lives in
+[`docs/brand/`](brand/).
+
+- In a page, the mark is drawn in `currentColor`, never in Heat orange.
+- The app icon and favicon are the mark in ink on a Heat orange tile.
+  Outside the page, that orange is the app's colour, not a state.
+- At 32 px and below use `icon-small`: thicker lines and one solid layer.
+- The favicon is inline as a `data:` SVG, so it works from disk.
+
 ## Layout
 
 - A left rail with seven pages: Print, Move and heat, Files, Filament,
