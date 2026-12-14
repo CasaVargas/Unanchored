@@ -4,17 +4,23 @@
 
 Reads `cargo metadata` for the macOS targets (arm64 and x86_64), walks the
 dependency graph from the crate (normal and build dependencies, not dev) and
-copies each crate's licence files from Cargo's local source cache. No paths of
-the build machine appear in the output. Uses Cargo.lock as it is (--locked).
+copies each crate's licence files from Cargo's local source cache. A crate
+without a licence file gets the canonical text of each licence it names (from
+desktop/licences, with its authors as the copyright holders); a licence with no
+canonical text is an error. No paths of the build machine appear in the output. Uses Cargo.lock as it is (--locked).
 Writes only OUT. Never contacts a printer.
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import licences  # noqa: E402
 
 TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 CARGO_DIRS = (Path.home() / ".cargo/bin", Path("/opt/homebrew/opt/rustup/bin"))
@@ -71,14 +77,20 @@ def licence_files(package):
     return [path for path in found if path.is_file()]
 
 
-def notices(crate_dir):
-    meta = metadata(crate_dir)
-    packages = shipped(meta)
-    missing = []
+def authors(package):
+    names = [re.sub(r"\s*<[^>]*>", "", a).strip() for a in package.get("authors") or []]
+    names = [n for n in names if n]
+    return ", ".join(names) or f"the {package['name']} authors"
+
+
+def render(packages):
+    """The notices text for these cargo metadata packages, and the crates without a licence file."""
+    missing, appendix = [], []
     parts = ["Third-party Rust crates in Unanchored",
              "",
              "The desktop shell is built from these crates (macOS, arm64 and x86_64).",
              "Each crate's licence files follow its name, version and licence.",
+             "A crate that ships no licence file gets the standard text of its licence.",
              f"{len(packages)} crates.", ""]
     for package in packages:
         licence = package.get("license") or "see licence file"
@@ -86,14 +98,34 @@ def notices(crate_dir):
         if package.get("repository"):
             parts.append(package["repository"])
         files = licence_files(package)
-        if not files:
-            missing.append(f"{package['name']} {package['version']}")
-            parts.append("This crate has no licence file. Its licence is the one named above.")
         for path in files:
             text = path.read_text(encoding="utf-8", errors="replace").rstrip()
             parts += [f"---- {path.name} ----", text]
+        if not files:
+            missing.append(f"{package['name']} {package['version']}")
+            ids = licences.spdx_ids(package.get("license"))
+            if not ids:
+                raise ValueError(f"{package['name']} {package['version']} has no licence file "
+                                 "and names no licence")
+            parts.append("This crate ships no licence file. Standard text of its licence:")
+            for spdx in ids:
+                licences.text(spdx)                     # fails when there is no canonical text
+                if spdx in licences.TEMPLATED:
+                    parts += [f"---- {spdx} ----", licences.render(spdx, authors(package)).rstrip()]
+                else:
+                    parts.append(f"---- {spdx}: see Licence texts at the end ----")
+                    appendix.append(spdx)
         parts.append("")
+    appendix = list(dict.fromkeys(appendix))
+    if appendix:
+        parts += [RULE, "Licence texts", ""]
+        for spdx in appendix:
+            parts += [RULE, spdx, "", licences.text(spdx).rstrip(), ""]
     return "\n".join(parts) + "\n", missing
+
+
+def notices(crate_dir):
+    return render(shipped(metadata(crate_dir)))
 
 
 def main(argv=None):
@@ -107,7 +139,7 @@ def main(argv=None):
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f"Cannot write the Rust notices: {error}")
     for name in missing:
-        print(f"note: {name} has no licence file", file=sys.stderr)
+        print(f"note: {name} has no licence file; used the standard text", file=sys.stderr)
     if args.out is None:
         sys.stdout.write(text)
     else:

@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[2]
 # Names under Contents/Resources/licenses/. The wheel licences are a folder.
 REQUIRED_LICENCES = (
     "ankerctl-LICENSE.txt", "ankerctl-SOURCE.txt",
-    "python-LICENSE.txt",
+    "python-LICENSE.txt", "python-components.txt",
     "mosquitto-LICENSE.txt", "mosquitto-epl-v20", "mosquitto-edl-v10", "mosquitto-SOURCE.txt",
     "openssl-LICENSE.txt",
     "ffmpeg-COPYING.LGPLv2.1", "ffmpeg-SOURCE.txt",
