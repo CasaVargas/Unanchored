@@ -1,7 +1,7 @@
 # Builds the macOS desktop app (universal) on a hosted runner and uploads the DMG.
-# Signs and notarizes only when the signing secrets exist and the run is not a pull
-# request from a fork. Otherwise the app is signed ad hoc and not notarized. Nothing
-# here publishes a release.
+# Signs and notarizes only on a v* tag push or a manual run, and only when the
+# signing secrets exist. Pull requests always get an ad hoc build that is not
+# notarized. Nothing here publishes a release.
 #
 # Secrets the owner adds: MACOS_CERT_P12 (base64 Developer ID Application .p12),
 # MACOS_CERT_PASSWORD, APPLE_API_KEY_P8 (the AuthKey .p8 text), APPLE_API_KEY_ID,
@@ -111,7 +111,7 @@ jobs:
 
       - name: "Signing: check for secrets"
         id: signing
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
         env:
           CERT: ${{ secrets.MACOS_CERT_P12 }}
         run: |

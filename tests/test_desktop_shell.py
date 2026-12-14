@@ -515,9 +515,12 @@ class MacosWorkflow(TestCase):
             if "secrets." in text:
                 self.assertTrue(name.startswith("Signing:"), name)
         self.assertNotIn("secrets.", WORKFLOW.read_text().split("    steps:")[0])
-        # The gate: only for non-fork runs, and later steps need its output.
+        # The gate: only v* tag pushes and manual runs, never a pull request.
+        # Later steps need its output.
         gate = dict(steps)["Signing: check for secrets"]
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", gate)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' || "
+                      "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))", gate)
+        self.assertNotIn("pull_request", gate)
         for name in ("Signing: import the certificate", "Signing: write the notary key"):
             self.assertIn("steps.signing.outputs.enabled == 'true'", dict(steps)[name])
         # Secret values go through env, never straight into a command line.
