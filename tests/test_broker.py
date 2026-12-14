@@ -1,9 +1,11 @@
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import ssl
 import threading
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -30,6 +32,100 @@ class BrokerTests(unittest.TestCase):
     def test_refuse_remote_engine(self):
         with self.assertRaises(ValueError):
             broker.compose("up", "-d")
+
+
+FAKE = """#!{python}
+import json, sys, time
+open({record!r}, "w").write(json.dumps(sys.argv[1:]))
+time.sleep(60)
+"""
+
+
+class Native(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "Application Support"
+        (self.root / "bin").mkdir(parents=True)
+        self.record = self.root / "argv.json"
+        self.fake = self.root / "bin/mosquitto"
+        import sys
+        self.fake.write_text(FAKE.format(python=sys.executable, record=str(self.record)))
+        self.fake.chmod(0o755)
+        self.home = self.root / "mqtt"
+        (self.home / "server").mkdir(parents=True)
+
+    def started(self):
+        runner = broker.NativeRunner(self.fake, self.home)
+        self.addCleanup(runner.stop)
+        runner.start()
+        for _ in range(100):
+            if self.record.exists() and self.record.read_text():
+                break
+            time.sleep(.05)
+        return runner
+
+    def test_conf_native_listeners_loopback(self):
+        text = broker.mosquitto_conf("/x y", "8883 127.0.0.1", "18789 127.0.0.1")
+        self.assertIn("listener 8883 127.0.0.1", text)
+        self.assertIn("listener 18789 127.0.0.1", text)
+        self.assertIn("certfile /x y/broker.pem", text)
+        self.assertNotIn("/config", text)
+
+    def test_runner_prefers_native(self):
+        with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.fake.parent)}):
+            self.assertIsInstance(broker.runner(), broker.NativeRunner)
+
+    def test_bundled_without_mosquitto_message(self):
+        with patch.dict("os.environ", {"UNANCHORED_BUNDLED": "1"}), \
+                patch.object(broker.paths, "tool", return_value=None):
+            with self.assertRaises(ValueError) as caught:
+                broker.runner()
+        self.assertIn("Reinstall Unanchored", str(caught.exception))
+
+    def test_developer_mode_falls_back_to_docker(self):
+        with patch.dict("os.environ", {"UNANCHORED_BUNDLED": "0"}), \
+                patch.object(broker.paths, "tool", return_value=None):
+            self.assertIsInstance(broker.runner(), broker.DockerRunner)
+
+    def test_native_start_stop_no_orphan(self):
+        runner = self.started()
+        self.assertEqual(json.loads(self.record.read_text()),
+                         ["-c", str(self.home / "server/native.conf")])
+        process = runner.process
+        runner.start()
+        self.assertIs(runner.process, process)
+        manager = broker.Manager()
+        manager.runner = runner
+        manager.close()
+        self.assertIsNotNone(process.poll())
+
+    def test_close_ignores_docker(self):
+        manager = broker.Manager()
+        manager.runner = broker.DockerRunner()
+        with patch.object(broker, "compose", side_effect=ValueError("no")) as compose:
+            manager.close()
+        compose.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("mosquitto") and importlib.util.find_spec("cryptography"),
+                         "needs mosquitto and cryptography")
+    def test_real_mosquitto_handshake(self):
+        domain = "make-mqtt.ankermake.com"
+        config = self.root / "broker.json"
+        with patch.object(broker, "HOME", self.home.parent / "real"), \
+                patch.object(broker.live, "BROKER", config):
+            options = broker.provision("TESTSERIAL", domain, "192.168.1.50", "127.0.0.1")
+        runner = broker.NativeRunner(Path(shutil.which("mosquitto")), self.home.parent / "real")
+        self.addCleanup(runner.stop)
+        runner.start()
+        deadline = time.time() + 5
+        ok = False
+        while time.time() < deadline and not ok:
+            try:
+                ok = broker.check_tls(options)
+            except OSError:
+                time.sleep(.1)
+        self.assertTrue(ok)
 
 
 @unittest.skipUnless(importlib.util.find_spec("cryptography"), "needs cryptography")

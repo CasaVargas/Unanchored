@@ -96,6 +96,29 @@ def make_certs(base, domain):
         save(key, stem + ".key", cert, stem + ".pem")
 
 
+def mosquitto_conf(config_dir, app_listener, printer_listener):
+    """Mosquitto settings. The app listener needs a client certificate."""
+    return f"""per_listener_settings true
+persistence false
+log_type error
+log_type warning
+retain_available false
+listener {app_listener}
+certfile {config_dir}/broker.pem
+keyfile {config_dir}/broker.key
+cafile {config_dir}/ca.pem
+require_certificate true
+use_identity_as_username true
+allow_anonymous false
+acl_file {config_dir}/app.acl
+listener {printer_listener}
+certfile {config_dir}/broker.pem
+keyfile {config_dir}/broker.key
+allow_anonymous true
+acl_file {config_dir}/printer.acl
+"""
+
+
 def provision(serial, domain, printer_ip, host):
     if live.BROKER.exists() or HOME.exists():
         raise ValueError("Existing broker settings preserved. Check the selected M5.")
@@ -109,25 +132,7 @@ def provision(serial, domain, printer_ip, host):
         app, printer = acls(serial)
         (server / "app.acl").write_text(app)
         (server / "printer.acl").write_text(printer)
-        (server / "mosquitto.conf").write_text("""per_listener_settings true
-persistence false
-log_type error
-log_type warning
-retain_available false
-listener 8883
-certfile /config/broker.pem
-keyfile /config/broker.key
-cafile /config/ca.pem
-require_certificate true
-use_identity_as_username true
-allow_anonymous false
-acl_file /config/app.acl
-listener 8789
-certfile /config/broker.pem
-keyfile /config/broker.key
-allow_anonymous true
-acl_file /config/printer.acl
-""")
+        (server / "mosquitto.conf").write_text(mosquitto_conf("/config", "8883", "8789"))
         for path in base.rglob("*"):
             if path.is_file():
                 path.chmod(0o600)
@@ -149,6 +154,64 @@ def compose(*args):
         raise ValueError("Select your local Docker Desktop context.")
     subprocess.run(["docker", "compose", "-f", str(ROOT / "compose.broker.yaml"), *args],
                    env=env, check=True, capture_output=True, timeout=90)
+
+
+class DockerRunner:
+    """Developer fallback. Needs Docker Desktop."""
+    hint = "Check Docker Desktop and broker logs."
+
+    def start(self):
+        compose("up", "-d")
+
+    def stop(self):
+        compose("stop")
+
+    def restart(self):
+        compose("restart")
+
+
+class NativeRunner:
+    """Mosquitto as a child process. Never restarted if it dies."""
+    hint = "Check broker.log in the broker folder."
+
+    def __init__(self, binary, home):
+        self.binary = Path(binary)
+        self.home = Path(home)
+        self.process = None
+
+    def start(self):
+        if self.process and self.process.poll() is None:
+            return
+        conf = self.home / "server/native.conf"
+        conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"))
+        conf.chmod(0o600)
+        with (self.home / "broker.log").open("ab") as log:
+            self.process = subprocess.Popen([str(self.binary), "-c", str(conf)],
+                                            stdout=log, stderr=log, stdin=subprocess.DEVNULL)
+
+    def stop(self):
+        process, self.process = self.process, None
+        if not process or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+    def restart(self):
+        self.stop()
+        self.start()
+
+
+def runner():
+    binary = paths.tool("mosquitto")
+    if binary:
+        return NativeRunner(binary, HOME)
+    if paths.bundled():
+        raise ValueError("This build is missing its broker. Reinstall Unanchored.")
+    return DockerRunner()
 
 
 def check_tls(options):
@@ -189,9 +252,15 @@ class Relay(socketserver.ThreadingTCPServer):
 class Manager:
     def __init__(self):
         self.relay = None
+        self.runner = None
 
     def close(self):
-        """Stop and close the relay if one is running."""
+        """Stop the relay and a native broker. Never raises, never touches Docker."""
+        if isinstance(self.runner, NativeRunner):
+            try:
+                self.runner.stop()
+            except Exception:
+                pass
         if self.relay:
             self.relay.stopping.set()
             self.relay.shutdown()
@@ -219,7 +288,10 @@ class Manager:
             raise ValueError("Your custom broker settings are unchanged. Choose Local MQTT → Monitor.")
         if op == "stop":
             self.close()
-            compose("stop")
+            if self.runner is None:
+                self.runner = runner()
+            if not isinstance(self.runner, NativeRunner):
+                self.runner.stop()
             (HOME / "disabled").touch()
             return result
         if (opts["printer"], opts["host"], opts["domain"]) != (target[0], host, domain) or (
@@ -232,9 +304,11 @@ class Manager:
             for name in stale:
                 (HOME / "server" / name).write_text(wanted[name])
                 (HOME / "server" / name).chmod(0o600)
-            compose("up", "-d")
+            if self.runner is None:
+                self.runner = runner()
+            self.runner.start()
             if stale:
-                compose("restart")
+                self.runner.restart()
             for _ in range(20):
                 try:
                     if check_tls(opts):
@@ -243,7 +317,7 @@ class Manager:
                     pass
                 time.sleep(.25)
             else:
-                raise ValueError("MQTT handshake failed. Check Docker Desktop and broker logs.")
+                raise ValueError("MQTT handshake failed. " + self.runner.hint)
             if not self.relay:
                 self.relay = Relay(opts)
                 threading.Thread(target=self.relay.serve_forever, daemon=True).start()

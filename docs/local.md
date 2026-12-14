@@ -77,3 +77,23 @@ The [example broker configuration](https://github.com/Django1982/ankermake-m5-pr
 allows anonymous access. Unanchored neither deploys it nor changes DNS,
 certificates, firewall rules or printer firmware. Keep automatic starts
 disabled until an independently verified local status source is available.
+
+## Local broker
+
+The managed broker runs Mosquitto as a child process of the app. It needs no
+Docker. The app finds `mosquitto` in `UNANCHORED_BIN`, then on the PATH.
+
+- Listeners are on 127.0.0.1 only: 8883 for the app (client certificate
+  required) and 18789 for the printer relay. Settings are in
+  `server/native.conf` in the broker folder.
+- The log is `broker.log` in the broker folder.
+- The app stops Mosquitto when it exits. It never restarts it by itself.
+- The relay rule is unchanged. It listens on port 8789 and accepts only the
+  saved printer's address.
+- In a packaged build with no Mosquitto, the app says to reinstall. It does not
+  fall back to Docker.
+- Developer fallback: with no `mosquitto` found and no packaged build, the app
+  uses `compose.broker.yaml` through Docker Desktop, as before.
+
+Tested with a real Mosquitto on a Mac (TLS handshake with a client
+certificate) and with a fake broker script. Not tested on Windows or Linux.
