@@ -1,0 +1,7 @@
+{
+  "identifier": "local",
+  "description": "Only the bundled start and failure page may restart the core. No remote origin gets IPC, so the dashboard on 127.0.0.1 never sees Tauri APIs.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-core-state", "allow-restart-core"]
+}

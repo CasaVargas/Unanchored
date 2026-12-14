@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unanchored</title>
+<!-- Start and failure page for the desktop shell. Look: docs/design.md (Bench). -->
+<style>
+  body {
+    --page: #0F1215; --panel: #181C21; --field: #222930; --line: #39424C;
+    --ink: #F1F3F5; --on-ink: #15181C; --ink-2: #C3CAD2; --muted: #9AA4AF;
+    --cool: #6FB1F5; --stop: #FF6B4A; --screen: #06080A;
+    margin: 0; min-height: 100vh; background: var(--page); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  main { width: min(1200px, calc(100% - 80px)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+  h1 { font-size: 30px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0; color: var(--muted); }
+  #starting { text-align: center; }
+  #starting h1 { margin-bottom: 8px; }
+  #failed { display: none; }
+  body.failed #starting { display: none; }
+  body.failed #failed { display: block; }
+  #message { color: var(--stop); margin-bottom: 16px; }
+  .card + .card { margin-top: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  pre {
+    background: var(--screen); color: var(--ink-2); border-radius: 10px; margin: 12px 0 0;
+    padding: 14px 16px; max-height: 50vh; overflow: auto; white-space: pre-wrap;
+    word-break: break-word; font: 12px/1.5 ui-monospace, Menlo, monospace;
+  }
+  button {
+    min-height: 40px; padding: 0 20px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--ink); color: var(--on-ink); font: inherit; font-weight: 600;
+  }
+  button:disabled { background: var(--field); color: var(--muted); cursor: default; }
+  button:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="starting">
+    <h1>Starting Unanchored…</h1>
+    <p>This takes a few seconds. Nothing leaves this Mac.</p>
+  </section>
+  <section id="failed">
+    <h1>Unanchored stopped</h1>
+    <p id="message">Unanchored stopped.</p>
+    <div class="card">
+      <div class="row">
+        <div>
+          <h2>Start it again</h2>
+          <p>Your printers, files and settings are kept.</p>
+        </div>
+        <button id="restart" type="button">Restart</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Last log lines</h2>
+      <p>Serial numbers, addresses and keys are removed.</p>
+      <pre id="tail">No log lines.</pre>
+    </div>
+  </section>
+</main>
+<script>
+  // No global Tauri API: this page talks to the shell through the internal invoke only.
+  const invoke = (cmd) => window.__TAURI_INTERNALS__.invoke(cmd);
+
+  async function showFailure() {
+    document.body.classList.add("failed");
+    try {
+      const state = await invoke("core_state");
+      if (state.state !== "failed") return location.replace("index.html");
+      document.getElementById("message").textContent = state.message || "Unanchored stopped.";
+      document.getElementById("tail").textContent = state.tail.length ? state.tail.join("\n") : "No log lines.";
+    } catch (error) {
+      document.getElementById("message").textContent = String(error);
+    }
+  }
+
+  document.getElementById("restart").addEventListener("click", async (event) => {
+    event.target.disabled = true;
+    try {
+      await invoke("restart_core");
+    } catch (error) {
+      event.target.disabled = false;
+      document.getElementById("message").textContent = String(error);
+    }
+  });
+
+  // A failure while this page is open changes only the hash, so listen for it too.
+  function route() {
+    if (location.hash === "#failed") showFailure();
+    else document.body.classList.remove("failed");
+  }
+  window.addEventListener("hashchange", route);
+  route();
+</script>
+</body>
+</html>
