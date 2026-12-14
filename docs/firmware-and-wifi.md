@@ -25,7 +25,7 @@ both, and that package is not published. The extras snapshot adds the M5C Marlin
 source, but no M5C release images exist on GitHub.
 
 Writing these images to the motion controller needs a direct hardware
-connection. [SPEC](../SPEC.md) rules out flashing, so Unanchored documents the
+connection. Flashing is [out of scope](pain-points.md#out-of-scope), so Unanchored documents the
 files and does not flash them.
 
 The vendor API has an `/ota/get_rom_version` endpoint, called with the
