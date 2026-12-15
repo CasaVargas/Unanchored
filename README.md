@@ -627,4 +627,9 @@ Unanchored is free and stays free. Casa Vargas LLC also makes:
 
 - [Nimbus](https://casavargas.app/nimbus/): a Mac app to browse, mount and
   sync more than 50 cloud storage providers through rclone. Open source.
+- [Deckle](https://github.com/CasaVargas/deckle): a morning newspaper for
+  your Kindle, Kobo or reMarkable, built on your own computer. Open source.
+- [DebridDownloader](https://github.com/CasaVargas/DebridDownloader): a
+  desktop client for Real-Debrid, TorBox, Premiumize and AllDebrid. Open
+  source.
 - [Beltr](https://beltr.app): karaoke for your desktop, with AI.
