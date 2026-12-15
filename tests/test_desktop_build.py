@@ -289,7 +289,8 @@ class Runtime(TestCase):
 @skipUnless(RUNTIME.is_dir(), "build it with desktop/scripts/build_runtime.py")
 class RuntimeTree(TestCase):
     def test_no_build_paths(self):
-        needles = {bytes(str(ROOT), "utf-8"), bytes(str(Path.home()), "utf-8")}
+        # The bundle check's rule: on CI, upstream wheels name /Users/runner.
+        needles = load_script("check_bundle").builder_paths()
         found = []
         for path in RUNTIME.rglob("*"):
             if path.is_file() and not path.is_symlink():
@@ -454,7 +455,8 @@ class Tools(TestCase):
         self.assertIn("VERSION", (licenses / "ffmpeg-SOURCE.txt").read_text())
 
     def test_no_build_paths(self):
-        needles = {bytes(str(ROOT), "utf-8"), bytes(str(Path.home()), "utf-8")}
+        # The bundle check's rule: on CI, upstream wheels name /Users/runner.
+        needles = load_script("check_bundle").builder_paths()
         found = []
         for path in TOOLS.rglob("*"):
             if path.is_file() and not path.is_symlink():
