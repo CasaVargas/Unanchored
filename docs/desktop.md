@@ -23,21 +23,25 @@ Only one copy runs at a time. Opening it again brings the window back.
 
 ## First run
 
-The window opens on the setup page.
+The window opens on the dashboard. Select **Printer setup**, next to
+**Add or update M5**, to reach the setup page. **Dashboard**, at the top of
+the setup page, takes you back.
 
 1. **Allow Local Network.** macOS asks once whether Unanchored may find
    devices on your network. The setup page says:
 
-   > macOS asks to let Unanchored find devices on your local network. Choose Allow, or the search finds nothing.
+   > macOS asks to let Unanchored find devices on your local network. Choose Allow, or the connection check can't reach your printer.
 
-   If you chose Don't Allow, an empty search says:
+   If you chose Don't Allow, a check with no reply says:
 
-   > Nothing found. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.
+   > No reply. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.
 
 2. **Find and save the printer.** The printer must already be on Wi-Fi. Pick
-   it from the search results and save it.
-3. **Camera and MQTT keys (optional).** The camera and MQTT need your
-   printer's keys. Either:
+   it from the search results and save it. **Add or update M5** on the
+   dashboard does the same from an IP address.
+3. **Camera keys.** The camera and **Monitor** need your printer's keys, and
+   the dashboard's controls appear only after Monitor connects. On the setup
+   page, under **Camera keys**, either:
    - **Sign in once.** A one-time vendor login. Your email and password go to
      the vendor once, from this Mac, and are not saved. This is the only time
      the app contacts the vendor, and only when you select Sign in.
@@ -47,7 +51,7 @@ The window opens on the setup page.
    The keys are saved in a private ankerctl profile and backed up. Do not
    share it.
 
-Then the dashboard opens.
+Then go back to the dashboard, select **Connect**, then **Monitor**.
 
 ## Data folder
 

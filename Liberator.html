@@ -981,6 +981,7 @@
           <select id="printers" aria-label="Saved M5"></select>
           <button class="primary" id="connectM5">Connect</button>
           <button id="addM5">Add or update M5</button>
+          <button id="printerSetup">Printer setup</button>
           <p id="linkState" class="mini" role="status"></p>
         </div>
         <div id="liveTools" class="group" data-page="print">
@@ -2897,6 +2898,7 @@
         $("leaveJob").textContent = "Close job";
         document.title = "Unanchored · M5 slicer";
         $("lanPanel").hidden = false;
+        $("printerSetup").onclick = () => { location.href = "/setup"; };
         loadPrinters().catch(e => $("linkState").textContent = e.message);
       }
       $("sliceMenu").hidden = !document.body.dataset.slicer;

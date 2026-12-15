@@ -564,7 +564,10 @@
             /></svg
           >Unanchored
         </div>
-        <a href="/preview" target="_blank" rel="noopener">G-code preview &amp; demo</a>
+        <nav class="actions">
+          <a id="dashboard" href="/" hidden>Dashboard</a>
+          <a href="/preview" target="_blank" rel="noopener">G-code preview &amp; demo</a>
+        </nav>
       </div>
     </header>
     <main>
@@ -1384,6 +1387,7 @@
         "macOS asks to let Unanchored find devices on your local network. Choose Allow, or the connection check can't reach your printer.";
       const LAN_EMPTY =
         "No reply. If you chose Don't Allow, turn on Unanchored in System Settings, Privacy & Security, Local Network.";
+      $("dashboard").hidden = location.pathname !== "/setup";
       (async () => {
         try {
           const status = await api("vendor/status");

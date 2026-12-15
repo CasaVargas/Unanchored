@@ -123,6 +123,22 @@ class AppServer(unittest.TestCase):
         self.assertIn("No reply. If you chose Don't Allow, turn on Unanchored in System Settings, "
                       "Privacy & Security, Local Network.", page)
 
+    def test_dashboard_links_to_printer_setup(self):
+        # The app window opens on the dashboard. Without this button the setup
+        # page, and with it vendor sign-in and key import, cannot be reached.
+        root = Path(slicer.__file__).parent.parent
+        page = (root / "Liberator.html").read_text(encoding="utf-8")
+        bar = page[page.index('<div id="printerBar">'):page.index('<div id="liveTools"')]
+        self.assertIn('<button id="printerSetup">Printer setup</button>', bar)
+        self.assertIn('$("printerSetup").onclick = () => { location.href = "/setup"; };', page)
+
+    def test_setup_page_links_back_only_at_setup(self):
+        # The Docker Desktop wizard serves this page at /, where a link to / goes nowhere.
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        header = page[page.index("<header>"):page.index("</header>")]
+        self.assertIn('<a id="dashboard" href="/" hidden>Dashboard</a>', header)
+        self.assertIn('$("dashboard").hidden = location.pathname !== "/setup";', page)
+
     def test_setup_page_gates_hint_on_no_reply_flag(self):
         page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
         self.assertIn("noReply", page)
