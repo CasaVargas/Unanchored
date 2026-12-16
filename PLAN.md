@@ -126,7 +126,7 @@ Research summary in [docs/firmware-and-wifi.md](docs/firmware-and-wifi.md).
       package. Still waiting on a report of a vendor-signed package.
 - [ ] Optional importer that makes `default.json` from a printer's `nvs_app`
       file, for owners with no vendor account left. Read-only, Mac side.
-      Spec first. See [credentials without an account](docs/firmware-and-wifi.md#printer-credentials-without-an-account).
+      Spec: [docs/superpowers/specs/2026-12-16-nvs-import-design.md](docs/superpowers/specs/2026-12-16-nvs-import-design.md).
 - [ ] Bluetooth provisioning, once the session key derivation is known.
 
 ## Native apps
