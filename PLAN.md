@@ -122,7 +122,11 @@ Research summary in [docs/firmware-and-wifi.md](docs/firmware-and-wifi.md).
 - [ ] Record one real hub update-check reply on an M5, identifiers removed.
 - [ ] Build `tools/ota_capture.py` with loopback tests against that reply.
 - [ ] Decide whether installing a saved, unchanged, vendor-signed package is in
-      scope, once M5-Open confirms or rules out the USB path.
+      scope. M5-Open v0.3.0 confirms the USB factory-mode path for its own
+      package. Still waiting on a report of a vendor-signed package.
+- [ ] Optional importer that makes `default.json` from a printer's `nvs_app`
+      file, for owners with no vendor account left. Read-only, Mac side.
+      Spec first. See [credentials without an account](docs/firmware-and-wifi.md#printer-credentials-without-an-account).
 - [ ] Bluetooth provisioning, once the session key derivation is known.
 
 ## Native apps
