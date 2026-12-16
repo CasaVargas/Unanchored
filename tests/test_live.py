@@ -8,6 +8,12 @@ from tools import live
 
 
 class LiveTests(unittest.TestCase):
+    def test_missing_camera_key_names_the_cause(self):
+        with patch.object(live.paths, "tool", return_value="/bin/ffmpeg"):
+            for printer in ({}, {"p2p_key": ""}):
+                with self.assertRaisesRegex(ValueError, "^" + live.NO_CAMERA_KEY.replace(".", r"\.") + "$"):
+                    live.video(None, None, {"user_id": "u"}, printer, None, None)
+
     def test_only_complete_frames(self):
         frame = b"\xff\xd8" + bytes(25000) + b"\xff\xd9"
         seen = []

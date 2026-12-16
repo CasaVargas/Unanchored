@@ -38,3 +38,12 @@ class Selection(TestCase):
                 self.assertRaises(SystemExit):
             local.main()
         transport.assert_not_called()
+
+
+class CameraKey(TestCase):
+    def test_missing_camera_key_names_the_cause(self):
+        for printer in ({}, {"p2p_key": ""}):
+            with self.assertRaises(local.LocalError) as caught:
+                local.camera(None, None, {"user_id": "u"}, printer)
+            self.assertEqual(str(caught.exception), local.NO_CAMERA_KEY)
+        self.assertIn("camera key", local.NO_CAMERA_KEY)

@@ -34,14 +34,19 @@ def _text(value):
 
 
 def validate(data):
-    """The number of printers in an ankerctl profile, or ValueError."""
+    """The number of printers in an ankerctl profile, or ValueError.
+
+    The camera key (p2p_key) may be missing or empty: a profile made from the
+    printer's own file may not have one. The camera then refuses on its own.
+    """
     try:
         account, printers = data["account"], data["printers"]
         ok = (isinstance(account, dict) and _text(account.get("user_id"))
               and account.get("region") in REGIONS
               and isinstance(printers, list) and printers
               and all(isinstance(p, dict)
-                      and all(_text(p.get(key)) for key in ("sn", "model", "mqtt_key", "p2p_key"))
+                      and all(_text(p.get(key)) for key in ("sn", "model", "mqtt_key"))
+                      and (p.get("p2p_key") in (None, "") or _text(p.get("p2p_key")))
                       and (_text(p.get("p2p_duid")) or _text(p.get("p2p_did")))
                       for p in printers))
     except (KeyError, TypeError):

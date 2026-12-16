@@ -122,9 +122,15 @@ def session(modules, address, identity, report, connect, timeout=5):
         api.sock.close()
 
 
+NO_CAMERA_KEY = ("This profile has no camera key. A profile made from the printer's own "
+                 "file may not have one. See Camera keys in docs/local.md.")
+
+
 def camera(api, wire, account, printer):
     key, user = printer.get("p2p_key"), account.get("user_id")
-    if not key or not user:
+    if not key:
+        raise LocalError(NO_CAMERA_KEY)
+    if not user:
         raise LocalError("Camera requires your existing local ankerctl configuration.")
 
     def send(command, **fields):
