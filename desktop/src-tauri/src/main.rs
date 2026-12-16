@@ -22,7 +22,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewWindowBuilder};
 
 use crate::core::{Core, CorePaths, StartError};
@@ -206,6 +206,12 @@ fn allow_navigation(shell: &Shell, url: &Url) -> bool {
     }
 }
 
+/// Only downloads of the bundled page's or the core's own data, never a remote file.
+fn allow_download(shell: &Shell, url: &Url) -> bool {
+    let port = *shell.port.lock().unwrap();
+    navigation::decide(url, &shell.local, port) == Nav::Allow
+}
+
 /// Opens an http(s) link in the default browser. Argument vector, no shell.
 fn open_external(url: &Url) {
     if !matches!(url.scheme(), "http" | "https") {
@@ -320,13 +326,19 @@ fn main() {
             });
             app.manage(shell.clone());
             let config = app.config().app.windows.iter().find(|w| w.label == MAIN).cloned();
-            let (nav, popup) = (shell.clone(), shell.clone());
+            let (nav, popup, saver) = (shell.clone(), shell.clone(), shell.clone());
             let window = WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
                 .on_navigation(move |url| allow_navigation(&nav, url))
                 // target="_blank" and window.open: never a new webview; web links go to the browser
                 .on_new_window(move |url, _features| {
                     allow_navigation(&popup, &url);
                     NewWindowResponse::Deny
+                })
+                // Download links (G-code, reports) from the dashboard itself go to ~/Downloads under
+                // their own name, numbered if taken. Without a handler WebKit cancels every download.
+                .on_download(move |_webview, event| match event {
+                    DownloadEvent::Requested { url, .. } => allow_download(&saver, &url),
+                    _ => true,
                 })
                 .build()?;
             // confirm(), prompt() and alert() need a native answer, or confirm() is always false.

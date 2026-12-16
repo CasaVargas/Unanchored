@@ -1404,7 +1404,7 @@
           </div>
           <div id="calBox" hidden data-page="profiles">
             <div class="row"><h3>Calibration kit</h3><span class="tag">Untested prints</span></div>
-            <p class="mini">Makes a calibration print as a G-code file in the file library. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
+            <p class="mini">Makes a calibration print as a G-code file in the file library, on the Files page, where Download saves a copy. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
             <div class="group" style="flex-wrap:wrap">
               <select id="calTest" aria-label="Calibration test">
                 <option value="pa-line">Pressure advance: lines</option>
@@ -2002,7 +2002,7 @@
         try {
           calInfo = await printerAPI("calibration", {action:"make", test, params, model:$("calModel").value,
             tower:test === "temp-tower" ? $("calTower").value : null});
-          $("calNote").textContent = "Saved " + calInfo.name + " to the file library. Values: " + calInfo.values.join(", ") + ". " + calInfo.read;
+          $("calNote").textContent = "Saved " + calInfo.name + " to the file library. Download it from the Files page. Values: " + calInfo.values.join(", ") + ". " + calInfo.read;
           uploadsLoad();
           $("calPreset").replaceChildren();
           const source = $("profSource").value;
@@ -2176,7 +2176,19 @@
             const queue = document.createElement("button");
             queue.type = "button"; queue.textContent = "Add to plan";
             queue.onclick = () => planCall({action:"add", name:file.name});
-            row.append(text, open, queue, drop);
+            const save = document.createElement("button");
+            save.type = "button"; save.textContent = "Download";
+            save.onclick = async () => {
+              try {
+                const res = await fetch("/printer/uploads", {method:"POST", headers:{"X-Liberator":"slice"},
+                  body:JSON.stringify({action:"open", name:file.name}), signal:AbortSignal.timeout(30000)});
+                if (!res.ok) throw Error(await res.text());
+                const url = URL.createObjectURL(new Blob([await res.text()], {type:"text/plain"}));
+                Object.assign(document.createElement("a"), {href:url, download:file.name}).click();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+              } catch (e) { alert(e.message); }
+            };
+            row.append(text, open, queue, save, drop);
             list.append(row);
           }
         } catch (e) { $("uploadList").textContent = e.message; }
