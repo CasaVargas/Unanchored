@@ -24,6 +24,14 @@ regex = "=1.13.2"
 url = "=2.5.9"
 libc = "=0.2.191"
 
+# Native alert, confirm and prompt (src/dialogs.rs). The versions Tauri's wry already uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", features = ["NSString", "NSGeometry"] }
+objc2-app-kit = { version = "=0.3.2", features = ["NSAlert", "NSTextField", "NSControl", "NSView", "NSResponder", "NSWindow", "NSRunningApplication"] }
+objc2-web-kit = { version = "=0.3.2", features = ["WKUIDelegate", "WKWebView", "WKFrameInfo", "objc2-app-kit"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -6,6 +6,8 @@
 //! Restart button. It never restarts on its own. Quitting stops the core.
 
 mod core;
+#[cfg(target_os = "macos")]
+mod dialogs;
 mod navigation;
 mod redact;
 #[cfg(test)]
@@ -319,7 +321,7 @@ fn main() {
             app.manage(shell.clone());
             let config = app.config().app.windows.iter().find(|w| w.label == MAIN).cloned();
             let (nav, popup) = (shell.clone(), shell.clone());
-            WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
+            let window = WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
                 .on_navigation(move |url| allow_navigation(&nav, url))
                 // target="_blank" and window.open: never a new webview; web links go to the browser
                 .on_new_window(move |url, _features| {
@@ -327,6 +329,12 @@ fn main() {
                     NewWindowResponse::Deny
                 })
                 .build()?;
+            // confirm(), prompt() and alert() need a native answer, or confirm() is always false.
+            #[cfg(target_os = "macos")]
+            window.with_webview(|webview| {
+                let webview = unsafe { &*(webview.inner() as *const objc2_web_kit::WKWebView) };
+                dialogs::install(webview);
+            })?;
             launch(handle, shell);
             Ok(())
         })
