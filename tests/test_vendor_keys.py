@@ -115,6 +115,24 @@ class ValidateAndSave(unittest.TestCase):
         did["printers"][0]["p2p_did"] = did["printers"][0].pop("p2p_duid")
         self.assertEqual(vendor_keys.validate(did), 1)
 
+    def test_validate_accepts_profile_without_camera_key(self):
+        for value in ("", None):
+            data = profile()
+            if value is None:
+                del data["printers"][0]["p2p_key"]
+            else:
+                data["printers"][0]["p2p_key"] = value
+            self.assertEqual(vendor_keys.validate(data), 1)
+        for key in ("sn", "model", "mqtt_key"):
+            data = profile()
+            data["printers"][0][key] = ""
+            with self.assertRaisesRegex(ValueError, "This is not an ankerctl profile."):
+                vendor_keys.validate(data)
+        data = profile()
+        data["printers"][0]["p2p_key"] = 5
+        with self.assertRaisesRegex(ValueError, "This is not an ankerctl profile."):
+            vendor_keys.validate(data)
+
     def test_save_writes_private_file(self):
         self.assertIsNone(vendor_keys.save(profile(), self.path, False))
         self.assertEqual(json.loads(self.path.read_text()), profile())

@@ -17,6 +17,7 @@ from docker import setup_server as setup
 
 PROFILE = paths.ankerctl_profile()
 BROKER = paths.data_dir() / "broker.json"
+NO_CAMERA_KEY = local.NO_CAMERA_KEY
 
 
 def profile(fingerprint, wire):
@@ -58,7 +59,9 @@ def video(api, wire, account, printer, receive, active):
     if not ffmpeg:
         raise ValueError("Install FFmpeg to decode camera video.")
     user, key = account.get("user_id"), printer.get("p2p_key")
-    if not user or not key:
+    if not key:
+        raise ValueError(NO_CAMERA_KEY)
+    if not user:
         raise ValueError("Missing camera authorization in the M5 profile.")
 
     def send(command, **fields):

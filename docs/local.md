@@ -82,7 +82,10 @@ page (`/setup`). There are two ways.
 - **Import default.json.** Pick a profile you already have, for example from
   ankerctl on another computer. It must hold an account with a US or EU
   region and at least one printer with its keys. It is checked before it is
-  saved. Import never contacts the vendor.
+  saved. Import never contacts the vendor. A profile without a camera key
+  is accepted. File transfer and MQTT can still use it, and the camera says
+  the key is missing. A profile made from the printer's own file may lack
+  one ([why](firmware-and-wifi.md#printer-credentials-without-an-account)).
 
 The desktop app offers both. The container will offer import only. Its
 current setup server does not show this card.
