@@ -6,6 +6,8 @@
 //! Restart button. It never restarts on its own. Quitting stops the core.
 
 mod core;
+#[cfg(target_os = "macos")]
+mod dialogs;
 mod navigation;
 mod redact;
 #[cfg(test)]
@@ -20,7 +22,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewWindowBuilder};
 
 use crate::core::{Core, CorePaths, StartError};
@@ -204,6 +206,35 @@ fn allow_navigation(shell: &Shell, url: &Url) -> bool {
     }
 }
 
+/// Only downloads of the bundled page's or the core's own data, never a remote file.
+fn allow_download(shell: &Shell, url: &Url) -> bool {
+    let port = *shell.port.lock().unwrap();
+    navigation::decide(url, &shell.local, port) == Nav::Allow
+}
+
+/// Where a download goes. WebKit's handler numbers a taken name at its first dot
+/// ("Calibration 0-0 (1).1 M5.gcode"); undo that and number before the extension
+/// ("Calibration 0-0.1 M5 (1).gcode"). Never an existing file.
+fn download_path(proposed: &Path) -> PathBuf {
+    let (Some(dir), Some(name)) = (proposed.parent(), proposed.file_name().and_then(|n| n.to_str())) else {
+        return proposed.to_path_buf();
+    };
+    let mangled = regex::Regex::new(r"^([^.]*) \(\d+\)(\..*)$").unwrap();
+    let original = match mangled.captures(name) {
+        Some(c) if dir.join(format!("{}{}", &c[1], &c[2])).exists() => format!("{}{}", &c[1], &c[2]),
+        _ => name.to_string(),
+    };
+    let first = dir.join(&original);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match original.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), format!(".{ext}")),
+        _ => (original.clone(), String::new()),
+    };
+    (1..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap()
+}
+
 /// Opens an http(s) link in the default browser. Argument vector, no shell.
 fn open_external(url: &Url) {
     if !matches!(url.scheme(), "http" | "https") {
@@ -318,15 +349,30 @@ fn main() {
             });
             app.manage(shell.clone());
             let config = app.config().app.windows.iter().find(|w| w.label == MAIN).cloned();
-            let (nav, popup) = (shell.clone(), shell.clone());
-            WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
+            let (nav, popup, saver) = (shell.clone(), shell.clone(), shell.clone());
+            let window = WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
                 .on_navigation(move |url| allow_navigation(&nav, url))
                 // target="_blank" and window.open: never a new webview; web links go to the browser
                 .on_new_window(move |url, _features| {
                     allow_navigation(&popup, &url);
                     NewWindowResponse::Deny
                 })
+                // Download links (G-code, reports) from the dashboard itself go to ~/Downloads under
+                // their own name, numbered if taken. Without a handler WebKit cancels every download.
+                .on_download(move |_webview, event| match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        *destination = download_path(destination);
+                        allow_download(&saver, &url)
+                    }
+                    _ => true,
+                })
                 .build()?;
+            // confirm(), prompt() and alert() need a native answer, or confirm() is always false.
+            #[cfg(target_os = "macos")]
+            window.with_webview(|webview| {
+                let webview = unsafe { &*(webview.inner() as *const objc2_web_kit::WKWebView) };
+                dialogs::install(webview);
+            })?;
             launch(handle, shell);
             Ok(())
         })
@@ -350,6 +396,24 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use std::time::Instant;
+
+    #[test]
+    fn download_numbers_before_the_extension() {
+        let dir = std::env::temp_dir().join(format!("unanchored-dl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = "Calibration pa-line 0-0.1 M5.gcode";
+        assert_eq!(download_path(&dir.join(name)), dir.join(name));
+        std::fs::write(dir.join(name), "").unwrap();
+        let wry = dir.join("Calibration pa-line 0-0 (1).1 M5.gcode");
+        assert_eq!(download_path(&wry), dir.join("Calibration pa-line 0-0.1 M5 (1).gcode"));
+        std::fs::write(dir.join("Calibration pa-line 0-0.1 M5 (1).gcode"), "").unwrap();
+        assert_eq!(download_path(&wry), dir.join("Calibration pa-line 0-0.1 M5 (2).gcode"));
+        // A name that only looks numbered, with no original beside it, is kept.
+        assert_eq!(download_path(&dir.join("notes (3).txt")), dir.join("notes (3).txt"));
+        assert_eq!(download_path(&dir.join("README")), dir.join("README"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn data_folder_is_private_even_if_it_exists() {
