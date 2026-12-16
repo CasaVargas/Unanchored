@@ -27,3 +27,10 @@ docs/launch-post.md
 
 # Vendored protocol copy for apps
 bundle/
+
+# Desktop build outputs
+desktop/build/
+desktop/src-tauri/target/
+desktop/node_modules/
+desktop/src-tauri/gen/
+/dist/

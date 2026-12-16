@@ -9,6 +9,8 @@ it. Real reverse proxies (SWAG, Nginx Proxy Manager) have not been tried.
 Printer control has only been tested against the simulator. The
 [README](../README.md#what-works-today) lists what has run on real hardware.
 
+On a Mac, you may want [the macOS app](desktop.md) instead.
+
 ## What you need
 
 - The image `ghcr.io/casavargas/unanchored`. It is published only when the

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Empty on purpose: the Python runtime is a child process with its own signature.
+     Add an entitlement only after a hardened-runtime run proves it is needed, and say why here. -->
+<plist version="1.0">
+<dict/>
+</plist>

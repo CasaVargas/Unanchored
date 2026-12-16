@@ -102,6 +102,53 @@ class AppServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"<html", body)
 
+    def vendor_status(self):
+        status, body = self.ask("GET", "/api/vendor/status", headers={"X-Liberator": "setup"})
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def test_setup_state_desktop(self):
+        with mock.patch.dict(os.environ, {"UNANCHORED_DESKTOP": "1"}), mock.patch.object(slicer.sys, "platform", "darwin"):
+            self.assertEqual(self.vendor_status()["desktop"], "macos")
+        with mock.patch.dict(os.environ, {"UNANCHORED_DESKTOP": "1"}), mock.patch.object(slicer.sys, "platform", "linux"):
+            self.assertNotIn("desktop", self.vendor_status())
+        with mock.patch.dict(os.environ), mock.patch.object(slicer.sys, "platform", "darwin"):
+            os.environ.pop("UNANCHORED_DESKTOP", None)
+            self.assertNotIn("desktop", self.vendor_status())
+
+    def test_setup_page_has_local_network_copy(self):
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        self.assertIn("macOS asks to let Unanchored find devices on your local network. "
+                      "Choose Allow, or the connection check can't reach your printer.", page)
+        self.assertIn("No reply. If you chose Don't Allow, turn on Unanchored in System Settings, "
+                      "Privacy & Security, Local Network.", page)
+
+    def test_dashboard_links_to_printer_setup(self):
+        # The app window opens on the dashboard. Without this button the setup
+        # page, and with it vendor sign-in and key import, cannot be reached.
+        root = Path(slicer.__file__).parent.parent
+        page = (root / "Liberator.html").read_text(encoding="utf-8")
+        bar = page[page.index('<div id="printerBar">'):page.index('<div id="liveTools"')]
+        self.assertIn('<button id="printerSetup">Printer setup</button>', bar)
+        self.assertIn('$("printerSetup").onclick = () => { location.href = "/setup"; };', page)
+
+    def test_setup_page_links_back_only_at_setup(self):
+        # The Docker Desktop wizard serves this page at /, where a link to / goes nowhere.
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        header = page[page.index("<header>"):page.index("</header>")]
+        self.assertIn('<a id="dashboard" href="/" hidden>Dashboard</a>', header)
+        self.assertIn('$("dashboard").hidden = location.pathname !== "/setup";', page)
+
+    def test_setup_page_gates_hint_on_no_reply_flag(self):
+        page = (Path(slicer.__file__).parent.parent / "docker/setup.html").read_text(encoding="utf-8")
+        self.assertIn("noReply", page)
+        self.assertIn('desktop === "macos" && err.noReply', page)
+
+    def test_setup_check_bad_address_not_flagged(self):
+        status, body = self.ask("POST", "/api/check", json.dumps({"ip": "8.8.8.8"}), self.setup_headers())
+        self.assertEqual(status, 400)
+        self.assertNotIn("noReply", json.loads(body))
+
     def test_setup_listing_needs_header(self):
         self.assertEqual(self.ask("GET", "/api/printers")[0], 403)
         status, body = self.ask("GET", "/api/printers", headers={"X-Liberator": "setup"})

@@ -1,0 +1,23 @@
+# Build backends for the sdists in requirements-macos.txt (crcmod, tinyec,
+# cryptography). build_runtime.py installs these into each architecture's
+# interpreter with --require-hashes, builds the sdists with
+# --no-build-isolation, then uninstalls setuptools and maturin again.
+# cffi and pycparser are runtime dependencies too; their hashes match
+# requirements-macos.txt.
+#
+# Generated with:
+#   pip download --only-binary=:all: --no-deps --python-version 3.12 --implementation cp \
+#       --platform macosx_12_0_arm64 -d w-arm64 maturin==1.16.0 setuptools==84.2.1
+#   pip download --only-binary=:all: --no-deps --python-version 3.12 --implementation cp \
+#       --platform macosx_12_0_x86_64 -d w-x86_64 maturin==1.16.0 setuptools==84.2.1
+#   pip hash w-arm64/* w-x86_64/*
+cffi==2.1.1 \
+    --hash=sha256:c8c69575568085ba0b1b10c0249d779a214aea6f6522e949a0fc9fb0fcb449d0 \
+    --hash=sha256:f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf
+maturin==1.16.0 \
+    --hash=sha256:131fcc17ddb3ccc48aa183d2172ebf994c322b858e1b9694fb8744d783df66f6 \
+    --hash=sha256:2216d731c9324869d3bff72c0c73009bb6e640b3fa7d340174ae70dc874d1d9f
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

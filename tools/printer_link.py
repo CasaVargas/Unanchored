@@ -53,7 +53,9 @@ def run_session(db, pid, code=None, *, start=False):
         raise ValueError("Prepare the LAN environment in docs/local.md first.")
     ip, fingerprint = target(db, pid)
     with tempfile.TemporaryDirectory() as tmp:
-        cmd = [python, Path(__file__).resolve(), ip, fingerprint]
+        # Bundled: no bytecode, no environment, no user site, so nothing is written into the app.
+        flags = ["-B", "-E", "-s"] if python == Path(sys.executable) and paths.bundled() else []
+        cmd = [python, *flags, Path(__file__).resolve(), ip, fingerprint]
         if code is not None:
             path = Path(tmp) / "Liberator.gcode"
             path.write_bytes(code)

@@ -299,6 +299,15 @@ class LanStateTests(unittest.TestCase):
         server.serve_forever = lambda: served.append(True)
         return server, served
 
+    def test_open_bind_does_no_name_lookup(self):
+        # http.server looks up the bind address's host name, which takes minutes
+        # on CI's macOS runners for 0.0.0.0. The app server must not.
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("getfqdn called")):
+            server, _ = self.build("0.0.0.0")
+        self.addCleanup(server.server_close)
+        self.assertEqual(server.server_name, "0.0.0.0")
+        self.assertGreater(server.server_port, 0)
+
     def test_run_refuses_open_bind_without_lan(self):
         server, served = self.build("0.0.0.0")
         ready = []

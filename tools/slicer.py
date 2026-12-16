@@ -11,6 +11,7 @@ from pathlib import Path
 import json
 import time
 import secrets
+import socketserver
 if __package__:
     from . import printer_link as link
 else:
@@ -197,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/vendor/status":
             status = {"available": True, "login": bool(getattr(self.server, "allow_vendor_login", False)),
                       "exists": paths.ankerctl_profile().is_file()}
+            if os.environ.get("UNANCHORED_DESKTOP") == "1" and sys.platform == "darwin":
+                status["desktop"] = "macos"       # the Mac app asks for Local Network access
             self.send(200, json.dumps(status).encode(), "application/json")
         else:
             listing = {"printers": self.server.registry.listing()}
@@ -847,9 +850,21 @@ class Handler(BaseHTTPRequestHandler):
             lock.release()
 
 
+class Server(ThreadingHTTPServer):
+    """ThreadingHTTPServer without the host name lookup in server_bind.
+
+    http.server calls socket.getfqdn on the bind address only to fill
+    server_name, which nothing here reads. For 0.0.0.0 that lookup can hang for
+    minutes on a Mac whose host name does not resolve, such as a CI runner."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def build(bind="127.0.0.1", port=4472):
     """The app server with its state. Starts no broker and loads no protocol: run() does that."""
-    server = ThreadingHTTPServer((bind, port), Handler)
+    server = Server((bind, port), Handler)
     server.hosts = {f"127.0.0.1:{server.server_port}"}
     server.setup_routes = True
     server.allow_vendor_login = True
