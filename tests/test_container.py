@@ -160,17 +160,20 @@ class Workflow(TestCase):
         text = WORKFLOW.read_text()
         self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
         found = jobs()
-        login = [name for name, body in found.items() if "ghcr.io" in body and "login-action" in body]
-        self.assertEqual(len(login), 1)
-        body = found[login[0]]
-        self.assertRegex(body, r"(?m)^    if: .*refs/tags/v")
-        self.assertRegex(body, r"(?m)^    needs: build$")
-        self.assertIn("packages: write", body)
+        login = sorted(name for name, body in found.items() if "ghcr.io" in body and "login-action" in body)
+        self.assertEqual(login, ["manifest", "publish"])      # per-arch push, then the multi-arch join
+        self.assertRegex(found["publish"], r"(?m)^    needs: build$")
+        self.assertRegex(found["manifest"], r"(?m)^    needs: publish$")
+        for name in login:
+            body = found[name]
+            self.assertRegex(body, r"(?m)^    if: .*refs/tags/v")
+            self.assertIn("packages: write", body)
+            self.assertIn("ghcr.io/casavargas/unanchored", body)
         for name, other in found.items():
-            if name != login[0]:
+            if name not in login:
                 self.assertNotIn("packages: write", other)
+                self.assertNotIn("docker push", other)
                 self.assertNotRegex(other, r"(?m)^\s+push: true")
-        self.assertIn("ghcr.io/casavargas/unanchored", body)
 
     def test_workflow_triggers(self):
         text = WORKFLOW.read_text()
@@ -184,10 +187,18 @@ class Workflow(TestCase):
         text = WORKFLOW.read_text()
         for needed in ("/health", "access-token", "--read-only", "--tmpfs /tmp", "--cap-drop=ALL",
                        "--security-opt=no-new-privileges", "UNANCHORED_HOSTS=localhost",
-                       "linux/amd64,linux/arm64", "file: docker/Dockerfile.server", "::add-mask::",
+                       "file: docker/Dockerfile.server", "::add-mask::",
                        "X-Liberator: signin", "Origin: http://localhost:4472", '"protocol"',
                        "hashFiles('sources.lock.json')", "preserve.py verify data/ci-snapshot",
                        "vendor_protocol.py verify --folder bundle/ankerctl"):
+            self.assertIn(needed, text)
+
+    def test_workflow_builds_each_arch_natively(self):
+        text = WORKFLOW.read_text()
+        self.assertNotIn("setup-qemu-action", text)          # its binfmt image comes from Docker Hub
+        for needed in ("runner: ubuntu-24.04\n", "runner: ubuntu-24.04-arm", "platforms: linux/${{ matrix.arch }}",
+                       "Check the image architecture",
+                       'imagetools create -t "$IMAGE:$v" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"'):
             self.assertIn(needed, text)
 
 
