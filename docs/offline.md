@@ -17,6 +17,26 @@ Review the pinned [broker selection](https://github.com/Django1982/ankermake-m5-
 and [freshness rule](https://github.com/Django1982/ankermake-m5-protocol/blob/cc800e28e151cde71f13fd66c5be525b52310fa0/web/octoprint.py).
 The offline restore test verified Git objects. It cannot establish printer behavior.
 
+## Before you block the internet
+
+These are [M5-Open](firmware-and-wifi.md#sources) findings, from static
+analysis on one printer. Unanchored has not tested them.
+
+- **Time.** No vendor web call is needed to boot or print. The one outside
+  need is the clock, which the printer sets from public NTP pools such as
+  `pool.ntp.org`. With the internet blocked, offer an NTP server on the LAN.
+  Most routers can.
+- **Broker certificate.** The printer does not check the MQTT broker's TLS
+  certificate. A local broker with its own certificate on port 8789 is
+  accepted once the vendor broker name points to it.
+- **Vendor hosts.** To block the vendor at your router or DNS, M5-Open lists
+  the MQTT hosts (`make-mqtt.ankermake.com`, `make-mqtt-us.ankermake.com`,
+  `make-mqtt-eu.ankermake.com`), the web hosts (`make-app.ankermake.com`,
+  `make-app-us.ankermake.com`, `make-app-eu.ankermake.com`) and eight PPPP
+  relays (`p2p-mk-lon`, `-par`, `-fra`, `-va`, `-or`, `-sg`, `-tok`, `-syd`,
+  all under `.eufylife.com`). LAN printing and the camera over PPPP do not
+  use the relays.
+
 ## Run one printer at a time
 
 1. Record model and firmware locally. Back up ankerctl settings privately before

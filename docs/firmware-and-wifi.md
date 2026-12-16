@@ -66,15 +66,18 @@ made inside the vendor app. The hub endpoint above is the one to use.
 
 ### Installing a saved package offline
 
-There is no confirmed way yet. What M5-Open reports:
+There is no confirmed way yet to install a saved vendor package. What
+M5-Open reports as of v0.3.0 (December 2026):
 
 - With root, an update script on the printer installs a local package into
-  the spare slot. Getting root needs a soldered serial connection, so it is
-  not an owner-friendly path and is outside Unanchored's scope.
-- Static analysis found a built-in USB "factory mode" update path in the
-  printer software. It has not been tried on hardware yet. If it works, an
-  owner could install a saved genuine package from a USB drive with no
-  soldering.
+  the spare slot.
+- The built-in USB "factory mode" update path works on hardware. M5-Open uses
+  it to install its own small open-source package from a USB drive, with no
+  soldering and no computer tools. The package goes into the spare slot,
+  leaves the stock slot unchanged, and gives root over Wi-Fi. One command
+  returns the printer to stock. Tested on the author's printer only.
+- Nobody has reported installing a genuine, vendor-signed update package
+  through factory mode yet. That is the step that would matter for owners.
 
 Flashing changed firmware is [out of scope](pain-points.md#out-of-scope).
 Whether Unanchored should document installing a saved, unchanged, vendor-signed
@@ -91,6 +94,25 @@ package is an open question until the USB path is confirmed.
 4. Save your own printer's update package while the servers answer. A tool for
    this is planned, see [update package capture](ota-capture.md). Until then,
    M5-Open's notes describe the request.
+
+## Printer credentials without an account
+
+Unanchored reads the printer's identity and key from an ankerctl
+`default.json`, which today comes from a vendor login. After the servers are
+gone, an owner who loses that file, or buys a used printer, cannot make a new
+one that way.
+
+[M5-Open](#sources) reports that the printer keeps the same values itself, in
+a plain text file of `KEY=VALUE` lines on the Linux board
+(`/usr/config/param_dir/nvs_app`). It holds the PPPP device ID (`P2PDid`),
+the MQTT key (`AesKey`) and an account name that ends in the serial number
+(`MqttAccount`). M5-Open's `export_nvs_creds.py` turns that file into an
+offline `default.json`.
+
+- Reading the file needs root, so it depends on the factory-mode method above.
+- Unanchored has no importer for it yet, and none of this is tested here.
+- The file is as secret as `default.json`. Never commit or share it.
+- The values change on a factory reset, so this does not undo one.
 
 ## Wi-Fi setup for a new or reset printer
 
@@ -168,9 +190,11 @@ this path does not apply to it.
 - [OpenPolyPrint](https://github.com/OishiiCha/OpenPolyPrint), read at
   `343a409`: `planning/apk-decompilation-findings.md` and `tools/ble_probe/`.
   No license is published, so Unanchored cites its findings and copies no code.
-- [M5-Open](https://github.com/M5-Open/M5-Open), read at `1c5eb32`:
-  `docs/project-history.md` and `docs/findings/`. Code GPL-3.0, documents
-  CC-BY-SA-4.0.
+- [M5-Open](https://gitlab.com/M5-Open/m5-open) by M5-Open-Admin, read at
+  `516d336` (v0.3.0): `docs/project-history.md`, `docs/findings/`,
+  `docs/solder-free-usb-root.md`, `docs/cloud-shutdown-survival-kit.md` and
+  `tools/local-broker/`. Earlier read at `1c5eb32` on GitHub. Code GPL-3.0,
+  documents CC-BY-SA-4.0. Unanchored cites its findings and copies no code.
 - [foofoodog/ankerprint](https://github.com/foofoodog/ankerprint), read at
   `4836624`: `core/ble.py`.
 - [Django1982/ankermake-m5-protocol](https://github.com/Django1982/ankermake-m5-protocol)
