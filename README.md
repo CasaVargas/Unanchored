@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/icon-orange-256.png" width="120" height="120" alt="Unanchored icon: an inverted anchor drawn as a printer nozzle over three printed layers"></p>
+
 # Unanchored
 
 **Keep your AnkerMake M5 printing after the cloud is gone.**
