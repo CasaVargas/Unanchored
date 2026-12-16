@@ -128,7 +128,7 @@ class AppServer(unittest.TestCase):
         # page, and with it vendor sign-in and key import, cannot be reached.
         root = Path(slicer.__file__).parent.parent
         page = (root / "Liberator.html").read_text(encoding="utf-8")
-        bar = page[page.index('<div id="printerBar">'):page.index('<div id="liveTools"')]
+        bar = page[page.index('<div id="printerBar" data-page="settings">'):page.index('<div id="liveTools"')]
         self.assertIn('<button id="printerSetup">Printer setup</button>', bar)
         self.assertIn('$("printerSetup").onclick = () => { location.href = "/setup"; };', page)
 

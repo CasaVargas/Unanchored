@@ -229,5 +229,38 @@ class Server(unittest.TestCase):
         self.assertGreaterEqual(len(self.key), 32)
 
 
+class PrintPage(Server):
+    """The Print page adds dropped files and makes one library file the current job."""
+    def test_dropped_file_needs_the_page_not_the_key(self):
+        body, kind = form({"file": ("Dropped.gcode", GCODE)})
+        page = {"Origin": "http://" + self.host, "X-Liberator": "slice", "Content-Type": kind}
+        self.assertEqual(self.call("POST", "/library/add", body, page)[0], 201)
+        self.assertTrue((self.folder / "Dropped.gcode").is_file())
+        for headers in ({"Content-Type": kind}, {**page, "Origin": "http://evil.example"},
+                        {**page, "X-Liberator": "setup"}):
+            self.assertEqual(self.call("POST", "/library/add", body, headers)[0], 403)
+
+    def test_job_needs_a_checked_file_and_an_idle_printer(self):
+        self.assertEqual(self.upload({"file": ("Cube.gcode", GCODE)})[0], 201)
+        status, body = self.dashboard(action="job", name="Cube.gcode")
+        self.assertEqual(status, 200, body)
+        got = json.loads(body)
+        self.assertEqual(got["name"], "Cube.gcode")
+        self.assertEqual(self.server.job, (got["token"], GCODE))
+        self.server.job = None
+        status, body = self.dashboard(action="job", name="Missing.gcode")
+        self.assertNotEqual(status, 200)
+        self.assertIn(b"no longer in the file library", body)
+        self.assertIsNone(self.server.job)
+        hot = GCODE.replace(b"M104 S200", b"M104 S400")
+        self.assertEqual(self.upload({"file": ("Hot.gcode", hot)})[0], 201)
+        status, body = self.dashboard(action="job", name="Hot.gcode")
+        self.assertIn(b"did not pass the G-code check", body)
+        self.server.tracker = type("T", (), {"current": lambda self: {"name": "x"}})()
+        status, body = self.dashboard(action="job", name="Cube.gcode")
+        self.assertIn(b"already running", body)
+        self.assertIsNone(self.server.job)
+
+
 if __name__ == "__main__":
     unittest.main()

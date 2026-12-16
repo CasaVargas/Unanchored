@@ -51,8 +51,8 @@ It does three jobs:
 
 | | |
 |---|---|
-| ![The Files page: a sliced model drawn on an M5 bed, with a layer slider](docs/img/viewer-dark.png) | ![The Move and heat page: temperature, fan, jog, bed levelling and the guarded console](docs/img/control-dark.png) |
-| The G-code viewer and file library. It opens from disk with no server. | Move and heat, with the guarded console. Simulation only so far. |
+| ![The Library page: a sliced model drawn on an M5 bed, with a layer slider](docs/img/viewer-dark.png) | ![The Tinker page: temperature, fan, jog, bed levelling and the guarded console](docs/img/control-dark.png) |
+| The G-code viewer and file library. It opens from disk with no server. | Tinker, with the guarded console. Simulation only so far. |
 
 Both from the same simulated lab setup.
 
@@ -371,6 +371,13 @@ default.json, and keeps the old file as a backup. See
 - The direct LAN session and slicer do not need an account.
 
 ### Send a job
+
+The quick way: on the **Print** page, press **Print** next to a file in your
+library and confirm **Bed is clear, start print**. Unanchored makes that file
+the job, opens a LAN session and asks the M5 to start, in one go. Only files
+that passed the G-code check can be printed this way. Stay with the machine.
+
+The step-by-step way, from the Library and Settings pages:
 
 1. Select the M5 and click **Connect**. This verifies identity, establishes
    a short session and closes it. The printer's idle state is unknown.
