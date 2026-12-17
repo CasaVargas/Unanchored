@@ -1055,7 +1055,7 @@
             <img hidden id="videoFrame" alt="Live M5 camera">
           </div>
           <div id="cameraOff" data-page="print">
-            <p>The camera is off.</p>
+            <p id="cameraOffNote" role="status">The camera is off.</p>
             <button id="cameraOn">Open camera</button>
           </div>
           <div id="feedBox" hidden data-page="print">
@@ -2367,7 +2367,9 @@
           $("videoFrame").hidden = true;
           $("videoFrame").removeAttribute("src");
           $("videoState").textContent = message;
-          $("cameraBox").hidden = !message;
+          // A failed camera goes back to the placeholder, with the reason and Open camera to try again.
+          $("cameraBox").hidden = true;
+          $("cameraOffNote").textContent = message ? "The camera stopped: " + message : "The camera is off.";
         } else {
           feed = null;
           feedProblem = message;
@@ -2377,7 +2379,8 @@
           $("feedBox").hidden = !message;
           $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = true;
         }
-        if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
+        // A failed camera is closed on the server too, so Open camera can start a fresh one.
+        if (!message || camera) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
       }
       function openLive(camera) {
@@ -2386,6 +2389,7 @@
         if (camera) {
           video = session;
           $("cameraBox").hidden = false;
+          $("cameraOffNote").textContent = "The camera is off.";
           $("videoState").textContent = "Connecting…";
         } else {
           feed = session;
