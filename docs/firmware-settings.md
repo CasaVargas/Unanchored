@@ -12,6 +12,9 @@ A real M5 cuts its replies to 32 bytes over the local broker. `M503` and
 `M851` end before the values. So the panel cannot show the printer's
 current settings, and it does not try.
 
+On a printer the owner rooted, the **Read from printer** panel next to this
+one reads the whole reply over SSH instead. See [Rooted M5](rooted-host.md).
+
 Every value sent is one you typed. No value is ever taken from a printer
 reply. The panel shows only what was sent and answered in this session.
 

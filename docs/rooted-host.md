@@ -1,7 +1,8 @@
 # Rooted M5: reading the printer directly
 
-Status: **spec only. Nothing is built.** One manual test on a real M5 is
-recorded under [What was tried](#what-was-tried).
+Status: **Phase 1 is built** (`tools/rooted.py`, the **Read from printer**
+panel on the Settings page). It has been run by hand on one M5, see
+[What was tried](#what-was-tried). Phase 2 is research only.
 
 This is an optional mode for owners who have already rooted their M5 with
 [M5-Open](https://gitlab.com/M5-Open/m5-open)'s USB factory-mode package.
@@ -60,6 +61,10 @@ Findings:
   poll.
 - The screen froze for the few seconds the app was stopped, then carried on.
   The app's state afterwards was `S (sleeping)`, the same as before.
+- Later the same day the camera and Connect failed: nothing listened on UDP
+  32108. A printer reboot brought the service back. Repeating the paused read
+  twice after the reboot did not stop it again, so the cause is unknown. If it
+  recurs, check `/proc/net/udp` for port `7D6C`.
 
 ## Phase 1: read-only snapshot
 
@@ -72,7 +77,8 @@ results:
 - the settings panel filled with the real values (probe Z offset, linear
   advance, speeds, accelerations, PID, currents);
 - a mesh view of the 7×7 grid;
-- the raw `M503` text, saved to the file library as a dated settings backup.
+- the raw reply, saved on this computer as
+  `rooted/settings-<UTC date and time>.txt` in Unanchored's data folder.
 
 **Commands sent:** `M503`, `M114`, `M105`, `M420 V`. Nothing else. The list is
 fixed in code, not typed by the user.
@@ -96,10 +102,33 @@ Otherwise the button is disabled and says why.
 Never `stty`, `microcom` or anything that changes the port settings: the app
 relies on them.
 
-**Transport:** SSH with a key that Unanchored generates and keeps in its data
-folder. Wi-Fi adb on port 5555 has no authentication, so Phase 1 will not use
-it. Setup asks the owner to install the key and then turns 5555 off with
-M5-Open's `disable_wifi_adb` flag.
+**Transport:** SSH with a key kept in Unanchored's data folder, as
+`rooted/id_ed25519` and `rooted/known_hosts`. `ssh` runs with `BatchMode` and
+`StrictHostKeyChecking=yes`, so an unknown or changed host key is refused.
+Wi-Fi adb on port 5555 has no authentication, so Unanchored never uses it.
+The panel appears only when both files exist and `known_hosts` has the
+printer's address.
+
+### Setting up a printer
+
+The stock root file system has **no SSH server** (no Dropbear, no `sshd`,
+not even `nc`). The owner supplies one. What was done on the test printer:
+
+1. Build a static Dropbear for MIPS32r2 little-endian soft-float with the
+   same musl cross compiler M5-Open uses, with password login compiled out
+   (`DROPBEAR_SVR_PASSWORD_AUTH 0`). Pass `AR` and `RANLIB` for the cross
+   compiler, or the link fails to find `libtomcrypt.a`. Version 2025.88, 525 KB.
+2. Over adb, copy it to `/usr/data/m5open/dropbearmulti`, make a host key with
+   `dropbearmulti dropbearkey -t ed25519`, and put the public half of
+   `rooted/id_ed25519` in `/usr/data/m5open/keys/authorized_keys`.
+3. Start it from `/usr/data/m5open/autorun.sh`, which M5-Open's init hook runs
+   at boot: `dropbearmulti dropbear -r <host key> -D /usr/data/m5open/keys -j -k -p 22`.
+4. Connect once by hand so `known_hosts` records the host key.
+5. After a reboot shows SSH comes back, create `/usr/data/m5open/disable_wifi_adb`
+   to close port 5555. Not before: without either, the only way back in is the
+   USB factory path, which would write the stock slot.
+
+Unanchored does not do these steps for the owner.
 
 **What Phase 1 does not do:** send moves, heat, saves or any typed line;
 replace the MQTT path for anything; run during a print.
@@ -127,8 +156,6 @@ Phase 2 waits until Phase 1 has been used on real printers.
 
 ## Open questions
 
-- Is Dropbear present on the stock root file system, or must the owner supply
-  it? M5-Open names it only as an `autorun.sh` example.
 - Does `M420 V` print the mesh in a better form than `M503`?
 - Is the `maker_app_sample` name stable across firmware versions?
 - Is a stop of a few seconds ever unsafe while idle, for example with a

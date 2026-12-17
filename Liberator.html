@@ -1159,6 +1159,19 @@
             <p id="setState" class="mini"></p>
             <p id="setNote" class="mini" role="status"></p>
           </div>
+          <div id="rootBox" hidden data-page="settings">
+            <div class="row"><h3>Read from printer</h3><span class="tag">Rooted M5</span></div>
+            <p class="mini">Reads the printer's real settings and bed mesh straight from its motion board. Only while it is idle with both heaters off. The printer's screen pauses for about four seconds. Nothing is changed.</p>
+            <div class="group"><button id="rootRead" class="primary">Read from printer</button></div>
+            <p id="rootNote" class="mini" role="status"></p>
+            <div id="rootResult" hidden>
+              <table id="rootTable" class="mini" style="border-collapse:collapse;margin:8px 0"></table>
+              <h3 style="margin-top:12px">Bed mesh</h3>
+              <p id="rootMeshNote" class="mini"></p>
+              <div id="rootMesh" style="display:grid;gap:3px;max-width:420px;margin:6px 0"></div>
+              <details><summary class="mini">Raw reply</summary><pre id="rootRaw" class="mini" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre></details>
+            </div>
+          </div>
           <div id="filesBox" hidden data-page="library">
             <div class="row"><h3>Files on the printer</h3></div>
             <div class="group">
@@ -2375,7 +2388,7 @@
           renderJob();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = $("rootBox").hidden = true;
         }
         if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
@@ -2424,7 +2437,7 @@
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
               if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status", refresh:true}); }
               if ($("filesBox").hidden && data.status === "Subscribed") { $("filesBox").hidden = false; filesRun({action:"status"}); }
-              if ($("setBox").hidden && data.status === "Subscribed") { $("setBox").hidden = false; setRun({action:"status"}); }
+              if ($("setBox").hidden && data.status === "Subscribed") { $("setBox").hidden = false; setRun({action:"status"}); rootStatus(); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -2517,6 +2530,54 @@
         $("setState").textContent = (sent.length ? "Sent this session: " + sent.join(" · ") + "." : "Nothing sent this session.") +
           (state.unsaved ? " Not saved." : "");
       }
+      let rootBusy = false;
+      async function rootStatus() {
+        if (!feed) return;
+        try { $("rootBox").hidden = !(await printerAPI("rooted", {id:feed.id, action:"status"})).ready; }
+        catch (e) { $("rootBox").hidden = true; }
+      }
+      function rootRender(data) {
+        const s = data.summary, f = (v, d = 2) => { if (v == null) return "–"; const t = (+v).toFixed(d); return t.includes(".") ? t.replace(/\.?0+$/, "") : t; };
+        const rows = [["Probe Z offset", f(s.probe_z) + " mm"], ["Linear advance K", f(s.advance_k, 3)],
+          ["Max speed X / Y", f(s.max_speed_x, 0) + " / " + f(s.max_speed_y, 0) + " mm/s"],
+          ["Max acceleration X / Y", f(s.max_accel_x, 0) + " / " + f(s.max_accel_y, 0) + " mm/s²"],
+          ["Print acceleration", f(s.accel_print, 0) + " mm/s²"], ["E steps per mm", f(s.steps_e)],
+          ["Nozzle PID", s.pid_nozzle.map(v => f(v)).join(" / ")], ["Bed PID", s.pid_bed.map(v => f(v)).join(" / ")],
+          ["Motor current X / Y / E", f(s.current_x, 0) + " / " + f(s.current_y, 0) + " / " + f(s.current_e, 0) + " mA"]];
+        const table = $("rootTable"); table.replaceChildren();
+        for (const [k, v] of rows) {
+          const tr = table.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v;
+          tr.cells[0].style.paddingRight = "16px"; tr.cells[1].style.fontVariantNumeric = "tabular-nums";
+        }
+        const mesh = data.mesh || [], flat = mesh.flat().filter(v => v != null), box = $("rootMesh");
+        box.replaceChildren();
+        if (flat.length) {
+          const lo = Math.min(...flat), hi = Math.max(...flat), span = Math.max(Math.abs(lo), Math.abs(hi), 0.01);
+          box.style.gridTemplateColumns = "repeat(" + mesh[0].length + ", 1fr)";
+          for (const row of [...mesh].reverse()) for (const v of row) {     // back of the bed at the top
+            const cell = document.createElement("div");
+            cell.textContent = v == null ? "" : (v > 0 ? "+" : "") + v.toFixed(2);
+            const a = v == null ? 0 : Math.min(Math.abs(v) / span, 1);
+            cell.style.cssText = "padding:6px 0;text-align:center;border-radius:4px;font-size:12px;font-variant-numeric:tabular-nums;background:" +
+              (v == null ? "transparent" : (v >= 0 ? "rgba(232,110,44," : "rgba(60,140,220,") + (0.15 + 0.6 * a).toFixed(2) + ")");
+            box.appendChild(cell);
+          }
+          $("rootMeshNote").textContent = mesh.length + " × " + mesh[0].length + " points, front of the bed at the bottom. Range " +
+            lo.toFixed(2) + " to " + hi.toFixed(2) + " mm (" + (hi - lo).toFixed(2) + " mm).";
+        } else $("rootMeshNote").textContent = "No mesh in the reply.";
+        $("rootRaw").textContent = data.raw;
+        $("rootResult").hidden = false;
+      }
+      $("rootRead").onclick = async () => {
+        if (!feed || rootBusy) return;
+        rootBusy = true; $("rootRead").disabled = true; $("rootNote").textContent = "Reading…";
+        try {
+          const data = await printerAPI("rooted", {id:feed.id, action:"read"});
+          rootRender(data);
+          $("rootNote").textContent = "Read just now. A copy is saved on this computer as " + data.saved + ".";
+        } catch (e) { $("rootNote").textContent = e.message; }
+        finally { rootBusy = false; $("rootRead").disabled = false; }
+      };
       async function setRun(body) {
         if (!feed || setBusy) return;
         setBusy = true;

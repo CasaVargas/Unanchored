@@ -277,7 +277,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 |---|---|
 | [Pain points](docs/pain-points.md) | What M5 and M5C owners run into, what Unanchored covers and what is still open |
 | [Printer management research](docs/research-printer-management.md) | What a stock printer accepts over the LAN, firmware command support, risks and the roadmap. Research only, nothing built yet |
-| [Rooted M5](docs/rooted-host.md) | Spec only: full replies read straight from the motion board on a printer the owner rooted with M5-Open. Read-only first, no flashing |
+| [Rooted M5](docs/rooted-host.md) | Read real settings and the bed mesh straight from the motion board on a printer the owner rooted with M5-Open. Read-only, no flashing. Run on one M5 |
 | [Firmware settings](docs/firmware-settings.md) | Single-value changes to probe Z offset, linear advance and X/Y limits, with a guarded save and a local log. No reading. Simulator only so far |
 | [Files on the printer](docs/printer-files.md) | Listing onboard and USB files and starting one with a typed confirmation. Simulator only so far |
 | [Design](docs/design.md) | How the dashboard should look: dark and light colours, layout and which panel lives on which page |

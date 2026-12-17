@@ -17,7 +17,7 @@ if __package__:
 else:
     import printer_link as link
 from docker import setup_server
-from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
+from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, rooted, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
@@ -470,7 +470,8 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         pass
         elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                           "/printer/tuning", "/printer/levelling", "/printer/files", "/printer/settings"):
+                           "/printer/tuning", "/printer/levelling", "/printer/files", "/printer/settings",
+                           "/printer/rooted"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -489,7 +490,16 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("action") not in ("status", "presets", "save-preset", "delete-preset")
                     and leveller[1].running(state["values"])):
                 raise motion.Refused("Levelling is running. Nothing was sent.")
-            if self.path == "/printer/levelling":
+            if self.path == "/printer/rooted":
+                if body.get("action") == "status":
+                    result = {"ready": rooted.ready(target[0])}
+                elif body.get("action") == "read":
+                    if leveller[1].running(state["values"]):
+                        raise rooted.Refused("Levelling is running. Nothing was sent.")
+                    result = rooted.read(target[0], state["values"])
+                else:
+                    raise ValueError("Unknown rooted action.")
+            elif self.path == "/printer/levelling":
                 result = leveller[1].run(body.get("action"), state["values"], printing, body.get("confirm"))
             elif self.path == "/printer/settings":
                 editor = getattr(self.server, "settings", None)
@@ -832,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/rooted", "/printer/profiles", "/printer/calibration",
                            "/printer/history", "/printer/notify", "/printer/timelapse",
                            "/printer/spools", "/printer/plan", "/printer/homeassistant")
         lock = threading.Lock() if self.path in independent else BUSY
