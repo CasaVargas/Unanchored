@@ -52,6 +52,17 @@ Before sending, run the [G-code check](#check-a-file-before-sending). It catches
 the most common wrong-profile mistakes: an M5 file on an M5C, temperatures the
 firmware refuses, and a missing `M4899 T3`.
 
+**`M4899` in files sent over the LAN.** M5-Open's print bridge
+removes every `M4899` and `M73` line before it sends a file over PPPP. Their
+notes say these lines made the firmware end a LAN print in about five seconds,
+before heating or homing, and that removing them fixed it on firmware V3.3.20.
+The same change also rewrote the file header, so it is not yet clear which
+part fixed it. On one real M5 (V3.3.20) an OrcaSlicer file with `M4899 T3`,
+sent and started the way Unanchored does, printed to the end. See the
+[hardware test](#hardware-test-m4899-at-print-start). Keep `M4899 T3`. If a LAN
+print still ends a few seconds after it starts, the file header is the next
+thing to suspect.
+
 ## Calibrate in this order
 
 Calibrate per filament and save the result in a filament preset. OrcaSlicer's
@@ -143,11 +154,69 @@ model, or a temperature above the firmware limit. Warnings cover a missing
 `M4899 T3`, `M593`, a non-Marlin flavor and extrusion before heating. Arcs are
 checked at their end points only.
 
+## Hardware test: M4899 at print start
+
+Settles the open question above. Needs a real M5 on firmware V3.3.20, someone
+at the printer, a clear bed, filament loaded and a hand near the power switch.
+Use one small part, such as a 20 × 20 mm square two layers tall, sliced once
+in OrcaSlicer with its built-in M5 profile. Send each file the way Unanchored
+sends prints over the LAN (PPPP upload, then start). Start each run with the
+printer idle and cold.
+
+Make three copies of the same file:
+
+- **A, as sliced.** Unchanged. It contains `M4899 T3`.
+- **B, no M4899.** A with only the `M4899` lines removed.
+- **C, clean header, M4899 kept.** A with `;FLAVOR:Marlin` and a whole-number
+  `;TIME:` line added at the top, and OrcaSlicer's thumbnail, header and
+  config blocks removed. `M4899 T3` stays.
+
+For each run, write down:
+
+1. Whether the printer heats, homes and lays down a first layer.
+2. If it ends early, how many seconds after the start.
+3. The print state values it reports (notice 1000). One firmware analysis
+   expects 8 (print heating) right after the start.
+4. What the touchscreen says at the end.
+
+Stop the print with the printer's own screen once the first layer is down.
+Turn the printer off and on between runs, because the motion mode set by
+`M4899 T3` lasts until the next boot.
+
+What the results mean:
+
+- **A prints.** The report does not apply to this path. Keep the warning.
+- **A ends early, B prints, C ends early.** `M4899` is the cause. Change the
+  G-code check to warn about `M4899` in LAN prints, and find another way to set
+  the motion mode, such as sending `M4899 T3` over MQTT before the start.
+- **A ends early, C prints.** The header is the cause. Clean the header before
+  a LAN send and keep `M4899 T3`.
+- **A and B both end early.** Something else is wrong. Report it with the
+  notes above.
+
+### Result on one M5, 2026-12-18
+
+Firmware V3.3.20, rooted with M5-Open but running the stock printer program,
+on Unanchored's local broker. OrcaSlicer 2.5.4 CLI, stock "Anker M5 0.4
+nozzle", "0.20mm Standard @Anker" and "Generic PLA @Anker" profiles, High Temp
+Plate. A 20 × 20 × 0.4 mm square. The CLI writes no thumbnail block.
+
+**File A printed to the end.** It was sent once with `tools/printer_link.py
+--confirmed-start`. Print state went 8 (print heating) in the same second the
+start was acknowledged, stayed 8 for 159 s while the bed heated, then 1
+(printing), then 4 at the end, 6 min 11 s after the send. The square came out
+on the bed. B and C were not needed. This path does not reproduce M5-Open's
+report, so the G-code check keeps its warning.
+
 ## Sources
 
 - eufyMake support: [first layer not sticking](https://service.eufymake.com/article-description/How-to-Fix-the-Initial-Layer-Is-Not-Sticky-Issue),
   [clogged extruder](https://service.eufymake.com/article-description/How-to-Fix-a-Clogged-Extruder),
   [common M5C issues](https://service.eufymake.com/article-description/Collective-Solutions-to-Solve-Common-M5C-Printer-Issues)
+- [M5-Open](https://gitlab.com/M5-Open/m5-open) at `49a57dd`:
+  `docs/local-printing.md` and `_sanitize_m5_gcode` in
+  `tools/orca-plugin/m5open_orca_plugin.py` (GPL-3.0). Findings cited, no
+  code copied.
 - [OrcaSlicer Anker profiles](https://github.com/SoftFever/OrcaSlicer/tree/main/resources/profiles/Anker) (AGPL-3.0), read at `44305b1`
 - [Ankermgmt PrusaSlicer community profiles](https://github.com/Ankermgmt/prusaslicer-ankermake-ce-profiles) (AGPL-3.0), including their z-lift note
 - Cura `resources/definitions/ankermake_m5*.def.json` (LGPL-3.0), read at `a1f991b`, and

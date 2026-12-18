@@ -81,8 +81,10 @@ class Readings:
                     changes["nozzle_target_c" if cmd == 1003 else "bed_target_c"] = goal / 100
             elif cmd in (1000, 1001):
                 if cmd == 1000 and type(event.get("value")) is int:
-                    changes["print_state"] = {1: "printing", 2: "paused", 3: "printing",
-                                              0: "ended"}.get(event["value"], "unknown")
+                    # One M5 sent 8 while heating for a print, then 1, then 4 when done.
+                    # 3 is stopped in one firmware analysis. History tells finished from stopped.
+                    changes["print_state"] = {1: "printing", 2: "paused", 8: "heating", 0: "ended",
+                                              3: "ended", 4: "ended"}.get(event["value"], "unknown")
                 value = event.get("progress")
                 if type(value) in (int, float) and 0 <= value <= self.scale:
                     changes["reported_progress_pct"] = round(100 * value / self.scale, 2)

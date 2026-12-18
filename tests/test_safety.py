@@ -146,6 +146,7 @@ class Table(unittest.TestCase):
         for kind in (1011, 1029, 1034, 1037, 1042, 2018, 1032, 1022, 9999):
             self.assertEqual(classify(kind, {"value": 1}, "m5", IDLE, True).action, NEVER)
         self.assertEqual(classify(1008, {"value": 0}, "m5", State(printing=True)).action, NEVER)
+        self.assertEqual(classify(1008, {"value": 5}, "m5", State(printing=False)).action, NEVER)
         for value in (2, 3, 4):
             self.assertEqual(classify(1008, {"value": value}, "m5", State(printing=True)).action, CONFIRM)
         self.assertEqual(classify(1008, {"value": 1}, "m5", State(printing=True)).action, REFUSE)

@@ -53,6 +53,21 @@ class Telemetry(unittest.TestCase):
         self.assertEqual(readings.rejected, 5)
         self.assertEqual(readings.values, {})
 
+    def test_print_state_words(self):
+        class Packet:
+            m5 = 2
+            packet_type = 192
+            data = b""
+
+        codec = SimpleNamespace(MqttPktType=SimpleNamespace(Single=192),
+                                MqttMsg=SimpleNamespace(parse=lambda payload, key: (Packet, b"")))
+        readings = t.Readings("t", b"", codec, scale=100)
+        for value, word in ((8, "heating"), (1, "printing"), (2, "paused"), (3, "ended"), (4, "ended"),
+                            (0, "ended"), (5, "unknown"), (9, "unknown")):
+            Packet.data = json.dumps([{"commandType": 1000, "value": value}]).encode()
+            readings.accept(SimpleNamespace(topic="t", retain=False, dup=False, payload=bytes(81)))
+            self.assertEqual(readings.values["print_state"], word, value)
+
     def test_no_idle_inference(self):
         class Packet:
             m5 = 2

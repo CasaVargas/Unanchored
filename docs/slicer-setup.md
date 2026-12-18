@@ -31,6 +31,15 @@ on first use and kept in `data/upload-key`.
 Getting a received file onto the printer is not part of this yet. Use the
 existing **Slice STL** flow, a USB stick, or ankerctl below.
 
+Unanchored sends a file to the printer exactly as the slicer wrote it.
+M5-Open's print bridge, which has finished a real print from OrcaSlicer over
+the LAN, cleans each file first: it adds `;FLAVOR:Marlin` and a whole-number
+`;TIME:` line, and removes OrcaSlicer's thumbnail, header and config blocks
+and every `M73` and `M4899` line. They say that fixed prints ending after
+about five seconds. Unanchored does none of this. On one M5 an unchanged
+OrcaSlicer file with `M4899 T3` printed to the end over the LAN, so it is not
+needed there. See [the hardware test](print-quality.md#result-on-one-m5-2026-12-18).
+
 Ready-made presets with this host are in [profiles](../profiles/README.md).
 
 Checked with `curl`, which uses the same upload library as PrusaSlicer and
