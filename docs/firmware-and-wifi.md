@@ -191,9 +191,14 @@ this path does not apply to it.
   `343a409`: `planning/apk-decompilation-findings.md` and `tools/ble_probe/`.
   No license is published, so Unanchored cites its findings and copies no code.
 - [M5-Open](https://gitlab.com/M5-Open/m5-open) by M5-Open-Admin, read at
-  `516d336` (v0.3.0): `docs/project-history.md`, `docs/findings/`,
-  `docs/solder-free-usb-root.md`, `docs/cloud-shutdown-survival-kit.md` and
-  `tools/local-broker/`. Earlier read at `1c5eb32` on GitHub. Code GPL-3.0,
+  `49a57dd` (one commit after v0.3.0): `docs/project-history.md`,
+  `docs/findings/`, `docs/protocol/mqtt.md`, `docs/local-printing.md`,
+  `docs/solder-free-usb-root.md`, `docs/cloud-shutdown-survival-kit.md`,
+  `tools/local-broker/` and `tools/orca-plugin/`. Earlier read at `516d336`
+  (v0.3.0) and at `1c5eb32` on GitHub. The print-state, print-control and
+  payload-form findings in [the research notes](research-printer-management.md)
+  came from the maintainer's static analysis of one printer program, sent to
+  this project in December 2026. Code GPL-3.0,
   documents CC-BY-SA-4.0. Unanchored cites its findings and copies no code.
 - [foofoodog/ankerprint](https://github.com/foofoodog/ankerprint), read at
   `4836624`: `core/ble.py`.

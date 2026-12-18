@@ -337,8 +337,9 @@ def classify_mqtt(kind, data=None, model="m5", state=None, unlocked=False):
         return classify(data.get("cmdData"), model, state, unlocked)
     value = data.get("value")
     if kind == 1008:
-        if value == 0:
-            return Verdict(NEVER, "value 0 restarts the job. It is never part of stop", code=code)
+        if value in (0, 5):
+            # One report saw 0 restart a print. One firmware analysis says 5 restarts and 0 does nothing.
+            return Verdict(NEVER, f"value {value} may restart the last job. It is never part of stop", code=code)
         if value not in (1, 2, 3, 4):
             return Verdict(REFUSE, "unknown print control value", code=code)
         if value == 1 and state.printing is not False:

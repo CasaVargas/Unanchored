@@ -16,7 +16,10 @@ One MQTT command (type 1008) each, once, after a confirmation:
 | Resume | 3 | paused |
 | Stop print | 4 | printing or paused |
 
-- Value 0 starts the last job again. Unanchored never sends it.
+- Value 5, and on some firmware value 0, starts the last job again.
+  Unanchored never sends either. One analysis of the printer program says 0
+  does nothing and 5 restarts. An earlier report saw 0 restart a print. Both
+  stay blocked until a real M5 settles it.
 - The printer must have reported its print state in the last minute. If it
   has not, Unanchored asks it once and waits up to 1.5 seconds. No answer
   means nothing is sent.
@@ -46,7 +49,8 @@ minute into a print.
 
 A state Unanchored does not recognise shows as "unknown" and all three
 buttons stay disabled. The heat-up phase before a print may be such a state.
-That is not confirmed.
+One firmware analysis says the printer reports 8 (print heating) and 9
+(preheat) there. That is not confirmed on hardware.
 
 ## Command form
 
@@ -56,7 +60,9 @@ Two forms of this command are known:
 - flat: `{"commandType": 1008, "value": 4}`
 
 Other tools send both every time, so which one an M5 obeys is not known.
-Unanchored sends one. Nested is the default and is what earlier versions
+M5-Open's static analysis of one printer program says the printer parses the
+flat form, and that `userId` is optional. That is a lead, not a hardware
+result. Unanchored sends one. Nested is the default and is what earlier versions
 sent. **Testing → Command form** in the panel switches to flat for one page
 session, to find out.
 

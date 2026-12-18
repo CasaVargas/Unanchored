@@ -144,11 +144,11 @@ anyone (G). It is the single most important thing to confirm on hardware.
 
 | Code | Name | Payload | Use | Confidence |
 |---|---|---|---|---|
-| 1000 | Event notify | `{value}` | Print state | C. Value 8 is disputed: ankerctl says aborted, the vendor header says print heating. Vendor header: 5 levelling, 8 print heating, 9 preheating |
+| 1000 | Event notify | `{value}` | Print state | C. Value 8 was disputed: ankerctl says aborted, the vendor header says print heating. M5-Open's static analysis of one printer program agrees with the vendor header: 0 idle, 1 printing, 2 paused, 3 stopped, 4 completed, 5 levelling, 6 downloading, 7 level heating, 8 print heating, 9 preheat, 10 print download, 11 calibrating, 12 calibrate heating, 13 extrude heating, 14 extruding, 15 slicing. Not seen on hardware |
 | 1001 | Print schedule | time, total, progress 0 to 10000 | Progress | C |
 | 1003, 1004 | Nozzle, bed temperature | current and target in 1/100 °C | Telemetry | V for notices through vendor MQTT (Unanchored). Set form never used by an open client (G) |
 | 1007 | Auto level | `{value: 0}` | Start levelling. Printer reports 50 progress points | C to start. V (weak) for progress |
-| 1008 | Print control | 2 pause, 3 resume, 4 stop, 0 print again | Job control | V (weak) for the values. ankerctl sends both a flat and a nested payload every time, so the working form is unknown. **0 restarts the job** |
+| 1008 | Print control | 1 start, 2 pause, 3 resume, 4 stop, 5 print again, 6 cloud download and print | Job control | V (weak) for 2, 3 and 4. ankerctl sends both a flat and a nested payload every time, so the working form is unknown. M5-Open's static analysis of one printer program says the flat form (or an array of flat objects) is what the printer parses, and that `userId` and `adminUserId` are optional (M5-Open's older protocol note says `userId` is required). It also says **5 restarts the last job and 0 does nothing** on that build, while Django1982 saw 0 restart a print in February 2026. Firmware versions may differ, so treat **both 0 and 5 as restart** |
 | 1009 | File list | 1 onboard, 0 USB | List stored files | V (weak, model not stated) |
 | 1010 + 1008 value 1 | Select and start stored file | path, then start | Print a stored file | V (weak, model not stated) |
 | 1021 | Z offset | `{value}`, assumed 0.01 mm | Read Z offset | V (weak) for reading. Unit is C |
@@ -322,7 +322,7 @@ typed confirmation, and it never applies to macros.
 | No fast stop | See summary | No button labelled emergency stop. A "Stop print" button, and a visible note to use the power switch |
 | Lost replies | A command may run even when no reply arrives (C) | Never auto-retry. Say "check the printer" |
 | Stale state | The M5 reports state only on change. Idle is not proven during console motion | Fail closed. Motion and heat need a fresh state and an explicit confirm |
-| `1008` value 0 restarts a job | ankerctl's cancel path sends it | Unanchored never sends value 0 as part of stop |
+| `1008` value 0 or 5 restarts a job | ankerctl's cancel path sends 0. One firmware analysis says 5 is the restart and 0 does nothing | Unanchored never sends 0 or 5 |
 | Hot `G28` extrudes | 15 mm purge at the bed edge (F) | Warn when the nozzle is above the minimum extrude temperature |
 | Speed and flow without clamps | `M220`, `M221` accept anything (F) | Unanchored clamps to 10 to 300 % and 50 to 150 % |
 | `M4899 T3` persists | Later jobs inherit fast limits | Show the mode. Offer `M4899 T0` in the cooldown macro |
@@ -335,13 +335,16 @@ In order of how much the roadmap depends on each.
 
 1. G-code passthrough through Unanchored's local broker.
 2. How much of an `M420 V` and `M503` reply arrives, and whether repeats help.
-3. Which 1008 payload form works.
+3. Which 1008 payload form works. Try flat first: one firmware analysis says
+   it is the form the printer parses.
 4. Whether notice 1000 changes during console motion and heating.
 5. Whether 1043 lines run during a print, and how late.
 6. Whether `M2025` or `M410` stops a move.
 7. `M290` followed by `M851` and notice 1021: the unit and the read-back.
 8. Where an upload without END lands, and whether 1009 lists it.
 9. Anything at all on an M5C.
+10. Whether `M4899` in an uploaded file ends a LAN print early. See
+    [the M4899 start test](print-quality.md#hardware-test-m4899-at-print-start).
 
 ## Architecture proposal
 
