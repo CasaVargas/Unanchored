@@ -85,7 +85,7 @@ def state(values, job=None, now=None):
             left = round(estimate * (100 - progress) / 100)             # the slicer's time, scaled
         elif job.get("start_seen") and type(elapsed) in (int, float) and progress >= 5:
             left = round(elapsed * (100 - progress) / progress)         # from the pace so far
-    return {"print_state": word if word in ("printing", "paused", "ended") else "unknown", "progress": progress,
+    return {"print_state": word if word in ("printing", "paused", "heating", "ended") else "unknown", "progress": progress,
             "nozzle": num("nozzle_c"), "nozzle_target": num("nozzle_target_c"), "bed": num("bed_c"),
             "bed_target": num("bed_target_c"), "layer": values.get("layer") if type(values.get("layer")) is int else None,
             "time_left": left}

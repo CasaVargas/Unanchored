@@ -631,7 +631,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(check["message"] + " Change the spool, or confirm to stage it anyway.")
                 tracker, feed = getattr(self.server, "tracker", None), getattr(self.server, "feed", None)
                 busy = bool(tracker and tracker.current()) or bool(
-                    feed and feed.thread and feed.current().get("print_state") in ("printing", "paused"))
+                    feed and feed.thread and feed.current().get("print_state") in ("printing", "paused", "heating"))
                 name = queue.stage(busy)
                 try:
                     code = uploads.read(name)
@@ -777,7 +777,7 @@ class Handler(BaseHTTPRequestHandler):
             feed = getattr(self.server, "feed", None)
             if feed and feed.target == link.target(db, pid):
                 with feed.lock:
-                    if feed.current().get("print_state") in ("printing", "paused"):
+                    if feed.current().get("print_state") in ("printing", "paused", "heating"):
                         raise ValueError("M5 reports an active job. Check the printer.")
             verified = self.server.verified
             if (not verified or verified[:2] != (pid, link.target(db, pid))
