@@ -1,0 +1,106 @@
++ringbuf:1,328,0
+ok
+M settings:M503
++ringbuf:2,328,0
+ok
++ringbuf:3,328,0
+ok
+echo:  G21    ; Units in mm (mm)
+echo:; Filament settings: Disabled
+echo:  M200 S0 D1.75
+echo:; Steps per unit:
+echo:  M92 X128.00 Y128.00 Z400.00 E1312.00
+echo:; Maximum feedrates (units/s):
+echo:  M203 X250.00 Y250.00 Z50.00 E60.00
+echo:; Maximum Acceleration (units/s2):
+echo:  M201 X2500.00 Y2500.00 Z100.00 E2500.00
+echo:; Acceleration (units/s2): P<print_accel> R<retract_accel> T<travel_accel>
+echo:  M204 P2500.00 R2500.00 T2500.00
+echo:; Advanced: B<min_segment_time_us> S<min_feedrate> T<min_travel_feedrate> J<junc_dev>
+echo:  M205 B20000.00 S0.00 T0.00 J0.01 R0.5000
+echo:; Auto Bed Leveling:
+echo:  M420 S1 Z1.00
+echo:  G29 W I0 J0 Z0.10500
+echo:  G29 W I1 J0 Z0.08500
+echo:  G29 W I2 J0 Z0.11250
+echo:  G29 W I3 J0 Z0.04750
+echo:  G29 W I4 J0 Z0.07750
+echo:  G29 W I5 J0 Z0.03750
+echo:  G29 W I6 J0 Z0.45250
+echo:  G29 W I0 J1 Z0.05000
+echo:  G29 W I1 J1 Z0.00750
+echo:  G29 W I2 J1 Z0.06000
+echo:  G29 W I3 J1 Z0.02000
+echo:  G29 W I4 J1 Z0.00500
+echo:  G29 W I5 J1 Z-0.04750
+echo:  G29 W I6 J1 Z-0.01000
+echo:  G29 W I0 J2 Z-0.00500
+echo:  G29 W I1 J2 Z-0.01750
+echo:  G29 W I2 J2 Z0.01000
+echo:  G29 W I3 J2 Z-0.00750
+echo:  G29 W I4 J2 Z-0.04500
+echo:  G29 W I5 J2 Z-0.07500
+echo:  G29 W I6 J2 Z-0.13750
+echo:  G29 W I0 J3 Z-0.05750
+echo:  G29 W I1 J3 Z-0.04250
+echo:  G29 W I2 J3 Z0.01000
+echo:  G29 W I3 J3 Z-0.03250
+echo:  G29 W I4 J3 Z-0.01750
+echo:  G29 W I5 J3 Z-0.10750
+echo:  G29 W I6 J3 Z-0.10750
+echo:  G29 W I0 J4 Z-0.03500
+echo:  G29 W I1 J4 Z-0.06750
+echo:  G29 W I2 J4 Z0.03500
+echo:  G29 W I3 J4 Z-0.03500
+echo:  G29 W I4 J4 Z-0.01250
+echo:  G29 W I5 J4 Z-0.05750
+echo:  G29 W I6 J4 Z-0.10000
+echo:  G29 W I0 J5 Z-0.08750
+echo:  G29 W I1 J5 Z-0.01500
+echo:  G29 W I2 J5 Z0.03750
+echo:  G29 W I3 J5 Z0.01500
+echo:  G29 W I4 J5 Z0.01500
+echo:  G29 W I5 J5 Z-0.06000
+echo:  G29 W I6 J5 Z-0.06750
+echo:  G29 W I0 J6 Z-0.06250
+echo:  G29 W I1 J6 Z-0.03750
+echo:  G29 W I2 J6 Z0.06500
+echo:  G29 W I3 J6 Z0.01250
+echo:  G29 W I4 J6 Z0.04000
+echo:  G29 W I5 J6 Z-0.01000
+echo:  G29 W I6 J6 Z0.27000
+echo:; Endstop adjustment:
+echo:  M666 Z0.00
+echo:; PID settings:
+echo:  M301 P22.89 I1.85 D70.73
+echo:  M304 P88.27 I17.51 D296.60
+echo:; Controller Fan
+echo:  M710 S255 I0 A1 D60 ; (100% 0%)
+echo:; Z-Probe Offset (mm):
+echo:  M851 X0 Y0 Z0.16
+echo:; Stepper driver current:
+echo:  M906 X800 Y1600 Z800
+echo:  M906 I1 Z800
+echo:  M906 T0 E1200
+echo:; Hybrid Threshold:
+echo:  M913 X0 Y0 Z282
+echo:  M913 I1 Z282
+echo:  M913 T0 E1
+echo:; StallGuard threshold:
+echo:  M914 X80 Y80 Z105
+echo:; Driver stepping mode:
+echo:  M569 S1  Z
+echo:  M569 S1 I1  Z
+echo:  M569 T0 E
+echo:; Linear Advance:
+echo:  M900 K0.05
+echo:; anker anlign:
+echo:  z1:0.22
+echo:  z2:0.00
+echo:; Babystep total:
+echo:  M290 Z0
+echo:  M4808 S10
+X:117.00 Y:117.00 Z:2.00 E:0.00 Count X:14976 Y:14976 Z:800
+ok T:21.11 /0.00 B:21.45 /0.00 @:0 B@:0
+ T:21.13 /0.00 B:21.45 /0.00 @:0 B@:0
+echo: DEBUG:23 0 0 0 1999 878 endstop:0 0 0 9898 25615 0 0
