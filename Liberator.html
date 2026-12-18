@@ -3794,10 +3794,10 @@
         if (values) lastValues = values;
         const v = lastValues, body = document.body, state = v.print_state;
         const chosen = printers.value ? printers.selectedOptions[0].text.split(" · ") : null;
-        const job = !!feed && (state === "printing" || state === "paused");
+        const job = !!feed && (state === "printing" || state === "paused" || state === "heating");
         let status, title, link;
         if (!chosen) { status = "off"; title = "Add your printer"; link = "Add one in Settings"; }
-        else if (feed && job) { status = "job"; title = state === "paused" ? "Paused" : "Printing"; link = "Connected · watching"; }
+        else if (feed && job) { status = "job"; title = state === "paused" ? "Paused" : state === "heating" ? "Heating up" : "Printing"; link = "Connected · watching"; }
         else if (feed && Object.keys(v).length) { status = "ready"; title = "Ready to print"; link = "Connected · watching"; }
         else if (feed) { status = "off"; title = "Connecting to your printer…"; link = "Connecting…"; }
         else if (feedProblem) { status = "error"; title = "Can't reach the printer"; link = "Not connected"; }
