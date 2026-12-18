@@ -758,6 +758,21 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"files": uploads.delete(body.get("name"), body.get("confirm"))}
             elif action == "list":
                 result = {"files": uploads.listing()}
+            elif action == "job":
+                # Makes one library file the current job, as slicing does, for the Print page's
+                # one-step print. Sending and starting still go through /printer/start with PRINT.
+                row = next((f for f in uploads.listing() if f["name"] == body.get("name")), None)
+                if not row:
+                    raise ValueError("That file is no longer in the file library.")
+                if row["ok"] is not True:
+                    raise ValueError("This file did not pass the G-code check. Open it in the Library.")
+                tracker, feed = getattr(self.server, "tracker", None), getattr(self.server, "feed", None)
+                if bool(tracker and tracker.current()) or bool(
+                        feed and getattr(feed, "thread", None) and feed.current().get("print_state") in ("printing", "paused")):
+                    raise ValueError("A print is already running.")
+                token = secrets.token_urlsafe(24)
+                self.server.job = (token, uploads.read(row["name"]))
+                result = {"token": token, "name": row["name"]}
             else:
                 raise ValueError("Unknown uploads action.")
         elif self.path == "/printer/list":
@@ -808,6 +823,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
+        if self.path == "/library/add":         # a G-code file dropped on the dashboard
+            return self.upload()
         match = re.fullmatch(r"/slice/(0\.16|0\.20|0\.24)/(10|15|20|25)/(on|off)", self.path)
         if not match and not self.path.startswith("/printer/"):
             return self.send(400, b"Invalid settings")
