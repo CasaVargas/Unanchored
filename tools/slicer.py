@@ -17,7 +17,7 @@ if __package__:
 else:
     import printer_link as link
 from docker import setup_server
-from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
+from tools import access, broker, calibration, console, history, homeassistant, notify, control, job, levelling, live, macros, motion, paths, plan, profile_edit, profiles, rooted, settings, spools, stored, timelapse, transport, tuning, uploads, vendor_keys
 import os
 import re
 import shutil
@@ -470,7 +470,8 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         pass
         elif self.path in ("/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                           "/printer/tuning", "/printer/levelling", "/printer/files", "/printer/settings"):
+                           "/printer/tuning", "/printer/levelling", "/printer/files", "/printer/settings",
+                           "/printer/rooted"):
             target = link.target(db, pid)
             feed = self.server.feed
             state = feed.request(target, "read") if feed.thread and feed.target == target else {"active": False}
@@ -489,7 +490,16 @@ class Handler(BaseHTTPRequestHandler):
                     and body.get("action") not in ("status", "presets", "save-preset", "delete-preset")
                     and leveller[1].running(state["values"])):
                 raise motion.Refused("Levelling is running. Nothing was sent.")
-            if self.path == "/printer/levelling":
+            if self.path == "/printer/rooted":
+                if body.get("action") == "status":
+                    result = {"ready": rooted.ready(target[0])}
+                elif body.get("action") == "read":
+                    if leveller[1].running(state["values"]):
+                        raise rooted.Refused("Levelling is running. Nothing was sent.")
+                    result = rooted.read(target[0], state["values"])
+                else:
+                    raise ValueError("Unknown rooted action.")
+            elif self.path == "/printer/levelling":
                 result = leveller[1].run(body.get("action"), state["values"], printing, body.get("confirm"))
             elif self.path == "/printer/settings":
                 editor = getattr(self.server, "settings", None)
@@ -758,6 +768,21 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"files": uploads.delete(body.get("name"), body.get("confirm"))}
             elif action == "list":
                 result = {"files": uploads.listing()}
+            elif action == "job":
+                # Makes one library file the current job, as slicing does, for the Print page's
+                # one-step print. Sending and starting still go through /printer/start with PRINT.
+                row = next((f for f in uploads.listing() if f["name"] == body.get("name")), None)
+                if not row:
+                    raise ValueError("That file is no longer in the file library.")
+                if row["ok"] is not True:
+                    raise ValueError("This file did not pass the G-code check. Open it in the Library.")
+                tracker, feed = getattr(self.server, "tracker", None), getattr(self.server, "feed", None)
+                if bool(tracker and tracker.current()) or bool(
+                        feed and getattr(feed, "thread", None) and feed.current().get("print_state") in ("printing", "paused")):
+                    raise ValueError("A print is already running.")
+                token = secrets.token_urlsafe(24)
+                self.server.job = (token, uploads.read(row["name"]))
+                result = {"token": token, "name": row["name"]}
             else:
                 raise ValueError("Unknown uploads action.")
         elif self.path == "/printer/list":
@@ -808,6 +833,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.valid() or not self.same_origin()
                 or self.headers.get("X-Liberator") != "slice"):
             return self.send(403, b"Forbidden")
+        if self.path == "/library/add":         # a G-code file dropped on the dashboard
+            return self.upload()
         match = re.fullmatch(r"/slice/(0\.16|0\.20|0\.24)/(10|15|20|25)/(on|off)", self.path)
         if not match and not self.path.startswith("/printer/"):
             return self.send(400, b"Invalid settings")
@@ -815,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
                        "/printer/pause", "/printer/resume", "/printer/stop",
                        "/printer/auto-pause", "/printer/auto-stop",
                        "/printer/console", "/printer/probe", "/printer/control", "/printer/motion",
-                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/profiles", "/printer/calibration",
+                       "/printer/tuning", "/printer/levelling", "/printer/uploads", "/printer/files", "/printer/settings", "/printer/rooted", "/printer/profiles", "/printer/calibration",
                            "/printer/history", "/printer/notify", "/printer/timelapse",
                            "/printer/spools", "/printer/plan", "/printer/homeassistant")
         lock = threading.Lock() if self.path in independent else BUSY

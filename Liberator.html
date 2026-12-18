@@ -801,18 +801,59 @@
       #rail .themeToggle { margin-top:auto; margin-left:10px; }
       #railNote { margin-top:0; padding:0 10px; font-size:13px; color:var(--muted); line-height:1.45; }
       body[data-nav="print"] [data-page]:not([data-page~="print"]),
-      body[data-nav="control"] [data-page]:not([data-page~="control"]),
-      body[data-nav="files"] [data-page]:not([data-page~="files"]),
-      body[data-nav="filament"] [data-page]:not([data-page~="filament"]),
-      body[data-nav="profiles"] [data-page]:not([data-page~="profiles"]),
-      body[data-nav="history"] [data-page]:not([data-page~="history"]),
+      body[data-nav="library"] [data-page]:not([data-page~="library"]),
+      body[data-nav="tinker"] [data-page]:not([data-page~="tinker"]),
       body[data-nav="settings"] [data-page]:not([data-page~="settings"]) { display:none !important; }
+      /* Rail printer chip: which printer, and whether Unanchored is watching it. */
+      #railPrinter { display:grid; gap:2px; justify-items:start; justify-content:start; text-align:left; height:auto; padding:12px 14px; margin-top:auto;
+        background:transparent; border:1px solid var(--line2); border-radius:12px; color:var(--muted); font-size:13px; line-height:1.45; }
+      #railPrinter b { color:var(--ink); font-size:14px; }
+      #railPrinter:hover { border-color:var(--line); }
+      body[data-status="ready"] #railLink, body[data-status="job"] #railLink { color:var(--mint); }
+      #rail #railPrinter + .themeToggle { margin-top:0; }
+      /* Print page: one status line, recent files, then the job. docs/design.md, "The Print page". */
+      #statusDot { display:none; }
+      body[data-nav="print"] #statusDot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:12px; vertical-align:middle; background:var(--muted); }
+      body[data-nav="print"][data-status="ready"] #statusDot { background:var(--mint); }
+      body[data-nav="print"][data-status="job"] #statusDot { background:var(--orange); }
+      body[data-nav="print"][data-status="error"] #statusDot { background:var(--stop); }
+      body[data-nav="print"] #subtitle { display:none; }
+      #statusFacts { display:flex; flex-wrap:wrap; gap:6px 22px; align-items:center; color:var(--ink2); font-variant-numeric:tabular-nums; }
+      #statusFacts b { color:var(--ink); font-weight:600; }
+      #statusFacts button { min-height:32px; padding:0 12px; }
+      body[data-slicer] #recentBox { background:var(--panel); border-radius:14px; padding:22px 24px; margin-top:16px; }
+      body[data-slicer] #recentBox > .row ~ .row { margin-top:24px; padding-top:22px; border-top:1px solid var(--line2); }
+      #recentBox .row { justify-content:space-between; }
+      #recentDrop { margin-top:14px; display:grid; place-items:center; min-height:72px; padding:0 16px; text-align:center;
+        border:1.5px dashed var(--line); border-radius:12px; color:var(--muted); font-size:14px; }
+      #recentDrop[data-over] { border-color:var(--cool); color:var(--ink); }
+      .textLink { min-height:0; height:auto; padding:0; border:0; background:none; color:var(--mint); font-size:14px; text-decoration:underline; }
+      .recentRow { color:var(--ink); display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; padding:12px 0; border-top:1px solid var(--line2); }
+      .recentRow:first-child { border-top:0; }
+      .recentRow[data-asking] { background:var(--field); margin:0 -12px; padding:12px; border-radius:12px; border-top-color:transparent; }
+      .recentRow img, .recentRow .thumb { width:48px; height:48px; flex:none; border-radius:8px; object-fit:contain; background:var(--screen); }
+      .recentRow .about { flex:1 1 220px; min-width:0; overflow-wrap:anywhere; }
+      .recentRow .about b { display:block; font-size:15px; }
+      .recentRow .about span { color:var(--muted); font-size:13px; }
+      .recentRow .good { color:var(--mint); }
+      .recentRow .bad { color:var(--stop); }
+      .recentRow .ask { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--ink2); font-size:14px; }
+      body[data-nav="print"]:not([data-job]) #feedBox, body[data-nav="print"]:not([data-job]) #tuneBox { display:none !important; }
+      body[data-nav="print"][data-job] #recentBox { display:none; }
+      body[data-nav="print"]:not([data-job]) .liveGrid { grid-template-columns:minmax(0,1fr); }
+      body[data-nav="print"]:not([data-job]) #cameraOff { min-height:200px; }
+      #recentList { color:var(--muted); font-size:14px; margin-top:6px; }
+      /* Tinker: every tool on one tidy grid, as in the Workshop mockup. */
+      body[data-nav="tinker"] .liveGrid { grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)) !important; }
+      body[data-nav="tinker"] #consoleBox { grid-column:span 2; }
+      @media (max-width: 760px) { body[data-nav="tinker"] #consoleBox { grid-column:auto; } }
       @media (max-width: 820px) {
         body[data-slicer] { padding-left:0; }
         body[data-slicer] #rail { position:static; width:auto; flex-direction:row; align-items:center; gap:12px; padding:10px 14px; overflow-x:auto; }
         #railPages { flex-direction:row; }
         #railPages button { white-space:nowrap; }
         #railNote { display:none; }
+        #railPrinter { display:none; }
         body[data-slicer] main, body[data-slicer] header > div { padding:0 16px; }
       }
       /* The Print page. docs/design.md, "The Print page". */
@@ -862,7 +903,7 @@
       #videoHint { margin:12px 4px 0; }
       body[data-slicer] .liveGrid { grid-template-columns:minmax(0,1fr); gap:16px; margin-top:16px; }
       body[data-slicer] .liveGrid > div { margin-top:0; }
-      body[data-nav="control"] .liveGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      body[data-nav="tinker"] .liveGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
       body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
       #actualProgress[data-none] { font-size:20px; font-weight:500; letter-spacing:0; color:var(--muted); }
       body[data-slicer] #overview { grid-template-columns:minmax(0,1fr); gap:16px; }
@@ -911,7 +952,7 @@
       #profA, #profB { flex:1 1 260px; }
       body[data-slicer] .foot, body[data-slicer] footer { margin-top:20px; }
       @media (max-width: 980px) {
-        body[data-nav="control"] .liveGrid, body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,1fr); }
+        body[data-nav="tinker"] .liveGrid, body[data-nav="print"] .liveGrid { grid-template-columns:minmax(0,1fr); }
         body[data-slicer] main { padding:0 16px 40px; }
         #linkState { margin-left:0; text-align:left; flex-basis:100%; }
       }
@@ -929,13 +970,11 @@
       </div>
       <div id="railPages">
         <button data-go="print">Print</button>
-        <button data-go="control">Move and heat</button>
-        <button data-go="files">Files</button>
-        <button data-go="filament">Filament</button>
-        <button data-go="profiles">Slicer profiles</button>
-        <button data-go="history">History</button>
+        <button data-go="library">Library</button>
+        <button data-go="tinker">Tinker</button>
         <button data-go="settings">Settings</button>
       </div>
+      <button id="railPrinter" type="button" data-go-to="settings"><b id="railName">No printer yet</b><span id="railIP"></span><span id="railLink">Add one in Settings</span></button>
       <button class="themeToggle" type="button">Light theme</button>
       <p id="railNote">Runs on this computer. No account, no cloud.</p>
     </nav>
@@ -966,12 +1005,13 @@
     </header>
     <main>
       <div class="intro">
-        <h1>AnkerMake M5</h1>
+        <h1><i id="statusDot" aria-hidden="true"></i><span id="pageTitle">AnkerMake M5</span></h1>
         <p id="subtitle">Simulated print · No printer connected</p>
-        <p id="untested" class="mini" data-page="print control files settings">Printer control has only been tested in simulation. Stay near the printer the first time you use a control.</p>
+        <p id="statusFacts" data-page="print" role="status"></p>
+        <p id="untested" class="mini" data-page="tinker settings">Printer control has only been tested in simulation. Stay near the printer the first time you use a control.</p>
       </div>
-      <section class="card pad" hidden id="lanPanel" data-page="print control files settings">
-        <div id="printerBar">
+      <section class="card pad" hidden id="lanPanel" data-page="print tinker library settings">
+        <div id="printerBar" data-page="settings">
         <div class="group">
           <select id="printers" aria-label="Saved M5"></select>
           <button class="primary" id="connectM5">Connect</button>
@@ -979,7 +1019,7 @@
           <button id="printerSetup">Printer setup</button>
           <p id="linkState" class="mini" role="status"></p>
         </div>
-        <div id="liveTools" class="group" data-page="print">
+        <div id="liveTools" class="group" data-page="settings">
           <button id="cameraToggle">Open camera</button>
           <select id="broker" aria-label="Telemetry source">
             <option value="local">Local MQTT</option>
@@ -989,7 +1029,7 @@
           <button id="manageBroker">Broker setup</button>
         </div>
         </div>
-        <div id="brokerSetup" hidden data-page="print settings">
+        <div id="brokerSetup" hidden data-page="settings">
           <div class="row"><h3>Local MQTT</h3><span id="brokerHealth" class="tag">Checking…</span></div>
           <p id="brokerNote" role="status"></p>
           <div id="brokerRoute" class="mini"></div>
@@ -999,6 +1039,15 @@
             <button id="stopBroker" disabled>Stop broker</button>
           </div>
         </div>
+        <div id="recentBox" data-page="print">
+          <div class="row"><h3>Print something</h3><button id="recentChoose" type="button">Choose a file…</button></div>
+          <p class="mini">Drop a G-code file here or send one from your slicer. Each file is checked for your printer before it can print.</p>
+          <input type="file" id="recentFile" accept=".gcode,.gco,.g" hidden>
+          <div id="recentDrop">Drop a .gcode file here to check it and add it to your library</div>
+          <div class="row"><h3>Recent files</h3><button class="textLink" type="button" data-go-to="library">Open Library</button></div>
+          <div id="recentList"></div>
+          <p id="recentNote" class="mini" role="status"></p>
+        </div>
         <p id="videoHint" hidden class="mini">Close the camera to connect or transfer. The M5 shares one LAN session.</p>
         <div class="liveGrid">
           <div id="cameraBox" hidden data-page="print">
@@ -1006,7 +1055,7 @@
             <img hidden id="videoFrame" alt="Live M5 camera">
           </div>
           <div id="cameraOff" data-page="print">
-            <p>The camera is off.</p>
+            <p id="cameraOffNote" role="status">The camera is off.</p>
             <button id="cameraOn">Open camera</button>
           </div>
           <div id="feedBox" hidden data-page="print">
@@ -1041,7 +1090,7 @@
             </details>
             <p id="actionMessage" class="mini" role="status"></p>
           </div>
-          <div id="heatBox" hidden data-page="control">
+          <div id="heatBox" hidden data-page="tinker">
             <div class="row"><h3>Temperature and fan</h3></div>
             <form id="heatNozzleForm" class="group">
               <label>Nozzle <input id="heatNozzle" type="number" min="0" max="260" step="1" inputmode="numeric" aria-label="Nozzle target in °C"> °C</label>
@@ -1066,7 +1115,7 @@
             <div class="group"><button id="heatCooldown" class="primary">Cooldown</button></div>
             <p id="heatNote" class="mini" role="status"></p>
           </div>
-          <div id="moveBox" hidden data-page="control">
+          <div id="moveBox" hidden data-page="tinker">
             <div class="row"><h3>Move</h3></div>
             <p id="movePosition" role="status">Position unknown. Home first.</p>
             <div class="group">
@@ -1084,7 +1133,7 @@
             <div id="moveJog" class="group"></div>
             <p id="moveNote" class="mini" role="status"></p>
           </div>
-          <div id="levelBox" hidden data-page="control">
+          <div id="levelBox" hidden data-page="tinker">
             <div class="row"><h3>Bed levelling</h3></div>
             <p id="levelState" class="mini" role="status"></p>
             <progress id="levelBar" max="50" value="0" hidden aria-label="Levelling progress"></progress>
@@ -1110,7 +1159,20 @@
             <p id="setState" class="mini"></p>
             <p id="setNote" class="mini" role="status"></p>
           </div>
-          <div id="filesBox" hidden data-page="files">
+          <div id="rootBox" hidden data-page="settings">
+            <div class="row"><h3>Read from printer</h3><span class="tag">Rooted M5</span></div>
+            <p class="mini">Reads the printer's real settings and bed mesh straight from its motion board. Only while it is idle with both heaters off. The printer's screen pauses for about four seconds. Nothing is changed.</p>
+            <div class="group"><button id="rootRead" class="primary">Read from printer</button></div>
+            <p id="rootNote" class="mini" role="status"></p>
+            <div id="rootResult" hidden>
+              <table id="rootTable" class="mini" style="border-collapse:collapse;margin:8px 0"></table>
+              <h3 style="margin-top:12px">Bed mesh</h3>
+              <p id="rootMeshNote" class="mini"></p>
+              <div id="rootMesh" style="display:grid;gap:3px;max-width:420px;margin:6px 0"></div>
+              <details><summary class="mini">Raw reply</summary><pre id="rootRaw" class="mini" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre></details>
+            </div>
+          </div>
+          <div id="filesBox" hidden data-page="library">
             <div class="row"><h3>Files on the printer</h3></div>
             <div class="group">
               <button id="filesOnboard">List onboard</button>
@@ -1126,7 +1188,7 @@
             <p class="mini">Starting heats and moves the printer. Clear the bed first. Unanchored cannot delete files on the printer.</p>
             <p id="filesNote" class="mini" role="status"></p>
           </div>
-          <div id="tuneBox" hidden data-page="print">
+          <div id="tuneBox" hidden data-page="print tinker">
             <div class="row"><h3>Tune while it prints</h3></div>
             <form id="tuneSpeedForm" class="group">
               <label>Speed <input id="tuneSpeed" type="number" min="10" max="300" step="1" value="100" inputmode="numeric" aria-label="Speed override in percent"> %</label>
@@ -1153,7 +1215,7 @@
             <p id="tuneReported" class="mini"></p>
             <p id="tuneNote" class="mini" role="status"></p>
           </div>
-          <div id="consoleBox" hidden data-page="control">
+          <div id="consoleBox" hidden data-page="tinker">
             <div class="row"><h3>Console</h3><span id="consoleTag" class="tag">Guarded</span></div>
             <p class="mini">Every line is checked first. Lines that heat, move or save ask each time. Risky lines stay locked. The M5 returns only the start of each reply.</p>
             <div id="consoleReads" class="group" style="flex-wrap:wrap"></div>
@@ -1208,7 +1270,7 @@
           <button id="cancelUpload">Cancel</button>
         </div>
       </dialog>
-      <div id="monitor" hidden data-page="print">
+      <div id="monitor" hidden data-page="tinker">
         <div class="grid">
           <section class="card pad trend">
             <div class="row">
@@ -1279,9 +1341,9 @@
           </div>
         </div>
       </div>
-      <div class="grid" id="overview" data-page="print files filament profiles history settings">
+      <div class="grid" id="overview" data-page="print library tinker settings">
         <section class="card view" id="view">
-          <div class="row viewtop" id="viewtop" data-page="files">
+          <div class="row viewtop" id="viewtop" data-page="library">
             <div>
               <h3>Spiral vase</h3>
               <div class="mini">
@@ -1296,11 +1358,11 @@
               </svg>
             </button>
           </div>
-          <div id="prepare" data-page="files">
+          <div id="prepare" data-page="library">
             <h2>Prepare a job</h2>
             <p class="mini">Slice an STL for transfer or open existing G-code for inspection.</p>
           </div>
-          <div id="uploadsBox" hidden data-page="files">
+          <div id="uploadsBox" hidden data-page="library">
             <div class="row"><h3>File library</h3><span class="tag">Never starts a print</span></div>
             <p class="mini">Files your slicer uploads, or that you copy into data/uploads, are kept on this computer. Set the slicer's upload host to OctoPrint at <b id="uploadHost"></b> with the API key below. Times and filament are the slicer's estimates.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1337,7 +1399,7 @@
               <li><a href="https://beltr.app" target="_blank" rel="noopener">Beltr</a><span>Karaoke for your desktop, with AI.</span></li>
             </ul>
           </div>
-          <div id="spoolBox" hidden data-page="filament">
+          <div id="spoolBox" hidden data-page="library">
             <div class="row"><h3>Filament spools</h3><span class="tag">Estimates</span></div>
             <p class="mini">A ledger on this computer. When Monitor sees a print end, the slicer's filament length for that file comes off the active spool. Weigh a spool and use Measure to correct it.</p>
             <div id="spoolRows" class="mini"></div>
@@ -1357,7 +1419,7 @@
             </div>
             <p id="planNote" class="mini" role="status"></p>
           </div>
-          <div id="lapseBox" hidden data-page="print">
+          <div id="lapseBox" hidden data-page="tinker">
             <div class="row"><h3>Timelapse</h3><span class="tag" id="lapseTag">Off</span></div>
             <p class="mini">Saves camera frames on this computer while the camera view is open, then makes a video with FFmpeg. M5 only. Nothing is sent to the printer and the head is not parked for a frame.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1369,7 +1431,7 @@
             <p id="lapseNote" class="mini" role="status"></p>
             <div id="lapseRows" class="mini"></div>
           </div>
-          <div id="histBox" hidden data-page="history">
+          <div id="histBox" hidden data-page="library">
             <div class="row"><h3>Print history</h3><span class="tag">Recorded while Monitor is on</span></div>
             <p class="mini">A log of prints seen while Monitor was running, kept on this computer. The printer does not say why a print ended, so a failed print and a cancelled one both show as "ended early".</p>
             <p id="histTotals" class="mini"></p>
@@ -1397,9 +1459,9 @@
             </div>
             <p id="notifyNote" class="mini" role="status"></p>
           </div>
-          <div id="calBox" hidden data-page="profiles">
+          <div id="calBox" hidden data-page="tinker">
             <div class="row"><h3>Calibration kit</h3><span class="tag">Untested prints</span></div>
-            <p class="mini">Makes a calibration print as a G-code file in the file library, on the Files page, where Download saves a copy. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
+            <p class="mini">Makes a calibration print as a G-code file in your library, where you can print it from the Print page or download a copy. Nothing is sent to the printer. These prints have not been run on a real printer: watch the first layer.</p>
             <div class="group" style="flex-wrap:wrap">
               <select id="calTest" aria-label="Calibration test">
                 <option value="pa-line">Pressure advance: lines</option>
@@ -1427,7 +1489,7 @@
               </div>
             </div>
           </div>
-          <div id="profBox" hidden data-page="profiles">
+          <div id="profBox" hidden data-page="tinker">
             <div class="row"><h3>Profile studio</h3><span class="tag">Changes only your presets</span></div>
             <p class="mini">See where each slicer setting comes from, compare two presets, or make your own from one. Reads presets on this computer. To add more, copy them into data/profiles.</p>
             <div class="group" style="flex-wrap:wrap">
@@ -1467,12 +1529,12 @@
             </div>
             <div id="profOut" class="mini" style="max-height:420px;overflow:auto"></div>
           </div>
-          <div id="fileTools" class="group" data-page="files">
+          <div id="fileTools" class="group" data-page="library">
             <button class="primary" id="sliceMenu" hidden>Slice STL</button>
             <button class="primary" id="openJob">Open G-code</button>
             <input hidden type="file" id="gcode" accept=".gcode,.gco,.gc" />
           </div>
-          <div class="scene" id="scene" data-page="files">
+          <div class="scene" id="scene" data-page="library">
             <canvas
               tabindex="0"
               aria-label="Spiral vase on the print bed. Drag or use left and right arrows to rotate."
@@ -1498,7 +1560,7 @@
               </button>
             </div>
           </div>
-          <div class="scrub" id="scrub" data-page="files">
+          <div class="scrub" id="scrub" data-page="library">
             <div class="row">
               <b>Layer preview</b><output id="layer" for="slider"></output>
             </div>
@@ -1511,7 +1573,7 @@
               aria-label="Simulated layer"
             />
           </div>
-          <div hidden id="snapshot" data-page="files">
+          <div hidden id="snapshot" data-page="library">
             <svg class="icon" viewBox="0 0 24 24">
               <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 14h2l1-3 2 6 1-3h2" />
             </svg>
@@ -1523,7 +1585,7 @@
             <button id="demo" class="primary">Return to demo</button>
           </div>
         </section>
-        <aside hidden class="card pad right" id="jobInfo" data-page="files">
+        <aside hidden class="card pad right" id="jobInfo" data-page="library">
           <div hidden id="result">
             <div class="mini" id="recipe"></div>
             <button class="primary" id="startJob" disabled>Send and print</button>
@@ -1997,7 +2059,7 @@
         try {
           calInfo = await printerAPI("calibration", {action:"make", test, params, model:$("calModel").value,
             tower:test === "temp-tower" ? $("calTower").value : null});
-          $("calNote").textContent = "Saved " + calInfo.name + " to the file library. Download it from the Files page. Values: " + calInfo.values.join(", ") + ". " + calInfo.read;
+          $("calNote").textContent = "Saved " + calInfo.name + " to the file library. Print it from the Print page or download it from the Library. Values: " + calInfo.values.join(", ") + ". " + calInfo.read;
           uploadsLoad();
           $("calPreset").replaceChildren();
           const source = $("profSource").value;
@@ -2183,7 +2245,15 @@
                 setTimeout(() => URL.revokeObjectURL(url), 60000);
               } catch (e) { alert(e.message); }
             };
-            row.append(text, open, queue, save, drop);
+            const print = document.createElement("button");
+            print.type = "button"; print.textContent = "Print"; print.disabled = file.ok !== true;
+            print.title = file.ok === true ? "" : "This file did not pass the check for your printer.";
+            print.onclick = () => {
+              if (!canPrint(true)) { alert(printers.value ? "A print is already running, or Unanchored is busy." : "Add your printer in Settings first."); return; }
+              if (confirm("Print " + file.name + " on " + printers.selectedOptions[0].text + "?\n\nThe bed must be clear and the last print off. It heats first, then prints.")) printLibrary(file.name);
+            };
+            open.textContent = "Preview";
+            row.append(text, print, open, queue, save, drop);
             list.append(row);
           }
         } catch (e) { $("uploadList").textContent = e.message; }
@@ -2255,7 +2325,7 @@
           brokerAction("stop");
         }
       };
-      let connectionExpiry, video, feed, busySession = false, startJob = false;
+      let connectionExpiry, video, feed, feedProblem = "", busySession = false, startJob = false, autoWatch = true, lastValues = {};
       function syncButtons() {
         const disabled = !printers.value || busySession;
         printers.disabled = $("addM5").disabled = busySession || !!video || !!feed;
@@ -2284,6 +2354,7 @@
         $("pause").disabled = values.print_state !== "printing";
         $("resume").disabled = values.print_state !== "paused";
         $("stop").disabled = $("pause").disabled && $("resume").disabled;
+        renderStatus(values);
       }
       function renderJob(job, values = {}) {
         const pct = values.reported_progress_pct, known = typeof pct === "number";
@@ -2309,16 +2380,20 @@
           $("videoFrame").hidden = true;
           $("videoFrame").removeAttribute("src");
           $("videoState").textContent = message;
-          $("cameraBox").hidden = !message;
+          // A failed camera goes back to the placeholder, with the reason and Open camera to try again.
+          $("cameraBox").hidden = true;
+          $("cameraOffNote").textContent = message ? "The camera stopped: " + message : "The camera is off.";
         } else {
           feed = null;
+          feedProblem = message;
           renderReadings();
           renderJob();
           $("mqttState").textContent = message;
           $("feedBox").hidden = !message;
-          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = true;
+          $("consoleBox").hidden = $("heatBox").hidden = $("moveBox").hidden = $("tuneBox").hidden = $("levelBox").hidden = $("filesBox").hidden = $("setBox").hidden = $("rootBox").hidden = true;
         }
-        if (!message) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
+        // A failed camera is closed on the server too, so Open camera can start a fresh one.
+        if (!message || camera) printerAPI(camera ? "close" : "disconnect", {id:session.id}).catch(() => {});
         syncButtons();
       }
       function openLive(camera) {
@@ -2327,9 +2402,11 @@
         if (camera) {
           video = session;
           $("cameraBox").hidden = false;
+          $("cameraOffNote").textContent = "The camera is off.";
           $("videoState").textContent = "Connecting…";
         } else {
           feed = session;
+          feedProblem = "";
           $("feedBox").hidden = false;
           $("actionMessage").textContent = "";
           $("mqttState").textContent = "Connecting…";
@@ -2364,7 +2441,7 @@
               if ($("tuneBox").hidden && data.status === "Subscribed") { $("tuneBox").hidden = false; tuneRun({action:"status"}); }
               if ($("levelBox").hidden && data.status === "Subscribed") { $("levelBox").hidden = false; levelRun({action:"status", refresh:true}); }
               if ($("filesBox").hidden && data.status === "Subscribed") { $("filesBox").hidden = false; filesRun({action:"status"}); }
-              if ($("setBox").hidden && data.status === "Subscribed") { $("setBox").hidden = false; setRun({action:"status"}); }
+              if ($("setBox").hidden && data.status === "Subscribed") { $("setBox").hidden = false; setRun({action:"status"}); rootStatus(); }
               const zr = data.values.z_reported;
               $("tuneReported").textContent = zr == null ? ""
                 : "Printer reports Z offset " + (zr > 0 ? "+" : "") + (zr / 100).toFixed(2) + " mm.";
@@ -2379,7 +2456,9 @@
         pollLive(true);
       }
       $("cameraToggle").onclick = () => openLive(true);
-      $("watchToggle").onclick = () => openLive(false);
+      $("watchToggle").onclick = () => { autoWatch = false; openLive(false); };
+      try { const kept = localStorage.getItem("liberator-broker"); if (kept) $("broker").value = kept; } catch (e) {}
+      $("broker").addEventListener("change", () => { try { localStorage.setItem("liberator-broker", $("broker").value); } catch (e) {} });
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) closeLive(true);
       });
@@ -2455,6 +2534,54 @@
         $("setState").textContent = (sent.length ? "Sent this session: " + sent.join(" · ") + "." : "Nothing sent this session.") +
           (state.unsaved ? " Not saved." : "");
       }
+      let rootBusy = false;
+      async function rootStatus() {
+        if (!feed) return;
+        try { $("rootBox").hidden = !(await printerAPI("rooted", {id:feed.id, action:"status"})).ready; }
+        catch (e) { $("rootBox").hidden = true; }
+      }
+      function rootRender(data) {
+        const s = data.summary, f = (v, d = 2) => { if (v == null) return "–"; const t = (+v).toFixed(d); return t.includes(".") ? t.replace(/\.?0+$/, "") : t; };
+        const rows = [["Probe Z offset", f(s.probe_z) + " mm"], ["Linear advance K", f(s.advance_k, 3)],
+          ["Max speed X / Y", f(s.max_speed_x, 0) + " / " + f(s.max_speed_y, 0) + " mm/s"],
+          ["Max acceleration X / Y", f(s.max_accel_x, 0) + " / " + f(s.max_accel_y, 0) + " mm/s²"],
+          ["Print acceleration", f(s.accel_print, 0) + " mm/s²"], ["E steps per mm", f(s.steps_e)],
+          ["Nozzle PID", s.pid_nozzle.map(v => f(v)).join(" / ")], ["Bed PID", s.pid_bed.map(v => f(v)).join(" / ")],
+          ["Motor current X / Y / E", f(s.current_x, 0) + " / " + f(s.current_y, 0) + " / " + f(s.current_e, 0) + " mA"]];
+        const table = $("rootTable"); table.replaceChildren();
+        for (const [k, v] of rows) {
+          const tr = table.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v;
+          tr.cells[0].style.paddingRight = "16px"; tr.cells[1].style.fontVariantNumeric = "tabular-nums";
+        }
+        const mesh = data.mesh || [], flat = mesh.flat().filter(v => v != null), box = $("rootMesh");
+        box.replaceChildren();
+        if (flat.length) {
+          const lo = Math.min(...flat), hi = Math.max(...flat), span = Math.max(Math.abs(lo), Math.abs(hi), 0.01);
+          box.style.gridTemplateColumns = "repeat(" + mesh[0].length + ", 1fr)";
+          for (const row of [...mesh].reverse()) for (const v of row) {     // back of the bed at the top
+            const cell = document.createElement("div");
+            cell.textContent = v == null ? "" : (v > 0 ? "+" : "") + v.toFixed(2);
+            const a = v == null ? 0 : Math.min(Math.abs(v) / span, 1);
+            cell.style.cssText = "padding:6px 0;text-align:center;border-radius:4px;font-size:12px;font-variant-numeric:tabular-nums;background:" +
+              (v == null ? "transparent" : (v >= 0 ? "rgba(232,110,44," : "rgba(60,140,220,") + (0.15 + 0.6 * a).toFixed(2) + ")");
+            box.appendChild(cell);
+          }
+          $("rootMeshNote").textContent = mesh.length + " × " + mesh[0].length + " points, front of the bed at the bottom. Range " +
+            lo.toFixed(2) + " to " + hi.toFixed(2) + " mm (" + (hi - lo).toFixed(2) + " mm).";
+        } else $("rootMeshNote").textContent = "No mesh in the reply.";
+        $("rootRaw").textContent = data.raw;
+        $("rootResult").hidden = false;
+      }
+      $("rootRead").onclick = async () => {
+        if (!feed || rootBusy) return;
+        rootBusy = true; $("rootRead").disabled = true; $("rootNote").textContent = "Reading…";
+        try {
+          const data = await printerAPI("rooted", {id:feed.id, action:"read"});
+          rootRender(data);
+          $("rootNote").textContent = "Read just now. A copy is saved on this computer as " + data.saved + ".";
+        } catch (e) { $("rootNote").textContent = e.message; }
+        finally { rootBusy = false; $("rootRead").disabled = false; }
+      };
       async function setRun(body) {
         if (!feed || setBusy) return;
         setBusy = true;
@@ -2906,7 +3033,12 @@
         document.title = "Unanchored · M5 slicer";
         $("lanPanel").hidden = false;
         $("printerSetup").onclick = () => { location.href = "/setup"; };
-        loadPrinters().catch(e => $("linkState").textContent = e.message);
+        loadPrinters().then(() => {
+          // Watch the saved printer from the start, so nobody has to press Monitor after a relaunch.
+          if (printers.value && !feed && autoWatch) openLive(false);
+          renderStatus();
+          recentLoad();
+        }).catch(e => $("linkState").textContent = e.message);
       }
       $("sliceMenu").hidden = !document.body.dataset.slicer;
       $("sliceMenu").onclick = () => $("sliceDialog").showModal();
@@ -3657,14 +3789,157 @@
         });
         label();
       }
+      // Print page status, rail printer chip and recent files. docs/design.md, "The Print page".
+      function renderStatus(values) {
+        if (values) lastValues = values;
+        const v = lastValues, body = document.body, state = v.print_state;
+        const chosen = printers.value ? printers.selectedOptions[0].text.split(" · ") : null;
+        const job = !!feed && (state === "printing" || state === "paused");
+        let status, title, link;
+        if (!chosen) { status = "off"; title = "Add your printer"; link = "Add one in Settings"; }
+        else if (feed && job) { status = "job"; title = state === "paused" ? "Paused" : "Printing"; link = "Connected · watching"; }
+        else if (feed && Object.keys(v).length) { status = "ready"; title = "Ready to print"; link = "Connected · watching"; }
+        else if (feed) { status = "off"; title = "Connecting to your printer…"; link = "Connecting…"; }
+        else if (feedProblem) { status = "error"; title = "Can't reach the printer"; link = "Not connected"; }
+        else { status = "off"; title = "Not watching the printer"; link = "Not connected"; }
+        body.dataset.status = status;
+        body.toggleAttribute("data-job", job);
+        $("railName").textContent = chosen ? chosen[0] : "No printer yet";
+        $("railIP").textContent = chosen ? chosen[1] || "" : "";
+        $("railLink").textContent = link;
+        if (body.dataset.nav === "print") $("pageTitle").textContent = title;
+        const facts = $("statusFacts");
+        facts.replaceChildren();
+        const add = (label, value) => {
+          const span = document.createElement("span");
+          span.append(label + " ", Object.assign(document.createElement("b"), {textContent:value}));
+          facts.append(span);
+        };
+        if (status === "ready") {
+          if (v.nozzle_c != null) add("Nozzle", Math.round(v.nozzle_c) + " °C");
+          if (v.bed_c != null) add("Bed", Math.round(v.bed_c) + " °C");
+        } else if (!chosen) {
+          facts.append("Unanchored needs the printer's address on your network. ");
+          const go = Object.assign(document.createElement("button"), {type:"button", textContent:"Open Settings"});
+          go.dataset.goTo = "settings"; facts.append(go);
+        } else if (status !== "off" || !feed) {
+          facts.append(feedProblem || "Unanchored only reads from the printer until you press a button.");
+          const again = Object.assign(document.createElement("button"), {type:"button", textContent: feedProblem ? "Try again" : "Watch printer"});
+          again.onclick = () => { if (!feed) openLive(false); };
+          facts.append(again);
+        }
+        $("recentList").querySelectorAll(".recentRow button[data-print]").forEach(b => { b.disabled = !canPrint(b.dataset.ok === "true"); });
+      }
+      function canPrint(ok) {
+        return ok && !!printers.value && !busySession && document.body.dataset.status !== "job";
+      }
+      function fileAbout(file) {
+        const f = file.facts || {}, parts = [];
+        if (f.seconds != null) parts.push((f.seconds >= 3600 ? Math.floor(f.seconds / 3600) + " h " : "") + Math.round(f.seconds % 3600 / 60) + " min");
+        if (f.filament_g != null) parts.push(Math.round(f.filament_g) + " g");
+        return parts.join(" · ");
+      }
+      async function recentLoad() {
+        const list = $("recentList");
+        try {
+          const {files} = await printerAPI("uploads", {action:"list"});
+          list.replaceChildren();
+          if (!files.length) list.textContent = "No files yet. Drop one above, or set your slicer to send to Unanchored (see Library).";
+          for (const file of files.slice(0, 5)) list.append(recentRow(file));
+          renderStatus();
+        } catch (e) { list.textContent = e.message; }
+      }
+      function recentRow(file) {
+        const row = document.createElement("div"), about = document.createElement("div"), worst =
+          file.findings.find(x => x.level === "error") || file.findings[0], f = file.facts || {};
+        row.className = "recentRow";
+        if (f.thumbnail && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(f.thumbnail))
+          row.append(Object.assign(document.createElement("img"), {src:f.thumbnail, alt:""}));
+        else row.append(Object.assign(document.createElement("span"), {className:"thumb"}));
+        about.className = "about";
+        const check = document.createElement("span");
+        check.className = file.ok ? "good" : "bad";
+        check.textContent = file.ok == null ? "Not checked" : file.ok ? "Checked for your printer" : (worst ? worst.message : "Check failed");
+        const facts = fileAbout(file);
+        about.append(Object.assign(document.createElement("b"), {textContent:file.name}),
+          Object.assign(document.createElement("span"), {textContent: facts ? facts + " · " : ""}), check);
+        const print = Object.assign(document.createElement("button"), {type:"button", textContent:"Print"});
+        print.dataset.print = file.name; print.dataset.ok = String(file.ok === true);
+        print.disabled = !canPrint(file.ok === true);
+        print.onclick = () => {
+          $("recentList").querySelectorAll(".recentRow[data-asking] .cancel").forEach(b => b.click());
+          row.toggleAttribute("data-asking", true);
+          const ask = document.createElement("div"), no = document.createElement("button"), yes = document.createElement("button");
+          ask.className = "ask";
+          no.type = yes.type = "button"; no.className = "cancel";
+          no.textContent = "Cancel"; yes.textContent = "Bed is clear, start print"; yes.className = "primary";
+          no.onclick = () => { ask.remove(); print.hidden = false; row.removeAttribute("data-asking"); };
+          yes.onclick = () => { ask.remove(); print.hidden = false; row.removeAttribute("data-asking"); printLibrary(file.name); };
+          ask.append("Is the bed clear and the last print off?", no, yes);
+          print.hidden = true;
+          row.append(ask);
+          yes.focus();
+        };
+        row.append(about, print);
+        return row;
+      }
+      async function printLibrary(name) {
+        const id = printers.value, note = $("recentNote");
+        if (!id) return;
+        busySession = true;
+        syncButtons(); renderStatus();
+        closeLive(true);                                    // the M5 shares one LAN session with the camera
+        try {
+          note.textContent = "Checking " + name + "…";
+          const {token} = await printerAPI("uploads", {action:"job", name});
+          note.textContent = "Opening a LAN session with the printer…";
+          await printerAPI("connect", {id});
+          note.textContent = "Sending " + name + " and starting it. Keep this window open.";
+          const result = await printerAPI("start", {id, token, replace:true, confirm:"PRINT"});
+          note.textContent = result.message + " It heats first, then prints. Stay near the printer for the first layer.";
+          if (!feed) openLive(false);
+        } catch (e) {
+          note.textContent = e.message + " Nothing was started. Check the printer before trying again.";
+        } finally {
+          busySession = false;
+          resetConnection();
+          renderStatus();
+        }
+      }
+      async function libraryAdd(file) {
+        const note = $("recentNote");
+        if (!file) return;
+        if (!/\.(gcode|gco|g)$/i.test(file.name)) { note.textContent = "Choose a G-code file. Slice 3D models in your slicer first."; return; }
+        note.textContent = "Checking " + file.name + "…";
+        try {
+          const form = new FormData();
+          form.append("file", file, file.name);
+          const res = await fetch("/library/add", {method:"POST", headers:{"X-Liberator":"slice"}, body:form});
+          if (!res.ok) throw Error(await res.text());
+          note.textContent = "Added " + file.name + " to your library.";
+          recentLoad();
+          if (typeof uploadsLoad === "function" && !$("uploadsBox").hidden) uploadsLoad();
+        } catch (e) { note.textContent = e.message; }
+      }
+      $("recentChoose").onclick = () => $("recentFile").click();
+      $("recentFile").onchange = () => { libraryAdd($("recentFile").files[0]); $("recentFile").value = ""; };
+      {
+        const drop = $("recentDrop");
+        drop.ondragover = e => { e.preventDefault(); drop.dataset.over = ""; };
+        drop.ondragleave = () => delete drop.dataset.over;
+        drop.ondrop = e => { e.preventDefault(); delete drop.dataset.over; libraryAdd(e.dataTransfer.files[0]); };
+      }
       // Bench navigation. One page of panels at a time, only when served by the local dashboard.
       if (document.body.dataset.slicer) {
         const names = {};
         document.querySelectorAll("#railPages button").forEach(b => { names[b.dataset.go] = b.textContent; });
+        const older = {control:"tinker", profiles:"tinker", files:"library", filament:"library", history:"library"};
         const go = page => {
+          page = older[page] || page;
           if (!names[page]) page = "print";
           document.body.dataset.nav = page;
-          document.querySelector(".intro h1").textContent = names[page];
+          $("pageTitle").textContent = names[page];
+          if (page === "print") { renderStatus(); recentLoad(); }
           document.querySelectorAll("#railPages button").forEach(b => {
             if (b.dataset.go === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
           });
@@ -3672,6 +3947,7 @@
           window.dispatchEvent(new Event("resize"));      // the viewer and charts size themselves to what is visible
         };
         $("railPages").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.go); };
+        document.addEventListener("click", e => { const b = e.target.closest("[data-go-to]"); if (b) go(b.dataset.goTo); });
         let saved = "print";
         try { saved = sessionStorage.getItem("liberator-page") || "print"; } catch (e) {}
         go(saved);

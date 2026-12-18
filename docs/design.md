@@ -61,40 +61,62 @@ anchor, and Unanchored cuts the printer loose. The art lives in
 
 ## Layout
 
-- A left rail with seven pages: Print, Move and heat, Files, Filament,
-  Slicer profiles, History, Settings. Below 820 px wide the rail becomes a
-  strip across the top that scrolls sideways.
+- A left rail with three pages, Print, Library and Tinker, then Settings.
+  Below them sits the printer chip: the printer's name, its address and
+  whether Unanchored is watching it. It opens Settings. Below 820 px wide
+  the rail becomes a strip across the top that scrolls sideways, without the
+  chip.
 - A panel is a white card with a 14 px radius and no shadow.
 - Panel titles are 17 px semibold. Page titles are 30 px.
 - Buttons are at least 40 px tall. Numbers use tabular figures.
+
+Someone who only wants to print should never need to leave the Print page.
+Everything else stays one click away for people who want to tinker. This
+follows direction A, "Just print", with Tinker laid out as the Workshop grid
+from direction C. The mockups are on the design canvas linked from the pull
+request that made this change.
 
 ## Pages and what lives on them
 
 | Page | Panels |
 |---|---|
-| Print | Connect, camera, printer status, live tuning, timelapse, temperature history |
-| Move and heat | Temperature and fan, move, bed levelling, console |
-| Files | Prepare a job, G-code viewer, file library, files on the printer |
-| Filament | Spools and the print plan |
-| Slicer profiles | Profile studio, calibration kit |
-| History | Print history, notifications |
-| Settings | Local broker, firmware settings, Home Assistant, More from Casa Vargas |
+| Print | Status line, Print something with recent files, the job, camera, tuning while it prints |
+| Library | Files on the printer, prepare a job, G-code viewer, file library, spools and the print plan, history and notifications |
+| Tinker | Temperature and fan, move, bed levelling, tuning, console, timelapse, temperature history, calibration kit, profile studio |
+| Settings | Saved printer, Connect, camera and telemetry source, local broker, firmware settings, Home Assistant, More from Casa Vargas |
+
+Tinker is a grid of cards at least 320 px wide, as many across as fit. The
+console spans two columns.
 
 ## The Print page
 
-Top to bottom, as in the Bench mockup:
+Top to bottom:
 
-1. **Toolbar.** Printer picker, Connect, camera, Monitor and broker setup.
-   It sits on the page, not in a card.
-2. **Job panel.** The file name, with Pause, Resume and Stop print beside
-   it. Below: the percentage in 56 px, the layer, and the time left. Then
-   the **progress ruler**: a scale with a tick every 2% and a heavier tick
-   every 10%, filled in orange up to a black marker. Then nozzle and bed
-   temperature with their targets.
-3. **Camera** on the left and **Tune while it prints** on the right. With
-   the camera closed, a dark screen with an Open camera button holds its
-   place.
-4. **Timelapse.**
+1. **Status line.** The page title is what the printer is doing, in plain
+   words: Ready to print, Printing, Paused, Connecting to your printer, Can't
+   reach the printer, or Add your printer. A dot before it is mint when
+   ready, orange when printing and red when it cannot be reached. Below it,
+   nozzle and bed temperature, or what to do next with one button.
+2. **Print something**, shown when no print is running. Choose a file or drop
+   one on the card: it is checked and added to the library. Then up to five
+   recent files, each with Print. Print asks once, on the row: "Is the bed
+   clear and the last print off?" with Cancel and **Bed is clear, start
+   print**. That one confirmation stands in for the typed PRINT word. The
+   page then makes the file the current job, opens a LAN session and starts
+   the print, saying each step under the list. A file that failed the check
+   cannot be printed from here.
+3. **Job panel**, shown while a print runs or is paused. The file name, with
+   Pause, Resume and Stop print beside it. Below: the percentage in 56 px,
+   the layer, and the time left. Then the **progress ruler**: a scale with a
+   tick every 2% and a heavier tick every 10%, filled in orange up to a
+   marker. Then nozzle and bed temperature with their targets.
+4. **Camera**, full width when idle. While printing, the camera is on the
+   left and **Tune while it prints** on the right.
+
+Unanchored starts watching the saved printer when the page opens, so nobody
+presses Monitor after a relaunch. The telemetry source chosen in Settings is
+kept in this browser under `liberator-broker`. Disconnect monitor in
+Settings stops watching until the page is opened again.
 
 Time left is an estimate: the slicer's time for a library file scaled by
 progress, else the pace so far when Unanchored saw the print start. With
@@ -121,16 +143,18 @@ Every served page uses the same rules.
   fields are 260 px wide unless they fill the row.
 - A row that sets one number reads name, field, unit, with its button at
   the right edge. Names and fields line up down the card.
-- The printer bar is one card: picker, Connect, add, and the link status at
-  the right. On Print it has a second row for camera and Monitor.
-- Move and heat is two equal columns. Other pages are one column.
+- The printer bar is one card on Settings: picker, Connect, add, and the
+  link status at the right, with a second row for camera, telemetry source
+  and Monitor.
+- Tinker is the grid described above. Other pages are one column.
 
 Opened from disk with no server, the page has no rail. It is the offline
 report and G-code viewer, in the same colours.
 
 ## Status
 
-Done: colours, the rail, page grouping, and the Print page. Not done yet:
-rewording every panel, a temperature history chart on the Print page
-(the served page has none), a printer picker in the rail, stepper buttons for
-tuning, and a phone-first pass.
+Done: colours, the rail with three pages and the printer chip, the Print
+page with the status line and one-confirmation print, watching on launch,
+and the Tinker grid. Not done yet: rewording every panel, stepper buttons for
+tuning, a printer picker in the rail for more than one printer, an "Up next"
+list on the Print page, and a phone-first pass.
