@@ -52,15 +52,16 @@ Before sending, run the [G-code check](#check-a-file-before-sending). It catches
 the most common wrong-profile mistakes: an M5 file on an M5C, temperatures the
 firmware refuses, and a missing `M4899 T3`.
 
-**Open question: `M4899` in files sent over the LAN.** M5-Open's print bridge
+**`M4899` in files sent over the LAN.** M5-Open's print bridge
 removes every `M4899` and `M73` line before it sends a file over PPPP. Their
 notes say these lines made the firmware end a LAN print in about five seconds,
 before heating or homing, and that removing them fixed it on firmware V3.3.20.
 The same change also rewrote the file header, so it is not yet clear which
-part fixed it. This conflicts with the advice above. Until the
-[hardware test](#hardware-test-m4899-at-print-start) settles it, a file that
-ends a few seconds after it starts is the first thing to suspect. USB prints
-are not affected by this report.
+part fixed it. On one real M5 (V3.3.20) an OrcaSlicer file with `M4899 T3`,
+sent and started the way Unanchored does, printed to the end. See the
+[hardware test](#hardware-test-m4899-at-print-start). Keep `M4899 T3`. If a LAN
+print still ends a few seconds after it starts, the file header is the next
+thing to suspect.
 
 ## Calibrate in this order
 
@@ -192,6 +193,20 @@ What the results mean:
   a LAN send and keep `M4899 T3`.
 - **A and B both end early.** Something else is wrong. Report it with the
   notes above.
+
+### Result on one M5, 2026-12-18
+
+Firmware V3.3.20, rooted with M5-Open but running the stock printer program,
+on Unanchored's local broker. OrcaSlicer 2.5.4 CLI, stock "Anker M5 0.4
+nozzle", "0.20mm Standard @Anker" and "Generic PLA @Anker" profiles, High Temp
+Plate. A 20 × 20 × 0.4 mm square. The CLI writes no thumbnail block.
+
+**File A printed to the end.** It was sent once with `tools/printer_link.py
+--confirmed-start`. Print state went 8 (print heating) in the same second the
+start was acknowledged, stayed 8 for 159 s while the bed heated, then 1
+(printing), then 4 at the end, 6 min 11 s after the send. The square came out
+on the bed. B and C were not needed. This path does not reproduce M5-Open's
+report, so the G-code check keeps its warning.
 
 ## Sources
 

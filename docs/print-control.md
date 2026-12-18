@@ -49,8 +49,8 @@ minute into a print.
 
 A state Unanchored does not recognise shows as "unknown" and all three
 buttons stay disabled. The heat-up phase before a print may be such a state.
-One firmware analysis says the printer reports 8 (print heating) and 9
-(preheat) there. That is not confirmed on hardware.
+One M5 reported 8 (print heating) for the whole heat-up of a LAN-started
+print, so the buttons stay disabled until it reaches 1 (printing).
 
 ## Command form
 
