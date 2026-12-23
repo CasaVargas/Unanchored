@@ -35,4 +35,10 @@ EXPOSE 4472
 HEALTHCHECK --interval=30s --timeout=5s \
   CMD ["python", "-c", "import os, urllib.request as u; h = '127.0.0.1:' + os.environ['UNANCHORED_PORT']; r = u.urlopen(u.Request('http://' + h + '/health', headers={'Host': h}), timeout=4); raise SystemExit(r.status != 200)"]
 
+# Last, so a new version reuses every layer above. The release workflow sets VERSION.
+ARG VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/CasaVargas/Unanchored" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.version="${VERSION}"
+
 CMD ["python", "tools/serve.py", "--lan"]

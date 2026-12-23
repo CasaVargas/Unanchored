@@ -2,6 +2,9 @@
 # No QEMU: each architecture builds on its own hardware with the default docker
 # builder, so nothing but the pinned base image is pulled from Docker Hub.
 # Publishes to GHCR only when a v* tag is pushed. Pull requests never push.
+# A release pushes the exact images the build job tested: they travel to the
+# publish job as artifacts, so nothing is rebuilt. Only a stable version moves
+# :latest.
 name: container
 
 on:
@@ -29,8 +32,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      latest: ${{ steps.version.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version from the tag
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 docker/release_tag.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            printf 'version=dev\nlatest=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: build (${{ matrix.arch }})
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -81,11 +105,24 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           tags: unanchored:ci
+          build-args: VERSION=${{ needs.version.outputs.version }}
 
       - name: Check the image architecture
         run: |
           arch="$(docker image inspect unanchored:ci --format '{{.Architecture}}')"
           [ "$arch" = "${{ matrix.arch }}" ] || { echo "::error::Image is $arch, expected ${{ matrix.arch }}"; exit 1; }
+
+      - name: Check the image labels
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          check() {
+            got="$(docker image inspect unanchored:ci --format "{{index .Config.Labels \"org.opencontainers.image.$1\"}}")"
+            [ "$got" = "$2" ] || { echo "::error::Label $1 is '$got', expected '$2'"; exit 1; }
+          }
+          check source https://github.com/CasaVargas/Unanchored
+          check licenses AGPL-3.0-or-later
+          check version "$VERSION"
 
       - name: Smoke test
         run: |
@@ -103,6 +140,12 @@ jobs:
             sleep 1
           done
           [ -n "$ready" ] || { echo "::error::No ready line within 20 s"; exit 1; }
+
+          # The bundled tools must start as the runtime user, not just exist.
+          out="$(docker exec unanchored-ci mosquitto -h 2>&1 || true)"
+          [[ "$out" == *"mosquitto version"* ]] || { echo "::error::mosquitto does not run in the image: $out"; exit 1; }
+          out="$(docker exec unanchored-ci ffmpeg -version 2>&1 || true)"
+          [[ "$out" == *"ffmpeg version"* ]] || { echo "::error::ffmpeg does not run in the image: $out"; exit 1; }
 
           TOKEN="$(sudo cat "$DATA/access-token")"
           echo "::add-mask::$TOKEN"
@@ -133,6 +176,19 @@ jobs:
           if [[ "$logs" == *"$TOKEN"* ]]; then echo "::error::The container logs contain the access token"; exit 1; fi
           echo "Smoke test passed."
 
+      - name: Save the tested image for publishing
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save --output image.tar unanchored:ci
+
+      - name: Upload the tested image
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: image.tar
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Container logs on failure
         if: failure()
         run: docker logs unanchored-ci || true
@@ -146,7 +202,7 @@ jobs:
 
   publish:
     name: publish (${{ matrix.arch }})
-    needs: build
+    needs: [version, build]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: true
@@ -157,44 +213,20 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
     env:
       IMAGE: ghcr.io/casavargas/unanchored
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the tested image
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          persist-credentials: false
+          name: image-${{ matrix.arch }}
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Restore the source snapshot
-        id: snapshot
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: data/ci-snapshot
-          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
-
-      - name: Fetch the source snapshot
-        if: steps.snapshot.outputs.cache-hit != 'true'
-        run: python tools/preserve.py fetch data/ci-snapshot
-
-      - name: Verify the source snapshot
-        run: python tools/preserve.py verify data/ci-snapshot
-
-      - name: Build the vendored protocol folder and notices
-        run: |
-          python tools/vendor_protocol.py build --snapshot data/ci-snapshot --out bundle/ankerctl
-          python tools/vendor_protocol.py notices --snapshot data/ci-snapshot --out bundle/notices
-          python tools/vendor_protocol.py verify --folder bundle/ankerctl
-
-      - name: Version from the tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Load the tested image
+        run: docker load --input image.tar
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -202,20 +234,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build the ${{ matrix.arch }} image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile.server
-          platforms: linux/${{ matrix.arch }}
-          load: true
-          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}-${{ matrix.arch }}
-
       - name: Push the ${{ matrix.arch }} tag
-        run: docker push "$IMAGE:${{ steps.version.outputs.version }}-${{ matrix.arch }}"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          docker tag unanchored:ci "$IMAGE:$VERSION-${{ matrix.arch }}"
+          docker push "$IMAGE:$VERSION-${{ matrix.arch }}"
 
   manifest:
-    needs: publish
+    needs: [version, publish]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -225,18 +252,18 @@ jobs:
     env:
       IMAGE: ghcr.io/casavargas/unanchored
     steps:
-      - name: Version from the tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Join amd64 and arm64 under the version and latest tags
+      - name: Join amd64 and arm64 under the version tag, and latest if stable
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          LATEST: ${{ needs.version.outputs.latest }}
         run: |
-          v="${{ steps.version.outputs.version }}"
-          docker buildx imagetools create -t "$IMAGE:$v" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
-          docker buildx imagetools inspect "$IMAGE:$v"
+          tags=(-t "$IMAGE:$VERSION")
+          if [ "$LATEST" = true ]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

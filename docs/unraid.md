@@ -188,6 +188,12 @@ binds `0.0.0.0`, so leave it alone unless you accept that.
 - Images are built and published by `.github/workflows/container.yml`, only
   on `v*` tags. The image is `ghcr.io/casavargas/unanchored` for amd64 and
   arm64.
+- Release tags must be `v` plus a semantic version, such as `v0.1.0`. Any other
+  `v*` tag fails before anything is built. A prerelease such as `v0.1.0-rc.1` is
+  published under its own version only. `:latest` moves only for a stable
+  version.
+- A release pushes the same images the build job smoke-tested. Nothing is
+  rebuilt for publishing.
 - The GHCR package is private when first published. The owner makes it public
   once in GitHub's package settings.
 - The image build uses the vendored protocol code through
