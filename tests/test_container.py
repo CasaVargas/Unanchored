@@ -1,6 +1,8 @@
 """Static checks on the server image and the Unraid template. No Docker needed."""
 from pathlib import Path
 import re
+import subprocess
+import sys
 from unittest import TestCase
 import xml.etree.ElementTree as ET
 
@@ -76,6 +78,13 @@ class Image(TestCase):
             if rule.startswith("!"):
                 self.assertFalse(rule[1:].lstrip("/").startswith(PRIVATE), rule)
         self.assertIn("**/__pycache__", found)
+
+    def test_oci_labels(self):
+        labels = " ".join(rest for word, rest in instructions() if word == "LABEL")
+        for needed in ('source="https://github.com/CasaVargas/Unanchored"', 'licenses="AGPL-3.0-or-later"',
+                       'version="${VERSION}"'):
+            self.assertIn("org.opencontainers.image." + needed, labels)
+        self.assertIn(("ARG", "VERSION=dev"), instructions())
 
     def test_verifies_protocol(self):
         runs = [rest for word, rest in instructions() if word == "RUN"]
@@ -162,8 +171,8 @@ class Workflow(TestCase):
         found = jobs()
         login = sorted(name for name, body in found.items() if "ghcr.io" in body and "login-action" in body)
         self.assertEqual(login, ["manifest", "publish"])      # per-arch push, then the multi-arch join
-        self.assertRegex(found["publish"], r"(?m)^    needs: build$")
-        self.assertRegex(found["manifest"], r"(?m)^    needs: publish$")
+        self.assertRegex(found["publish"], r"(?m)^    needs: \[version, build\]$")
+        self.assertRegex(found["manifest"], r"(?m)^    needs: \[version, publish\]$")
         for name in login:
             body = found[name]
             self.assertRegex(body, r"(?m)^    if: .*refs/tags/v")
@@ -198,8 +207,48 @@ class Workflow(TestCase):
         self.assertNotIn("setup-qemu-action", text)          # its binfmt image comes from Docker Hub
         for needed in ("runner: ubuntu-24.04\n", "runner: ubuntu-24.04-arm", "platforms: linux/${{ matrix.arch }}",
                        "Check the image architecture",
-                       'imagetools create -t "$IMAGE:$v" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"'):
+                       '"$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"'):
             self.assertIn(needed, text)
+
+    def test_workflow_publishes_the_tested_image(self):
+        found = jobs()
+        self.assertLess(found["build"].index("Smoke test passed."), found["build"].index("docker save"))
+        self.assertIn("docker load", found["publish"])
+        self.assertNotIn("build-push-action", found["publish"])
+
+    def test_workflow_latest_only_when_stable(self):
+        text = WORKFLOW.read_text()
+        self.assertIn('python3 docker/release_tag.py "$GITHUB_REF_NAME"', jobs()["version"])
+        self.assertRegex(jobs()["build"], r"(?m)^    needs: version$")      # a bad tag stops everything
+        moves = [line.strip() for line in text.splitlines() if '"$IMAGE:latest"' in line]
+        self.assertEqual(moves, ['if [ "$LATEST" = true ]; then tags+=(-t "$IMAGE:latest"); fi'])
+
+    def test_workflow_checks_bundled_tools(self):
+        for needed in ("docker exec unanchored-ci mosquitto -h", "docker exec unanchored-ci ffmpeg -version"):
+            self.assertIn(needed, jobs()["build"])
+
+
+class ReleaseTag(TestCase):
+    def run_tag(self, tag):
+        return subprocess.run([sys.executable, str(ROOT / "docker/release_tag.py"), tag],
+                              capture_output=True, text=True)
+
+    def test_stable(self):
+        for tag in ("v0.1.0", "v1.2.3", "v10.20.30"):
+            done = self.run_tag(tag)
+            self.assertEqual((done.returncode, done.stdout), (0, f"version={tag[1:]}\nlatest=true\n"))
+
+    def test_prerelease_never_latest(self):
+        for tag in ("v0.1.0-rc", "v0.1.0-rc.1", "v1.0.0-alpha-2.x", "v1.0.0-0a"):
+            done = self.run_tag(tag)
+            self.assertEqual((done.returncode, done.stdout), (0, f"version={tag[1:]}\nlatest=false\n"))
+
+    def test_refused(self):
+        for tag in ("v1", "v1.2", "1.2.3", "v01.2.3", "v1.2.3.4", "v1.2.3-", "v1.2.3-rc..1", "v1.2.3-01",
+                    "v1.2.3+build", "v1.2.3\n", "vnext", "v1.2.3 x", ""):
+            done = self.run_tag(tag)
+            self.assertEqual((done.returncode, done.stdout), (1, ""), tag)
+            self.assertIn("::error::", done.stderr)
 
 
 class Docs(TestCase):
