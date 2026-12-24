@@ -893,18 +893,18 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
     def shutdown_request(self, request):
-        """On Windows, closing a socket with unread data (a refused upload) also throws
-        away the answer that was just sent. Read what is left for a moment first."""
-        if os.name == "nt":
-            try:
-                request.shutdown(socket.SHUT_WR)
-                deadline = time.monotonic() + 2
-                while (left := deadline - time.monotonic()) > 0:
-                    request.settimeout(left)
-                    if not request.recv(65536):
-                        break
-            except OSError:
-                pass
+        """Closing a socket with unread data (a refused upload) resets the connection,
+        which can throw away the answer that was just sent. Read what is left for a
+        moment first."""
+        try:
+            request.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + 2
+            while (left := deadline - time.monotonic()) > 0:
+                request.settimeout(left)
+                if not request.recv(65536):
+                    break
+        except OSError:
+            pass
         super().shutdown_request(request)
 
 
