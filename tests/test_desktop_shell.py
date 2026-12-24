@@ -1,19 +1,25 @@
 """Desktop shell configuration: static checks only. No build, no window, no network."""
+import io
 import json
 from pathlib import Path
 import plistlib
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop/scripts"))
+import check_windows  # noqa: E402
 import licences  # noqa: E402
 import package_steps  # noqa: E402
+import package_windows  # noqa: E402
 import rust_notices  # noqa: E402
+import sign_windows  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "desktop/src-tauri"
@@ -144,7 +150,9 @@ class Packaging(TestCase):
         self.assertTrue(os.access(PACKAGE, os.X_OK))
 
     def test_script_parses(self):
-        result = subprocess.run(["bash", "-n", str(PACKAGE)], capture_output=True, text=True)
+        # By its full path: Windows would start its own bash.exe (WSL) before Git's.
+        bash = shutil.which("bash") or "bash"
+        result = subprocess.run([bash, "-n", PACKAGE.as_posix()], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_no_secrets_in_script(self):
@@ -175,7 +183,7 @@ class Packaging(TestCase):
         env = dict(os.environ)
         env["PATH"] = os.pathsep.join([str(d) for d in CARGO_DIRS] + [env.get("PATH", "")])
         result = subprocess.run([sys.executable, str(NOTICES), str(TAURI)], env=env,
-                                capture_output=True, text=True, timeout=600)
+                                capture_output=True, text=True, encoding="utf-8", timeout=600)
         self.assertEqual(result.returncode, 0, result.stderr)
         out = result.stdout
         match = re.search(r"(?m)^tauri 2\.\d+\.\d+ \((.*)\)$", out)
@@ -475,13 +483,15 @@ class SignatureCheck(TestCase):
 WORKFLOW = ROOT / ".github/workflows/desktop-macos.yml"
 
 
-def workflow_steps():
-    """(name, text) for each step of the macos job."""
+def workflow_steps(workflow=WORKFLOW):
+    """(name, text) for each step of a workflow's jobs."""
     steps, current = [], None
     in_steps = False
-    for line in WORKFLOW.read_text().splitlines():
+    for line in workflow.read_text().splitlines():
         if line == "    steps:":
             in_steps = True
+        elif re.match(r"  \w", line):
+            in_steps = False
         elif in_steps and line.startswith("      - "):
             current = [line]
             steps.append(current)
@@ -552,3 +562,162 @@ class MacosWorkflow(TestCase):
         self.assertLess(names.index("Unit tests"), names.index("Package the app"))
         self.assertLess(names.index("Rust tests"), names.index("Package the app"))
         self.assertLess(names.index("Verify the desktop snapshot"), names.index("Package the app"))
+
+
+WINDOWS_WORKFLOW = ROOT / ".github/workflows/desktop-windows.yml"
+
+
+class WindowsWorkflow(TestCase):
+    def setUp(self):
+        self.text = WINDOWS_WORKFLOW.read_text()
+        self.steps = workflow_steps(WINDOWS_WORKFLOW)
+
+    def test_pins_and_permissions(self):
+        uses = re.findall(r"(?m)^\s*(?:-\s+)?uses:\s*(.*)$", self.text)
+        self.assertTrue(uses)
+        for value in uses:
+            self.assertRegex(value, r"^\S+@[0-9a-f]{40}\s+#\s*v\d")
+        self.assertRegex(self.text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotRegex(self.text, r"(?m)^\s+(contents: write|packages: write|id-token: write)")
+        self.assertNotIn("pull_request_target", self.text)
+
+    def test_secrets_only_in_signing_steps(self):
+        using = [name for name, text in self.steps if "secrets." in text]
+        self.assertEqual(using, ["Signing: check for secrets", "Signing: package the app and sign it"])
+        self.assertEqual(self.text.count("secrets."), sum(t.count("secrets.") for _, t in self.steps))
+        gate = dict(self.steps)["Signing: check for secrets"]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' || "
+                      "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))", gate)
+        self.assertNotIn("pull_request", gate)
+        self.assertIn("if: steps.signing.outputs.enabled == 'true'",
+                      dict(self.steps)["Signing: package the app and sign it"])
+        self.assertEqual(set(re.findall(r"secrets\.(\w+)", self.text)), set(sign_windows.NAMES))
+        for name in using:
+            for line in dict(self.steps)[name].splitlines():
+                if "secrets." in line:
+                    self.assertRegex(line, r"^\s+([A-Z_]+): \$\{\{ secrets\.\1 \}\}$")
+
+    def test_checks_come_before_the_upload(self):
+        names = [name for name, _ in self.steps]
+        for before, after in (("Unit tests", "Package the app"), ("Rust tests", "Package the app"),
+                              ("Verify the desktop snapshot", "Package the app"),
+                              ("Package the app", "Install, open and uninstall the app"),
+                              ("Install, open and uninstall the app", "Upload the installer")):
+            self.assertLess(names.index(before), names.index(after))
+
+
+class WindowsPackage(TestCase):
+    def test_signing_settings_reach_only_the_signing_steps(self):
+        with patch.dict(os.environ, {"AZURE_CLIENT_SECRET": "x", "KEPT": "y"}):
+            env = package_windows.plain_env()
+        self.assertNotIn("AZURE_CLIENT_SECRET", env)
+        self.assertEqual(env["KEPT"], "y")
+
+    def test_sign_command_only_when_signing(self):
+        self.assertEqual(package_windows.tauri_config(False), {})
+        command = package_windows.tauri_config(True)["bundle"]["windows"]["signCommand"]
+        self.assertEqual(command["args"][-1], "%1")
+        self.assertTrue(Path(command["args"][0]).is_file())
+
+    def test_signing_names_what_is_missing(self):
+        env = {name: "x" for name in sign_windows.NAMES}
+        self.assertEqual(sign_windows.missing(env), [])
+        env["AZURE_SIGNING_PROFILE"] = ""
+        self.assertEqual(sign_windows.missing(env), ["AZURE_SIGNING_PROFILE"])
+
+    def test_signing_library_must_match_its_checksum(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(sign_windows.urllib.request, "urlopen", return_value=io.BytesIO(b"other")):
+            with self.assertRaisesRegex(ValueError, "Unexpected bytes"):
+                sign_windows.library(tmp)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_installer_settings(self):
+        config = json.loads((TAURI / "tauri.windows.conf.json").read_text())["bundle"]
+        self.assertEqual(config["targets"], ["msi"])
+        self.assertTrue((TAURI / "icons/icon.ico").read_bytes().startswith(b"\0\0\1\0"))
+
+
+def pe(*dlls, machine=0x8664):
+    """A small 64-bit Windows program that loads these DLLs."""
+    table, names = b"", b""
+    base, start = 0x1000, 0x1000 + 20 * (len(dlls) + 1)
+    for dll in dlls:
+        table += struct.pack("<IIIII", 0, 0, 0, start + len(names), 0)
+        names += dll.encode() + b"\0"
+    body = table + bytes(20) + names
+    optional = struct.pack("<H", 0x20B) + bytes(110) + struct.pack("<IIII", 0, 0, base if dlls else 0, 40)
+    header = (b"PE\0\0" + struct.pack("<HHIIIHH", machine, 1, 0, 0, 0, len(optional), 0) + optional
+              + b".idata\0\0" + struct.pack("<IIII", len(body), base, len(body), 0x400) + bytes(16))
+    return (b"MZ" + bytes(58) + struct.pack("<I", 64) + header).ljust(0x400, b"\0") + body
+
+
+class WindowsLicences(TestCase):
+    def test_components_follow_the_shipped_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("python.exe", "python312.dll", *(c[1] for c in licences.WINDOWS_PYTHON_COMPONENTS)):
+                path = Path(tmp, name)
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"")
+            text = licences.python_components(tmp)
+            Path(tmp, "DLLs/_bz2.pyd").unlink()
+            self.assertNotIn("bzip2 (", licences.python_components(tmp))
+        for name, _, spdx, *_ in licences.WINDOWS_PYTHON_COMPONENTS:
+            self.assertIn(f"{name} ({spdx})", text)
+        self.assertIn("Visual C++ runtime", text)
+        self.assertNotIn("macOS", text)
+
+
+class WindowsCheck(TestCase):
+    def app(self, tmp):
+        app = Path(tmp)
+        for name in check_windows.REQUIRED:
+            path = app / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(pe("KERNEL32.dll") if name.endswith(".exe") else b"text")
+        for name in (*check_windows.REQUIRED_LICENCES, "wheels/a/LICENSE"):
+            path = app / "licenses" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("licence")
+        return app
+
+    def check(self, change):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = self.app(tmp)
+            change(app)
+            return check_windows.check(app, builder=[b"C:\\Users\\Builder"])
+
+    def test_a_good_app_passes(self):
+        def shipped(app):
+            (app / "python/python312.dll").write_bytes(pe("api-ms-win-crt-runtime-l1-1-0.dll"))
+            (app / "python/python.exe").write_bytes(pe("python312.dll", "VERSION.dll"))
+        self.assertEqual(self.check(shipped), [])
+
+    def test_wheels_may_name_their_own_cargo_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = self.app(tmp)
+            wheel = app / check_windows.WHEELS / "a.txt"
+            wheel.parent.mkdir(parents=True)
+            wheel.write_text("c:\\users\\ci\\.cargo d:\\checkout")
+            problems = check_windows.check(app, [b"c:\\users\\ci\\.cargo", b"d:\\checkout"])
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("checkout", problems[0])
+            (app / "core/x.txt").write_text("c:\\users\\ci\\.cargo")
+            self.assertEqual(len(check_windows.check(app, [b"c:\\users\\ci\\.cargo"])), 1)
+
+    def test_problems_are_found(self):
+        cases = {
+            "loads libgcc_s_seh-1.dll": lambda a: (a / "bin/ffmpeg.exe").write_bytes(pe("libgcc_s_seh-1.dll")),
+            "not a 64-bit x86": lambda a: (a / "bin/ffmpeg.exe").write_bytes(pe(machine=0xAA64)),
+            "bin/ffmpeg.exe: not a Windows program": lambda a: (a / "bin/ffmpeg.exe").write_bytes(b"\x7fELF" * 99),
+            "python/python.exe: missing": lambda a: (a / "python/python.exe").unlink(),
+            "bytecode": lambda a: (a / "core/x.pyc").write_bytes(b"x"),
+            "builder's path": lambda a: (a / "core/x.txt").write_text("from c:\\users\\builder\\src"),
+            "mingw-w64-NOTICE.txt: missing": lambda a: (a / "licenses/mingw-w64-NOTICE.txt").unlink(),
+            "cannot be read": lambda a: (a / "bin/ffmpeg.exe").write_bytes(pe("a.dll")[:80]),
+        }
+        for text, change in cases.items():
+            with self.subTest(text):
+                problems = self.check(change)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(text, problems[0])

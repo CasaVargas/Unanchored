@@ -1,3 +1,4 @@
+import os
 from http.client import HTTPConnection
 import base64
 import json
@@ -225,7 +226,8 @@ class Server(unittest.TestCase):
 
     def test_the_key_file_is_private_and_stable(self):
         self.assertEqual(uploads.key(), self.key)
-        self.assertEqual(uploads.KEY.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(uploads.KEY.stat().st_mode & 0o777, 0o600)
         self.assertGreaterEqual(len(self.key), 32)
 
 

@@ -122,6 +122,7 @@ class Lan:
         return call(self.port, "POST", "/printer/list", host=host, headers=headers, body="{}")
 
 
+@unittest.skipIf(os.name == "nt", "LAN mode is for the Linux container")
 class LanTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -234,7 +235,8 @@ class LanTests(unittest.TestCase):
         self.assertEqual(status, 403)
 
     def test_token_file_private(self):
-        self.assertEqual((self.lan.data / "access-token").stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual((self.lan.data / "access-token").stat().st_mode & 0o777, 0o600)
 
     def test_every_route_needs_a_session(self):
         """Every route literal in slicer.py, with forged headers and no cookie, is refused."""
@@ -446,7 +448,7 @@ class LanOutputTests(unittest.TestCase):
             self.assertFalse(token in err, "token in stderr")
             self.assertFalse((Path(tmp) / "access-token").exists())
 
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anywhere")
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "POSIX modes, not root")
     def test_lan_unwritable_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / "data"

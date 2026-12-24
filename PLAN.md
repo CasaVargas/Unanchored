@@ -159,6 +159,10 @@ command rule. Servers still bind to loopback only.
       notarized builds wait for the owner's secrets.
 - [ ] Hardware check: macOS app with a real M5.
 - [ ] Part 4: Windows and Linux apps.
-      - [ ] Check a Windows user name with non-ASCII letters (broker files,
+      - [x] The Windows app: an `.msi`, built, installed, opened and
+            uninstalled on GitHub Actions. See [`docs/desktop-windows.md`](docs/desktop-windows.md).
+      - [x] Check a Windows user name with non-ASCII letters (broker files,
             camera keys and the data folder).
+      - [ ] Check the Windows app with a real printer.
+      - [ ] The Linux app.
 - [ ] Part 5: updater, signing and release automation.

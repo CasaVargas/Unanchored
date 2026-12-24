@@ -1,0 +1,208 @@
+# Builds the Windows desktop app (64-bit x86) on hosted runners and uploads the
+# .msi. Mosquitto and FFmpeg are compiled from the pinned sources on Linux, the
+# rest on Windows. Signs only on a v* tag push or a manual run, and only when all
+# the signing secrets exist. Pull requests always get an unsigned build. Nothing
+# here publishes a release.
+#
+# Secrets, for Azure Artifact Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID and
+# AZURE_CLIENT_SECRET (an app registration allowed to sign), and
+# AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT and AZURE_SIGNING_PROFILE.
+name: desktop-windows
+
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "desktop.lock.json"
+      - "tools/**"
+      - "docker/setup*.html"
+      - "docker/signin.html"
+      - "docker/setup_server.py"
+      - "Liberator.html"
+      - "requirements*.txt"
+      - "tests/**"
+      - ".github/workflows/desktop-windows.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # A signed build never uses a cached one, as on macOS.
+      - name: Restore the built tools
+        id: tools
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: desktop/build/tools-windows
+          key: desktop-tools-windows-${{ hashFiles('desktop.lock.json', 'desktop/scripts/build_*.py', 'tools/preserve.py') }}
+
+      - name: Build Mosquitto and FFmpeg
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 cmake make nasm perl
+          python tools/preserve.py fetch data/desktop --lock desktop.lock.json
+          python desktop/scripts/build_tools_windows.py
+
+      - name: Pass the tools on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tools-windows
+          path: desktop/build/tools-windows
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  windows:
+    needs: tools
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # preserve.py exports must match the pinned checksums, and the app must hold
+      # the files as they are in Git: no line-ending changes.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Restore the source snapshot
+        id: snapshot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci-snapshot
+          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
+
+      - name: Fetch the source snapshot
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/ci-snapshot
+
+      - name: Verify the source snapshot
+        run: python tools/preserve.py verify data/ci-snapshot
+
+      - name: Restore the desktop snapshot
+        id: desktop
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/desktop
+          key: desktop-snapshot-${{ hashFiles('desktop.lock.json') }}
+
+      - name: Fetch the desktop snapshot
+        if: steps.desktop.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/desktop --lock desktop.lock.json
+
+      - name: Verify the desktop snapshot
+        run: python tools/preserve.py verify data/desktop --lock desktop.lock.json
+
+      - name: Get Mosquitto and FFmpeg
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: tools-windows
+          path: desktop/build/tools-windows
+
+      # With the two programs on the PATH, the tests that need them run for real.
+      - name: Unit tests
+        run: |
+          export PATH="$PWD/desktop/build/tools-windows/bin:$PATH"
+          command -v mosquitto ffmpeg
+          python -X utf8 -m unittest discover -s tests
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+      - name: "Signing: check for secrets"
+        id: signing
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          missing=""
+          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
+                      AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The installer is not signed. Missing secrets:$missing"
+          fi
+
+      - name: Package the app
+        if: steps.signing.outputs.enabled != 'true'
+        run: python desktop/scripts/package_windows.py --snapshot data/ci-snapshot
+
+      - name: "Signing: package the app and sign it"
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: python desktop/scripts/package_windows.py --snapshot data/ci-snapshot --sign
+
+      - name: Install, open and uninstall the app
+        shell: pwsh
+        run: desktop/scripts/try_installer.ps1 -Msi (Get-Item dist/*.msi).FullName -Screenshot "$env:RUNNER_TEMP/window.png"
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unanchored-windows-x64-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
+          path: dist/*.msi
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-screenshot
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 3

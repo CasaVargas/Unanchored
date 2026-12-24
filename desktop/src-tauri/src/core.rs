@@ -6,7 +6,6 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -14,12 +13,15 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::redact;
+use crate::tree::{self, Tree};
 
 pub const READY_TIMEOUT: Duration = Duration::from_secs(20);
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
 pub const TAIL_LINES: usize = 50;
 /// The longest line kept in the tail, in bytes.
 pub const LINE_MAX: usize = 4096;
+/// Python's name on the PATH. The Windows installer has no python3.exe.
+const PATH_PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 /// Where the core and its Python live, and the data folder it writes to.
 pub struct CorePaths {
@@ -32,21 +34,22 @@ pub struct CorePaths {
 }
 
 impl CorePaths {
-    /// The packaged app: everything comes from `Contents/Resources`.
+    /// The packaged app: everything comes from its resources folder
+    /// (`Contents/Resources` on macOS, the install folder on Windows).
     pub fn bundled(resources: &Path, data: &Path) -> Self {
         CorePaths {
-            python: resources.join("python/bin/python3"),
+            python: resources.join(if cfg!(windows) { "python/python.exe" } else { "python/bin/python3" }),
             core: resources.join("core"),
             bin: Some(resources.join("bin")),
             data: data.to_path_buf(),
         }
     }
 
-    /// `tauri dev`: the repo checkout and UNANCHORED_DEV_PYTHON (or python3 on the PATH).
+    /// `tauri dev`: the repo checkout and UNANCHORED_DEV_PYTHON (or Python on the PATH).
     pub fn dev(repo: &Path, data: &Path) -> Self {
         CorePaths {
             python: PathBuf::from(
-                std::env::var_os("UNANCHORED_DEV_PYTHON").unwrap_or_else(|| "python3".into()),
+                std::env::var_os("UNANCHORED_DEV_PYTHON").unwrap_or_else(|| PATH_PYTHON.into()),
             ),
             core: repo.to_path_buf(),
             bin: None,
@@ -56,7 +59,8 @@ impl CorePaths {
 
     pub fn command(&self) -> Command {
         let mut cmd = Command::new(&self.python);
-        cmd.args(["-B", "-E", "-s"])
+        // UTF-8 mode: without it Python reads and writes files in Windows' ANSI code page.
+        cmd.args(["-B", "-E", "-s", "-X", "utf8"])
             .arg(self.core.join("tools/serve.py"))
             .args(["--exit-with-stdin", "--bind", "127.0.0.1", "--port", "0", "--data"])
             .arg(&self.data)
@@ -119,6 +123,8 @@ pub fn parse_ready(line: &str) -> Option<u16> {
 
 pub struct Core {
     child: Child,
+    /// The core and everything it started (FFmpeg, Mosquitto).
+    tree: Tree,
     stdin: Option<ChildStdin>,
     ring: Arc<Mutex<Ring>>,
     readers: Vec<JoinHandle<()>>,
@@ -188,19 +194,21 @@ impl Core {
         }
     }
 
-    /// Spawns `cmd` in its own process group with piped stdio. The receiver gets
+    /// Spawns `cmd` in its own process tree with piped stdio. The receiver gets
     /// the port from the ready line. Keep the Core where quitting can reach it.
     pub fn launch(mut cmd: Command) -> Result<(Core, Receiver<u16>), StartError> {
-        let mut child = cmd
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .map_err(|e| StartError {
-                message: format!("Could not run the bundled Python: {}", redact::line(&e.to_string())),
-                tail: Vec::new(),
-            })?;
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        tree::prepare(&mut cmd);
+        let failed = |e: std::io::Error| StartError {
+            message: format!("Could not run the bundled Python: {}", redact::line(&e.to_string())),
+            tail: Vec::new(),
+        };
+        let mut child = cmd.spawn().map_err(failed)?;
+        let tree = Tree::of(&child).map_err(|e| {
+            let _ = child.kill();
+            let _ = child.wait();
+            failed(e)
+        })?;
         let ring = Arc::new(Mutex::new(Ring::new()));
         let stderr = child.stderr.take().expect("piped stderr");
         let stdout = child.stdout.take().expect("piped stdout");
@@ -217,7 +225,7 @@ impl Core {
                 None => push(&out_ring, &l),
             });
         });
-        let core = Core { stdin: child.stdin.take(), child, ring, readers: vec![err_reader, out_reader] };
+        let core = Core { stdin: child.stdin.take(), child, tree, ring, readers: vec![err_reader, out_reader] };
         Ok((core, ready_rx))
     }
 
@@ -245,6 +253,7 @@ impl Core {
         StartError { message, tail: self.tail() }
     }
 
+    #[cfg(test)]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
@@ -274,7 +283,7 @@ impl Core {
     }
 
     /// Closes stdin, waits up to `grace` for a clean exit, then kills the core's
-    /// whole process group (FFmpeg, Mosquitto) and reaps it. Returns the exit code.
+    /// whole process tree (FFmpeg, Mosquitto) and reaps it. Returns the exit code.
     fn halt(&mut self, grace: Duration) -> Option<i32> {
         drop(self.stdin.take());
         let deadline = Instant::now() + grace;
@@ -285,11 +294,7 @@ impl Core {
                 _ => break,
             }
         }
-        if let Ok(pgid) = libc::pid_t::try_from(self.child.id()) {
-            // SAFETY: plain syscall; the group is ours (process_group(0) at spawn) and
-            // the leader is not reaped yet, so the id cannot have been reused.
-            unsafe { libc::killpg(pgid, libc::SIGKILL) };
-        }
+        self.tree.kill();
         let _ = self.child.kill();
         self.child.wait().ok().and_then(|s| s.code())
     }
@@ -315,12 +320,13 @@ fn stopped(code: Option<i32>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tree::alive;
     use std::time::Instant;
 
     fn python() -> String {
         std::env::var("UNANCHORED_DEV_PYTHON").unwrap_or_else(|_| {
             let brew = "/opt/homebrew/bin/python3.12";
-            if Path::new(brew).exists() { brew.into() } else { "python3".into() }
+            if Path::new(brew).exists() { brew.into() } else { PATH_PYTHON.into() }
         })
     }
 
@@ -333,11 +339,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
-    }
-
-    fn alive(pid: u32) -> bool {
-        Command::new("kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null())
-            .status().map(|s| s.success()).unwrap_or(false)
     }
 
     fn fake(script: &str) -> Command {
@@ -413,6 +414,8 @@ mod tests {
         core.stop();
     }
 
+    // Windows has no folder modes. tests/test_serve.py covers the message itself.
+    #[cfg(unix)]
     #[test]
     fn failure_tail_shows_core_message() {
         use std::os::unix::fs::PermissionsExt;
@@ -441,9 +444,9 @@ mod tests {
     }
 
     #[test]
-    fn forced_stop_kills_the_process_group() {
+    fn forced_stop_kills_the_process_tree() {
         let parent = "import json,subprocess,sys,time\n\
-            p = subprocess.Popen(['sleep', '60'])\n\
+            p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n\
             print(p.pid, file=sys.stderr, flush=True)\n\
             print(json.dumps({'ready': True, 'port': 8}), flush=True)\n\
             time.sleep(60)";

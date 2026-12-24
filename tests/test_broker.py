@@ -30,6 +30,7 @@ class BrokerTests(unittest.TestCase):
             self.assertEqual(json.loads(config.read_text()), {"port": 9876})
 
     @patch.dict("os.environ", {"DOCKER_HOST": "tcp://remote.invalid"})
+    @unittest.skipIf(os.name == "nt", "the developer broker needs POSIX user ids")
     def test_refuse_remote_engine(self):
         with self.assertRaises(ValueError):
             broker.compose("up", "-d")
@@ -42,6 +43,10 @@ time.sleep(60)
 """
 
 
+# Windows cannot run a script as a program. test_real_mosquitto_handshake runs there.
+needs_script = unittest.skipIf(os.name == "nt", "the fake broker is a script")
+
+
 class Native(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -49,7 +54,7 @@ class Native(unittest.TestCase):
         self.root = Path(tmp.name) / "Jörg Application Support"     # non-ASCII, as a Windows user name can be
         (self.root / "bin").mkdir(parents=True)
         self.record = self.root / "argv.json"
-        self.fake = self.root / "bin/mosquitto"
+        self.fake = self.root / ("bin/mosquitto.exe" if os.name == "nt" else "bin/mosquitto")
         import sys
         self.fake.write_text(FAKE.format(python=sys.executable, record=str(self.record)))
         self.fake.chmod(0o755)
@@ -100,6 +105,7 @@ class Native(unittest.TestCase):
                 patch.object(broker.paths, "tool", return_value=None):
             self.assertIsInstance(broker.runner(), broker.DockerRunner)
 
+    @needs_script
     def test_native_start_stop_no_orphan(self):
         runner = self.started()
         self.assertEqual(json.loads(self.record.read_text()),
@@ -148,6 +154,7 @@ class Native(unittest.TestCase):
     def start(self, manager):
         manager.action("start", ("127.0.0.1", "x"), [object()])
 
+    @needs_script
     def test_concurrent_starts_spawn_one(self):
         manager = self.managed()
         spawned = []
@@ -176,6 +183,7 @@ class Native(unittest.TestCase):
         popen.assert_not_called()
         self.assertFalse(self.record.exists())
 
+    @needs_script
     def test_stop_action_allows_later_start(self):
         manager = self.managed()
         self.start(manager)
@@ -193,6 +201,7 @@ class Native(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Install the workflow dependencies first."):
                 manager.action("start", ("127.0.0.1", "x"), None)
 
+    @needs_script
     def test_text_files_are_utf8(self):
         """Every text read and write names UTF-8, so a non-ASCII folder works on Windows too."""
         seen = []
@@ -225,6 +234,7 @@ class Native(unittest.TestCase):
                          "provisioned.json", "broker.json"} <= names, names)
         self.assertEqual([item for item in seen if item[2] != "utf-8"], [])
 
+    @needs_script
     def test_start_fails_when_new_broker_exits(self):
         # A leftover broker answers the handshake while the new one exits: port in use.
         manager = self.managed()
@@ -236,6 +246,7 @@ class Native(unittest.TestCase):
         self.assertIn(broker.NativeRunner.hint, str(caught.exception))
         broker.Relay.assert_not_called()
 
+    @needs_script
     def test_start_after_crash_spawns_again(self):
         manager = self.managed()
         self.start(manager)

@@ -30,7 +30,7 @@ with sqlite3.connect('file:/state/printers.sqlite3?mode=ro',uri=True) as db:
             rows = subprocess.check_output(
                 ["docker", "compose", "exec", "-T", "liberator", "python", "-c", query],
                 cwd=ROOT, timeout=5, stderr=subprocess.DEVNULL)
-            with sqlite3.connect(db.file) as conn:
+            with setup.database(db.file) as conn:
                 conn.executemany("INSERT OR IGNORE INTO printers VALUES (?,?,?,?,?)", json.loads(rows))
     except (OSError, subprocess.SubprocessError, ValueError):
         pass  # Docker is optional.
@@ -38,7 +38,7 @@ with sqlite3.connect('file:/state/printers.sqlite3?mode=ro',uri=True) as db:
 
 
 def target(db, pid):
-    with sqlite3.connect(db.file) as conn:
+    with setup.database(db.file) as conn:
         row = conn.execute("SELECT ip,fingerprint FROM printers WHERE id=?", (pid,)).fetchone()
     if not row:
         raise ValueError("Choose a saved M5 first.")
@@ -54,14 +54,18 @@ def run_session(db, pid, code=None, *, start=False):
     ip, fingerprint = target(db, pid)
     with tempfile.TemporaryDirectory() as tmp:
         # Bundled: no bytecode, no environment, no user site, so nothing is written into the app.
-        flags = ["-B", "-E", "-s"] if python == Path(sys.executable) and paths.bundled() else []
+        # UTF-8 mode so the child's messages match what this process decodes on Windows.
+        flags = ["-B", "-E", "-s", "-X", "utf8"] if python == Path(sys.executable) and paths.bundled() else []
         cmd = [python, *flags, Path(__file__).resolve(), ip, fingerprint]
         if code is not None:
             path = Path(tmp) / "Liberator.gcode"
             path.write_bytes(code)
             cmd.extend(["--confirmed-start" if start else "--idle-and-replace-upload", path])
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=180 if code else 20)
+            # No inherited stdin: on Windows a child hangs at start-up while this process
+            # is waiting to read the same pipe (serve.py --exit-with-stdin).
+            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    timeout=180 if code else 20)
         except subprocess.TimeoutExpired:
             raise ValueError("LAN timeout. Check the printer before retrying.")
         if result.returncode:
@@ -100,5 +104,6 @@ if __name__ == "__main__":
         print(exc)
         sys.exit(1)
     except (OSError, TimeoutError):
-        print("M5 unreachable. Check power, IP and macOS Local Network access for Terminal.")
+        print("M5 unreachable. Check power, IP and " + (
+            "macOS Local Network access for Terminal." if sys.platform == "darwin" else "the network connection."))
         sys.exit(1)

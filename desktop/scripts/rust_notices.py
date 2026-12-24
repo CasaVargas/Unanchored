@@ -1,8 +1,9 @@
 """Write the licence notices for the Rust crates the desktop shell is built from.
 
-    rust_notices.py CRATE-DIR [OUT]     default OUT: standard output
+    rust_notices.py [--windows] CRATE-DIR [OUT]     default OUT: standard output
 
-Reads `cargo metadata` for the macOS targets (arm64 and x86_64), walks the
+Reads `cargo metadata` for the macOS targets (arm64 and x86_64), or for
+Windows, walks the
 dependency graph from the crate (normal and build dependencies, not dev) and
 copies each crate's licence files from Cargo's local source cache. A crate
 without a licence file gets the canonical text of each licence it names (from
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import licences  # noqa: E402
 
 TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
+WINDOWS_TARGETS = ("x86_64-pc-windows-msvc",)
 CARGO_DIRS = (Path.home() / ".cargo/bin", Path("/opt/homebrew/opt/rustup/bin"))
 LICENCE_PREFIXES = ("license", "licence", "copying", "notice", "copyright", "unlicense")
 RULE = "=" * 72
@@ -38,12 +40,12 @@ def cargo():
     raise ValueError("cargo not found. Install Rust or add it to PATH.")
 
 
-def metadata(crate_dir):
+def metadata(crate_dir, targets=TARGETS):
     command = [cargo(), "metadata", "--format-version", "1", "--locked",
                "--manifest-path", str(Path(crate_dir) / "Cargo.toml")]
-    for target in TARGETS:
+    for target in targets:
         command += ["--filter-platform", target]
-    result = subprocess.run(command, capture_output=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
     if result.returncode:
         raise ValueError("cargo metadata failed: " + result.stderr.strip()[-2000:])
     return json.loads(result.stdout)
@@ -83,12 +85,12 @@ def authors(package):
     return ", ".join(names) or f"the {package['name']} authors"
 
 
-def render(packages):
+def render(packages, system="macOS, arm64 and x86_64"):
     """The notices text for these cargo metadata packages, and the crates without a licence file."""
     missing, appendix = [], []
     parts = ["Third-party Rust crates in Unanchored",
              "",
-             "The desktop shell is built from these crates (macOS, arm64 and x86_64).",
+             f"The desktop shell is built from these crates ({system}).",
              "Each crate's licence files follow its name, version and licence.",
              "A crate that ships no licence file gets the standard text of its licence.",
              f"{len(packages)} crates.", ""]
@@ -124,7 +126,9 @@ def render(packages):
     return "\n".join(parts) + "\n", missing
 
 
-def notices(crate_dir):
+def notices(crate_dir, windows=False):
+    if windows:
+        return render(shipped(metadata(crate_dir, WINDOWS_TARGETS)), "Windows, x86_64")
     return render(shipped(metadata(crate_dir)))
 
 
@@ -133,18 +137,20 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("crate_dir", type=Path)
     parser.add_argument("out", type=Path, nargs="?")
+    parser.add_argument("--windows", action="store_true", help="The crates of the Windows app.")
     args = parser.parse_args(argv)
     try:
-        text, missing = notices(args.crate_dir)
+        text, missing = notices(args.crate_dir, args.windows)
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f"Cannot write the Rust notices: {error}")
     for name in missing:
         print(f"note: {name} has no licence file; used the standard text", file=sys.stderr)
     if args.out is None:
+        sys.stdout.reconfigure(encoding="utf-8")     # Windows would use its own code page
         sys.stdout.write(text)
     else:
         tmp = args.out.with_name(args.out.name + ".tmp")
-        tmp.write_text(text)
+        tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, args.out)
 
 

@@ -1,4 +1,4 @@
-"""Small decisions for package_macos.sh, kept here so they can be tested.
+"""Small decisions for package_macos.sh and package_windows.py, kept here so they can be tested.
 
     package_steps.py decide OUT [--force] FILE...   print build or reuse
     package_steps.py stamp OUT FILE...              write OUT/.inputs
