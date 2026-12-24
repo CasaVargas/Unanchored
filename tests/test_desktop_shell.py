@@ -693,6 +693,18 @@ class WindowsCheck(TestCase):
             (app / "python/python.exe").write_bytes(pe("python312.dll", "VERSION.dll"))
         self.assertEqual(self.check(shipped), [])
 
+    def test_wheels_may_name_their_own_cargo_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = self.app(tmp)
+            wheel = app / check_windows.WHEELS / "a.txt"
+            wheel.parent.mkdir(parents=True)
+            wheel.write_text("c:\\users\\ci\\.cargo d:\\checkout")
+            problems = check_windows.check(app, [b"c:\\users\\ci\\.cargo", b"d:\\checkout"])
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("checkout", problems[0])
+            (app / "core/x.txt").write_text("c:\\users\\ci\\.cargo")
+            self.assertEqual(len(check_windows.check(app, [b"c:\\users\\ci\\.cargo"])), 1)
+
     def test_problems_are_found(self):
         cases = {
             "loads libgcc_s_seh-1.dll": lambda a: (a / "bin/ffmpeg.exe").write_bytes(pe("libgcc_s_seh-1.dll")),

@@ -18,12 +18,15 @@ REQUIRED = ("unanchored.exe", "core/tools/serve.py", "core/bundle/ankerctl/ssl/a
             "python/python.exe", "bin/mosquitto.exe", "bin/ffmpeg.exe")
 REQUIRED_LICENCES = (*check_bundle.REQUIRED_LICENCES, "mingw-w64-NOTICE.txt",
                      "webview2-loader-LICENSE.txt")
+# Ready-made wheels, compiled on machines like the ones this build runs on. Only the
+# checkout's own path is a leak there.
+WHEELS = "python/Lib/site-packages/"
 PROGRAMS = (".exe", ".dll", ".pyd")
 AMD64 = 0x8664
 # DLLs that are part of every supported Windows. api-ms-win-* are its API sets.
 SYSTEM = frozenset("""
-    advapi32 avicap32 bcrypt bcryptprimitives comctl32 crypt32 dwmapi gdi32 iphlpapi kernel32
-    msvcrt ntdll ole32 oleaut32 propsys psapi rpcrt4 secur32 shell32 shlwapi ucrtbase user32
+    advapi32 avicap32 bcrypt bcryptprimitives combase comctl32 crypt32 dwmapi gdi32 imm32
+    iphlpapi kernel32 msimg32 msvcrt ntdll ole32 oleaut32 propsys psapi rpcrt4 secur32 shell32 shlwapi ucrtbase user32
     userenv uxtheme version winmm ws2_32
 """.split())
 
@@ -111,7 +114,7 @@ def check(app, builder=None):
             check_program(rel, data, shipped, problems)
         folded = data.lower()
         for needle in needles:
-            if needle in folded:
+            if needle in folded and not (rel.startswith(WHEELS) and b".cargo" in needle):
                 problems.append(f"{rel}: contains the builder's path {needle.decode()}")
     licences = app / "licenses"
     for name in REQUIRED_LICENCES:

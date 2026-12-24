@@ -253,6 +253,7 @@ impl Core {
         StartError { message, tail: self.tail() }
     }
 
+    #[cfg(test)]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
