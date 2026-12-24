@@ -146,6 +146,7 @@ def main(argv=None):
     for name in missing:
         print(f"note: {name} has no licence file; used the standard text", file=sys.stderr)
     if args.out is None:
+        sys.stdout.reconfigure(encoding="utf-8")     # Windows would use its own code page
         sys.stdout.write(text)
     else:
         tmp = args.out.with_name(args.out.name + ".tmp")

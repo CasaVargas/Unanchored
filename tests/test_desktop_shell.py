@@ -150,7 +150,9 @@ class Packaging(TestCase):
         self.assertTrue(os.access(PACKAGE, os.X_OK))
 
     def test_script_parses(self):
-        result = subprocess.run(["bash", "-n", str(PACKAGE)], capture_output=True, text=True)
+        # By its full path: Windows would start its own bash.exe (WSL) before Git's.
+        bash = shutil.which("bash") or "bash"
+        result = subprocess.run([bash, "-n", PACKAGE.as_posix()], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_no_secrets_in_script(self):
@@ -181,7 +183,7 @@ class Packaging(TestCase):
         env = dict(os.environ)
         env["PATH"] = os.pathsep.join([str(d) for d in CARGO_DIRS] + [env.get("PATH", "")])
         result = subprocess.run([sys.executable, str(NOTICES), str(TAURI)], env=env,
-                                capture_output=True, text=True, timeout=600)
+                                capture_output=True, text=True, encoding="utf-8", timeout=600)
         self.assertEqual(result.returncode, 0, result.stderr)
         out = result.stdout
         match = re.search(r"(?m)^tauri 2\.\d+\.\d+ \((.*)\)$", out)
