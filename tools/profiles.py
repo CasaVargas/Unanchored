@@ -13,6 +13,7 @@ slicer was run to confirm them.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -224,10 +225,15 @@ def diff(a, b):
 
 def sources(root=None, home=None, apps=None, data=None):
     """Places on this computer that hold presets. Only the ones that exist."""
+    given = home or apps
     root, home, apps = Path(root or ROOT), Path(home or Path.home()), Path(apps or "/Applications")
     # An explicit root keeps its own data folder, so a test root never reads the real one.
     data = Path(data) if data else (root / "data" if root != ROOT else paths.data_dir())
     support = home / "Library/Application Support"
+    anker = apps / "OrcaSlicer.app/Contents/Resources/profiles/Anker"
+    if sys.platform == "win32" and not given:
+        support = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
+        anker = Path(os.environ.get("ProgramFiles") or "C:/Program Files") / "OrcaSlicer/resources/profiles/Anker"
     found = []
 
     def offer(key, label, paths):
@@ -236,7 +242,7 @@ def sources(root=None, home=None, apps=None, data=None):
             found.append({"id": key, "label": label, "paths": paths})
 
     offer("orca", "Installed OrcaSlicer (Anker profiles and your presets)",
-          [apps / "OrcaSlicer.app/Contents/Resources/profiles/Anker", support / "OrcaSlicer/user"])
+          [anker, support / "OrcaSlicer/user"])
     for app, folder in (("PrusaSlicer", "PrusaSlicer"), ("SuperSlicer", "SuperSlicer")):
         offer(app.lower(), f"Installed {app} (Anker bundle and your presets)",
               [support / folder / "vendor/Anker.ini", support / folder / "vendor/AnkerMake.ini",

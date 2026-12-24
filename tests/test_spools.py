@@ -184,8 +184,8 @@ class Route(unittest.TestCase):
         uploads.FOLDER, uploads.KEY = root / "uploads", root / "upload-key"
         self.addCleanup(lambda: [setattr(uploads, n, v) for n, v in zip(("FOLDER", "KEY"), saved)])
         uploads.FOLDER.mkdir()
-        (uploads.FOLDER / "Good.gcode").write_text(GOOD)
-        (uploads.FOLDER / "Hot.gcode").write_text(GOOD.replace("M104 S210", "M104 S400"))
+        (uploads.FOLDER / "Good.gcode").write_bytes(GOOD.encode())
+        (uploads.FOLDER / "Hot.gcode").write_bytes(GOOD.replace("M104 S210", "M104 S400").encode())
         server = slicer.ThreadingHTTPServer(("127.0.0.1", 0), slicer.Handler)
         server.registry, server.verified, server.job = None, None, None
         server.ledger = spools.Ledger(root / "spools.json", root / "spool-log.jsonl")

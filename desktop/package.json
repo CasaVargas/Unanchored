@@ -2,7 +2,7 @@
   "name": "unanchored-desktop",
   "private": true,
   "version": "0.1.0",
-  "description": "Unanchored macOS shell. The CLI is the only npm package, used at build time.",
+  "description": "Unanchored desktop shell. The CLI is the only npm package, used at build time.",
   "license": "GPL-3.0-only",
   "scripts": {
     "tauri": "tauri"

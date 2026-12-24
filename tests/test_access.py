@@ -26,7 +26,8 @@ class AccessTests(unittest.TestCase):
         path = self.tmp / "access-token"
         self.assertEqual(where, str(path))
         self.assertGreaterEqual(len(token), 32)
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(access.load_token(self.tmp, None)[0], token)
 
     def test_token_file_trailing_newline(self):

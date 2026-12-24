@@ -82,10 +82,12 @@ class Lock(TestCase):
         lock = json.loads(LOCK.read_text())
         self.assertEqual(lock["sources"], {})
         assets = sorted(lock["assets"])
-        self.assertEqual(len(assets), 2)
+        self.assertEqual(len(assets), 3)
         self.assertTrue(any(a.endswith("-aarch64-apple-darwin-install_only_stripped.tar.gz")
                             for a in assets))
         self.assertTrue(any(a.endswith("-x86_64-apple-darwin-install_only_stripped.tar.gz")
+                            for a in assets))
+        self.assertTrue(any(a.endswith("-x86_64-pc-windows-msvc-install_only_stripped.tar.gz")
                             for a in assets))
         for name in assets:
             self.assertTrue(name.startswith("astral-sh/python-build-standalone/"), name)

@@ -1,5 +1,6 @@
 """Local registry for previously networked M5 printers. No broker or account needed."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
@@ -66,6 +67,8 @@ def discover(host):
                     packet, peer = sock.recvfrom(65535)
                 except socket.timeout:
                     break
+                except ConnectionResetError:
+                    continue        # Windows: nothing listens there. The same as no reply.
                 if peer[0] == host:
                     replies += 1
                     last_size = len(packet)
@@ -172,6 +175,18 @@ def mac_helper():
             proc.stdin.close()
 
 
+@contextmanager
+def database(file):
+    """A connection that commits like sqlite3's own context manager, then closes.
+    Windows cannot move or delete a file that is still open."""
+    db = sqlite3.connect(file)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
 class Registry:
     def __init__(self, directory, check=probe):
         directory.mkdir(parents=True, exist_ok=True)
@@ -179,13 +194,13 @@ class Registry:
         self.check = check
         self.lock = threading.Lock()
         self.pending = {}
-        with sqlite3.connect(self.file) as db:
+        with database(self.file) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS printers
                 (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL,
                  name TEXT NOT NULL, ip TEXT UNIQUE NOT NULL, checked INTEGER NOT NULL)""")
 
     def listing(self):
-        with sqlite3.connect(self.file) as db:
+        with database(self.file) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(
                 "SELECT id,name,ip,checked FROM printers ORDER BY name COLLATE NOCASE")]
@@ -194,7 +209,7 @@ class Registry:
         if not self.lock.acquire(blocking=False):
             raise SetupError("Another check is running. Try again in a moment.")
         try:
-            with sqlite3.connect(self.file) as db:
+            with database(self.file) as db:
                 if op == "check":
                     host = address(body.get("ip"))
                     fingerprint = self.check(host)

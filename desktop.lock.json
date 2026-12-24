@@ -2,7 +2,8 @@
   "sources": {},
   "assets": {
     "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-aarch64-apple-darwin-install_only_stripped.tar.gz": "3bd0bed8be496ce15ab7cd4e6d0426a43d72c238c3e101a618f078b8204ce937",
-    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-apple-darwin-install_only_stripped.tar.gz": "d09ad35535460dab4e0138ff7773c6d28694efa012898b5ae82d278e9d6f157d"
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-apple-darwin-install_only_stripped.tar.gz": "d09ad35535460dab4e0138ff7773c6d28694efa012898b5ae82d278e9d6f157d",
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz": "7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd"
   },
   "exports": {
     "eclipse-mosquitto/mosquitto@4a757270c88123d2ea24614e6aea49ed993cca84": {

@@ -1,5 +1,7 @@
 # The macOS app
 
+On Windows, see [The Windows app](desktop-windows.md).
+
 Unanchored for macOS runs the same server and dashboard as the developer
 tools, in one window. You do not need Python, Docker, Git or a terminal. The
 server listens on this Mac only (`127.0.0.1`) and is never on your network.

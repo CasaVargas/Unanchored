@@ -91,15 +91,16 @@ def run(ip, timeout=25, ssh=None):
                "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + str(known_hosts()),
                "-o", "ConnectTimeout=5", "root@" + ip, "sh -s"]
     try:
-        done = subprocess.run(command, input=SCRIPT, capture_output=True, text=True, timeout=timeout)
+        # Bytes, not text: on Windows text mode would send the script with CRLF line ends.
+        done = subprocess.run(command, input=SCRIPT.encode(), capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise Refused("The printer did not answer over SSH in time. Its app resumes by itself.")
-    out = done.stdout
+    out = done.stdout.decode(errors="replace").replace("\r\n", "\n")
     for line in out.splitlines():
         if line.startswith(ERR):
             raise Refused(line[len(ERR):].strip())
     if BEGIN not in out or END not in out:
-        tail = (done.stderr.strip().splitlines() or ["no output"])[-1]
+        tail = (done.stderr.decode(errors="replace").strip().splitlines() or ["no output"])[-1]
         raise Refused("SSH to the printer failed: " + tail)
     return out.split(BEGIN, 1)[1].split(END, 1)[0].strip("\n")
 

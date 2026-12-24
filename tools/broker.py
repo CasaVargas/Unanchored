@@ -192,13 +192,18 @@ class NativeRunner:
         if self.process and self.process.poll() is None:
             return
         conf = self.home / "server/native.conf"
-        conf.write_text(mosquitto_conf(str(self.home / "server"), "8883 127.0.0.1", "18789 127.0.0.1"),
+        folder, command, cwd = str(self.home / "server"), [str(self.binary), "-c", str(conf)], None
+        if os.name == "nt":
+            # Mosquitto opens files by their ANSI names, so a user folder such as
+            # C:\Users\Jörg would not open. Relative names never hold it.
+            folder, command, cwd = ".", [str(self.binary), "-c", conf.name], conf.parent
+        conf.write_text(mosquitto_conf(folder, "8883 127.0.0.1", "18789 127.0.0.1"),
                         encoding="utf-8")
         conf.chmod(0o600)
         path = self.home / "broker.log"
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "ab") as log:
             os.chmod(path, 0o600)
-            self.process = subprocess.Popen([str(self.binary), "-c", str(conf)],
+            self.process = subprocess.Popen(command, cwd=cwd,
                                             stdout=log, stderr=log, stdin=subprocess.DEVNULL)
 
     def exited(self, grace=.5):
@@ -259,7 +264,7 @@ class Forward(socketserver.BaseRequestHandler):
 
 
 class Relay(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"       # on Windows it would share a port in use
     daemon_threads = True
 
     def __init__(self, options):
@@ -330,7 +335,7 @@ class Manager:
             return result
         if (opts["printer"], opts["host"], opts["domain"]) != (target[0], host, domain) or (
                 f"topic read /phone/maker/{serial}/notice" not in (HOME / "server/app.acl").read_text(encoding="utf-8").splitlines()):
-            raise ValueError("Broker settings differ from this M5 or Mac address. Check DHCP reservations.")
+            raise ValueError("Broker settings differ from this M5 or this computer's address. Check DHCP reservations.")
         if op == "start":
             if self.closed:
                 raise ValueError("Unanchored is shutting down.")

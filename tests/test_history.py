@@ -1,3 +1,4 @@
+import os
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -163,7 +164,8 @@ class Notifying(unittest.TestCase):
         shown = self.notifier.save({"ntfy": {"url": self.base + "/", "topic": "printer"},
                                     "gotify": {"url": self.base + "/gotify", "token": "AppToken123"},
                                     "webhook": {"url": self.base + "/hook?x=1"}})
-        self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o600)
         self.assertEqual((shown["on"], shown["outside"], shown["gotify"]),
                          (["ntfy", "gotify", "webhook"], [], {"url": self.base + "/gotify", "token_set": True}))
         self.assertNotIn("AppToken123", json.dumps(shown))

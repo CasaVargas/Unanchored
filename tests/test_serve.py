@@ -56,7 +56,9 @@ class ServeTests(unittest.TestCase):
                 self.assertIsNone(proc.poll())
                 self.assertEqual(health(ready["port"]).status, 200)
                 proc.terminate()
-                self.assertEqual(proc.wait(timeout=10), 0)
+                code = proc.wait(timeout=10)
+                if os.name != "nt":         # there terminate() ends a process at once
+                    self.assertEqual(code, 0)
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -115,7 +117,9 @@ class ServeTests(unittest.TestCase):
                 self.assertGreater(ready["port"], 0)
                 self.assertEqual(health(ready["port"]).status, 200)
                 proc.terminate()
-                self.assertEqual(proc.wait(timeout=10), 0)
+                code = proc.wait(timeout=10)
+                if os.name != "nt":         # there terminate() ends a process at once
+                    self.assertEqual(code, 0)
             finally:
                 if proc.poll() is None:
                     proc.kill()

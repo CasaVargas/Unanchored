@@ -4,11 +4,11 @@ import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
-import sqlite3
 import time
 import urllib.parse
 import urllib.request
@@ -99,6 +99,8 @@ class Scorer(unittest.TestCase):
 
     def hook(self):
         self.events = Path(self.tmp.name) / "events"
+        if os.name == "nt":             # the alert command runs in the system's own shell
+            return f'echo %LIBERATOR_WATCH_EVENT%:%LIBERATOR_WATCH_LEVEL%>> "{self.events}"'
         return f'echo "$LIBERATOR_WATCH_EVENT:$LIBERATOR_WATCH_LEVEL" >> "{self.events}"'
 
 
@@ -175,7 +177,7 @@ class ThroughLiberator(Scorer):
         quiet = type("Quiet", (slicer.Handler,), {"log_message": lambda *args: None})
         self.slicer = slicer.ThreadingHTTPServer(("127.0.0.1", 0), quiet)
         self.slicer.registry = setup.Registry(Path(self.tmp.name) / "registry")
-        with sqlite3.connect(self.slicer.registry.file) as db:
+        with setup.database(self.slicer.registry.file) as db:
             db.execute("INSERT INTO printers VALUES ('p1','fingerprint','Desk M5','192.168.1.50',0)")
         self.slicer.modules = ("wire",)
         self.slicer.job = self.slicer.verified = None
@@ -309,7 +311,7 @@ class ThroughLiberator(Scorer):
         self.assertEqual(self.seen, [])
 
     def test_printer_choice_and_local_only(self):
-        with sqlite3.connect(self.slicer.registry.file) as db:
+        with setup.database(self.slicer.registry.file) as db:
             db.execute("INSERT INTO printers VALUES ('p2','other','Shelf M5','192.168.1.51',0)")
         self.assertEqual(self.run_watch(self.args()), 2)
         self.assertIn("'Desk M5', 'Shelf M5'", self.out.getvalue())

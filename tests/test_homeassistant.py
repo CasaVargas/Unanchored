@@ -1,3 +1,4 @@
+import os
 from http.client import HTTPConnection
 import json
 from pathlib import Path
@@ -144,7 +145,8 @@ class Publishing(unittest.TestCase):
 
     def test_publishes_discovery_state_and_availability_and_never_subscribes(self):
         shown = self.bridge.save(self.settings(user="ha", password="broker-secret"))
-        self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o600)
         self.assertEqual((shown["password_set"], "broker-secret" in json.dumps(shown)), (True, False))
         self.assertTrue(wait(lambda: any(p["topic"] == ha.STATE for p in self.broker.published())))
         connect = self.broker.packets[0]
