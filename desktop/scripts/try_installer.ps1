@@ -64,10 +64,20 @@ $name = "J$([char]0xF6)rg"
 $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
 $null = New-LocalUser -Name $name -Password $password
 Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $name
-Test-Self 'non-ascii' @{ Credential = [pscredential]::new($name, $password); LoadUserProfile = $true }
-$profileFolder = (Get-CimInstance Win32_UserProfile |
-    Where-Object { $_.SID -eq (Get-LocalUser $name).SID.Value }).LocalPath
+$login = @{ Credential = [pscredential]::new($name, $password); LoadUserProfile = $true }
+# The first program makes the profile folder. A real login points these variables
+# into it; a program started from this account would keep this account's folders.
+Start-Process cmd.exe -ArgumentList '/c', 'exit' -WorkingDirectory $app -Wait @login
+$sid = (Get-LocalUser $name).SID.Value
+$profileFolder = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid).LocalPath
+if (-not $profileFolder) { throw 'Windows made no profile folder' }
 Write-Host "Profile folder: $profileFolder"
+$local = Join-Path $profileFolder 'AppData\Local'
+Test-Self 'non-ascii' ($login + @{ Environment = @{
+    USERNAME = $name; USERPROFILE = $profileFolder; HOMEPATH = $profileFolder.Substring(2)
+    LOCALAPPDATA = $local; APPDATA = Join-Path $profileFolder 'AppData\Roaming'
+    TEMP = Join-Path $local 'Temp'; TMP = Join-Path $local 'Temp'
+} })
 if (-not (Test-Path (Join-Path $profileFolder 'AppData\Local\Unanchored'))) { throw 'No data folder for that user' }
 
 Write-Host '== Open the window'
