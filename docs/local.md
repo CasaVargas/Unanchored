@@ -30,9 +30,10 @@ It cannot prove what your physical printer does.
 Use an idle printer on a trusted LAN with WAN disconnected for both devices.
 Close ankerctl, slicer connections and other camera viewers first. Keep the
 printer's existing pairing. Check the printer index against your configuration.
-The Mac default path is ~/Library/Application Support/ankerctl/default.json.
-Use --config with an existing local profile on other hosts. Never commit or
-send this file. Use --ip with one private IPv4 address if the lease changed.
+The default path is ~/Library/Application Support/ankerctl/default.json on a
+Mac and ~/.config/ankerctl/default.json on Linux. Use --config for a profile
+kept anywhere else. Never commit or send this file. Use --ip with one private
+IPv4 address if the lease changed.
 
     data/lan/bin/python tools/local.py identify --printer 0
 
@@ -49,6 +50,12 @@ uses your configured camera authorization, looks for H.264 sequence and
 keyframe headers, discards the sample and requests stream closure. It does
 not decode a picture. Missing keys, an occupied session or an unsupported
 stream can prevent this test from succeeding. Run commands one at a time.
+
+Results so far, with WAN disconnected:
+
+| Host | Printer | identify | connect | camera |
+|---|---|---|---|---|
+| Manjaro Linux, Python 3.12 | M5, firmware 3.3.30_3.1.25 | matched | established | H.264 headers seen ([#90](https://github.com/CasaVargas/Unanchored/issues/90)) |
 
 ## Optional transfer test
 
