@@ -97,15 +97,15 @@ and file, runs the app's `--self-test`, and writes
 
 With `--sign`, the programs and the installer are signed through
 [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/).
-The settings come only from these environment variables. GitHub Actions reads
+The login comes only from these environment variables. GitHub Actions reads
 them from secrets with the same names, on `v*` tags and manual runs only:
 
 | Variable | What it is |
 |---|---|
 | `AZURE_TENANT_ID` | The Microsoft Entra tenant |
 | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | An app registration with the "Artifact Signing Certificate Profile Signer" role |
-| `AZURE_SIGNING_ENDPOINT` | The signing account's address, for example `https://eus.codesigning.azure.net` |
-| `AZURE_SIGNING_ACCOUNT` | The signing account's name |
-| `AZURE_SIGNING_PROFILE` | The certificate profile's name |
 
-Without all six, the build still works and the installer is not signed.
+The names of the signing account and its certificate profile are in
+`desktop/scripts/sign_windows.py`. They are not secret.
+
+Without all three, the build still works and the installer is not signed.

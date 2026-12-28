@@ -622,8 +622,8 @@ class WindowsPackage(TestCase):
     def test_signing_names_what_is_missing(self):
         env = {name: "x" for name in sign_windows.NAMES}
         self.assertEqual(sign_windows.missing(env), [])
-        env["AZURE_SIGNING_PROFILE"] = ""
-        self.assertEqual(sign_windows.missing(env), ["AZURE_SIGNING_PROFILE"])
+        env["AZURE_CLIENT_SECRET"] = ""
+        self.assertEqual(sign_windows.missing(env), ["AZURE_CLIENT_SECRET"])
 
     def test_signing_library_must_match_its_checksum(self):
         with tempfile.TemporaryDirectory() as tmp, \

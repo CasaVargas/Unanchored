@@ -2,13 +2,11 @@
 
     sign_windows.py FILE...
 
-Settings come only from the environment. Nothing secret is stored here.
+The login comes only from the environment. Nothing secret is stored here.
     AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
                                  an app registration allowed to sign. Microsoft's
                                  signing library reads these itself.
-    AZURE_SIGNING_ENDPOINT       the signing account's address
-    AZURE_SIGNING_ACCOUNT        the signing account's name
-    AZURE_SIGNING_PROFILE        the certificate profile's name
+The signing account, its address and the certificate profile are in ACCOUNT.
 
 SignTool comes from the Windows SDK. The signing library is downloaded from
 nuget.org once, into desktop/build, and used only if its checksum is the one
@@ -35,10 +33,9 @@ CLIENT_SHA256 = "35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8
 CLIENT_URL = (f"https://api.nuget.org/v3-flatcontainer/{CLIENT}/{CLIENT_VERSION}/"
               f"{CLIENT}.{CLIENT_VERSION}.nupkg")
 TIMESTAMP = "http://timestamp.acs.microsoft.com"
-SETTINGS = {"Endpoint": "AZURE_SIGNING_ENDPOINT", "CodeSigningAccountName": "AZURE_SIGNING_ACCOUNT",
-            "CertificateProfileName": "AZURE_SIGNING_PROFILE"}
-LOGIN = ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET")
-NAMES = (*LOGIN, *SETTINGS.values())
+ACCOUNT = {"Endpoint": "https://eus.codesigning.azure.net", "CodeSigningAccountName": "casavargas",
+           "CertificateProfileName": "casavargas-public-trust"}      # names, not secrets
+NAMES = ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET")
 
 
 def missing(env=None):
@@ -92,8 +89,7 @@ def sign(paths):
         return
     with tempfile.TemporaryDirectory() as tmp:
         settings = Path(tmp) / "metadata.json"
-        settings.write_text(json.dumps({key: os.environ[name] for key, name in SETTINGS.items()}),
-                            encoding="utf-8")
+        settings.write_text(json.dumps(ACCOUNT), encoding="utf-8")
         command = [tool, "sign", "/fd", "SHA256", "/tr", TIMESTAMP, "/td", "SHA256",
                    "/d", "Unanchored", "/dlib", str(library()), "/dmdf", str(settings)]
         for start in range(0, len(todo), 50):       # Windows limits the length of a command line
