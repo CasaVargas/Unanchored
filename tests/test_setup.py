@@ -1,5 +1,6 @@
 import http.client
 import importlib.util
+import os
 import socket
 import tempfile
 import threading
@@ -78,6 +79,21 @@ class PrinterSetup(unittest.TestCase):
         for packet in (REPLY[:-1], REPLY + b"!", b"fake" + REPLY[4:], REPLY[:4]+bytes(20)):
             self.assertIsNone(setup.identity(packet))
 
+    def test_refused_udp_counts_as_no_reply(self):
+        # Windows reports "nothing listens there" as ConnectionResetError on the next read.
+        with patch.object(setup.socket, "socket") as made:
+            sock = made.return_value.__enter__.return_value
+            sock.recvfrom.side_effect = [ConnectionResetError, setup.socket.timeout] * 2
+            with self.assertRaises(setup.NoReply):
+                setup.discover("192.168.1.50")
+        self.assertEqual(sock.sendto.call_count, 2)
+
+    def test_registry_file_is_closed_after_each_use(self):
+        with setup.database(self.path / "x.sqlite3") as db:
+            db.execute("CREATE TABLE t (a)")
+        with self.assertRaises(setup.sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
     def test_changed_before_save(self):
         ticket = self.check()
         self.device = "second"
@@ -144,6 +160,7 @@ class PrinterSetup(unittest.TestCase):
             with self.assertRaisesRegex(setup.SetupError, "7 bytes"):
                 setup.probe("10.1.1.1")
 
+    @unittest.skipIf(os.name == "nt", "the helper is for Docker on a Mac")
     def test_mac_relay(self):
         import json
         import subprocess

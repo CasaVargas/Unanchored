@@ -2,11 +2,13 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CURA_DEFAULT = Path("/Applications/UltiMaker Cura.app/Contents/Resources")
+CURA_ENGINE = "CuraEngine.exe" if sys.platform == "win32" else "CuraEngine"
 CURA_DEFINITION = "share/cura/resources/definitions/ankermake_m5.def.json"
 
 
@@ -60,7 +62,13 @@ def tool(name):
 
 def cura():
     """The Cura resources folder, only if it holds CuraEngine and the M5 definition."""
-    folder = Path(os.environ.get("UNANCHORED_CURA") or CURA_DEFAULT)
-    if (folder / "CuraEngine").is_file() and (folder / CURA_DEFINITION).is_file():
-        return folder
+    folders = [Path(os.environ.get("UNANCHORED_CURA") or CURA_DEFAULT)]
+    if sys.platform == "win32" and not os.environ.get("UNANCHORED_CURA"):
+        # One folder per version, such as "UltiMaker Cura 5.11.0". Newest first.
+        programs = Path(os.environ.get("ProgramFiles") or "C:/Program Files")
+        folders = sorted(programs.glob("UltiMaker Cura*"), reverse=True,
+                         key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])
+    for folder in folders:
+        if (folder / CURA_ENGINE).is_file() and (folder / CURA_DEFINITION).is_file():
+            return folder
     return None

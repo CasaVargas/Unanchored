@@ -136,8 +136,9 @@ class ValidateAndSave(unittest.TestCase):
     def test_save_writes_private_file(self):
         self.assertIsNone(vendor_keys.save(profile(), self.path, False))
         self.assertEqual(json.loads(self.path.read_text()), profile())
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
         self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["default.json"])
 
     def test_save_refuses_overwrite_without_replace(self):
@@ -155,8 +156,9 @@ class ValidateAndSave(unittest.TestCase):
         self.assertEqual(list(self.path.parent.glob("default.*.bak")), [backup])
         self.assertRegex(backup.name, r"^default\.\d{8}T\d{6}Z\.bak$")
         self.assertEqual(backup.read_bytes(), b"old bytes")
-        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(self.path.read_text()), profile())
         second = vendor_keys.save(profile(2), self.path, True)       # same second: a second backup
         self.assertNotEqual(second, backup)
@@ -195,7 +197,8 @@ class Login(FakeVendor):
     def test_login_new_profile_leaves_no_temp_folder(self):
         vendor_keys.login("a@b.c", "pw", "us", captcha_answer="x", path=self.path)
         self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["default.json"])
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":          # Windows has no POSIX modes
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_login_write_error_reaches_caller(self):
         vendor_keys.save(profile(), self.path, False)

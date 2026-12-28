@@ -11,7 +11,7 @@ Two modes:
 
 Frames are JPEG files under data/timelapse/<start time>/. The video is made
 with FFmpeg on this computer: libx264 if that FFmpeg has it, else macOS
-VideoToolbox H.264 (the app's LGPL build), else mpeg4. The head is not parked for a frame: the link
+VideoToolbox or Windows Media Foundation H.264 (the app's LGPL build), else mpeg4. The head is not parked for a frame: the link
 cannot time a picture to the head position.
 
 The M5C has no camera. Tested with made-up frames only. No real print has
@@ -32,9 +32,10 @@ FOLDER = paths.data_dir() / "timelapse"
 # Video encoders in order of preference, each with its quality options.
 # libx264 is GPL, so the app's LGPL FFmpeg lacks it and uses the system's
 # VideoToolbox encoder; -allow_sw lets it run on Macs and VMs without a
-# hardware H.264 encoder. mpeg4 is built into every FFmpeg.
+# hardware H.264 encoder. h264_mf is the same for Windows (Media Foundation),
+# which some editions of Windows lack. mpeg4 is built into every FFmpeg.
 ENCODER_OPTIONS = {"libx264": (), "h264_videotoolbox": ("-b:v", "8M", "-allow_sw", "1"),
-                   "mpeg4": ("-q:v", "3")}
+                   "h264_mf": ("-b:v", "8M"), "mpeg4": ("-q:v", "3")}
 NAME = re.compile(r"\d{8}T\d{6}Z")
 MODES = ("interval", "layer")
 MAX_FRAMES = 3000
@@ -190,9 +191,9 @@ class Timelapse:
                 try:
                     self.encode(path, fps, ffmpeg, codec)
                 except subprocess.CalledProcessError:
-                    if codec != "h264_videotoolbox":
+                    if codec not in ("h264_videotoolbox", "h264_mf"):
                         raise
-                    # VideoToolbox can still refuse on some Macs. One more try
+                    # The system's encoder can still refuse on some computers. One more try
                     # with mpeg4. This is a local encode, not a printer
                     # action, so the never-retry rule does not apply.
                     self.encode(path, fps, ffmpeg, "mpeg4")

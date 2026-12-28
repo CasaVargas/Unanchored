@@ -21,12 +21,29 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_-]{24,}
 
 /// Removes identifiers, addresses, keys and the home folder from one log line.
 pub fn line(s: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
     with_home(s, &home)
 }
 
+/// The home folder as "~". On Windows it is written in any case, and with `\`, with
+/// `\\` (Python and JSON strings) or with `/` between the folders.
+fn without_home(s: &str, home: &str) -> String {
+    let home = home.trim_end_matches(['/', '\\']);
+    if home.len() < 2 {
+        return s.to_string();
+    }
+    if !home.contains('\\') {
+        return s.replace(home, "~");
+    }
+    let folders: Vec<String> = home.split('\\').map(regex::escape).collect();
+    match Regex::new(&format!("(?i){}", folders.join(r"(?:\\{1,2}|/)"))) {
+        Ok(pattern) => pattern.replace_all(s, "~").into_owned(),
+        Err(_) => s.to_string(),
+    }
+}
+
 fn with_home(s: &str, home: &str) -> String {
-    let mut out = if home.len() > 1 { s.replace(home.trim_end_matches('/'), "~") } else { s.to_string() };
+    let mut out = without_home(s, home);
     out = IDENTIFIER.replace_all(&out, "${1}:[removed]").into_owned();
     out = MAC.replace_all(&out, "[removed]").into_owned();
     out = IPV4
@@ -64,14 +81,26 @@ mod tests {
             "token [removed] end"
         );
         assert_eq!(line("key aB3_dE6-gH9iJ2kL5mN8oP1q end"), "key [removed] end");
-        let home = std::env::var("HOME").unwrap();
         assert_eq!(
-            line(&format!("Could not open {home}/Library/x.json")),
+            with_home("Could not open /Users/jon/Library/x.json", "/Users/jon"),
             "Could not open ~/Library/x.json"
         );
         let plain = "Listening on 127.0.0.1 port 4472, layer 12 of 300";
         assert_eq!(line(plain), plain);
         assert_eq!(line("short abcdef0123"), "short abcdef0123");
+    }
+
+    #[test]
+    fn redact_windows_home() {
+        let home = r"C:\Users\Jörg Smith";
+        for (text, clean) in [
+            (r"Could not open C:\Users\Jörg Smith\AppData\x.json", r"Could not open ~\AppData\x.json"),
+            (r"denied: 'c:\\users\\jörg smith\\AppData'", r"denied: '~\\AppData'"),
+            ("C:/Users/Jörg Smith/AppData/x", "~/AppData/x"),
+        ] {
+            assert_eq!(with_home(text, home), clean);
+        }
+        assert_eq!(with_home(r"C:\Windows\x", home), r"C:\Windows\x");
     }
 
     #[test]

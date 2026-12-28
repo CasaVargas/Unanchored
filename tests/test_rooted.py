@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -72,8 +73,9 @@ class Guard(unittest.TestCase):
 
 
 class Script(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("sh"), "needs sh")
     def test_script_is_valid_sh_and_sends_only_the_reads(self):
-        subprocess.run(["sh", "-n"], input=rooted.SCRIPT, text=True, check=True)
+        subprocess.run(["sh", "-n"], input=rooted.SCRIPT.encode(), check=True)
         self.assertIn(r"printf 'M503\nM114\nM105\nM420 V\n' > /dev/ttyS5", rooted.SCRIPT)
         self.assertEqual(rooted.SCRIPT.count("> /dev/ttyS5"), 1)
         self.assertNotIn("stty", rooted.SCRIPT)
@@ -81,20 +83,22 @@ class Script(unittest.TestCase):
         self.assertIn("sleep 6; kill -CONT $1", rooted.SCRIPT)
 
     def test_run_reports_script_errors_and_ssh_failures(self):
-        done = subprocess.CompletedProcess([], 0, "UNANCHORED-ERR: expected one maker_app_sample, found 0\n", "")
+        done = subprocess.CompletedProcess([], 0, b"UNANCHORED-ERR: expected one maker_app_sample, found 0\n", b"")
         with mock.patch("subprocess.run", return_value=done):
             with self.assertRaisesRegex(rooted.Refused, "found 0"):
                 rooted.run("1.2.3.4", ssh="ssh")
-        done = subprocess.CompletedProcess([], 255, "", "ssh: connect to host 1.2.3.4 port 22: Connection refused\n")
+        done = subprocess.CompletedProcess([], 255, b"", b"ssh: connect to host 1.2.3.4 port 22: Connection refused\n")
         with mock.patch("subprocess.run", return_value=done):
             with self.assertRaisesRegex(rooted.Refused, "Connection refused"):
                 rooted.run("1.2.3.4", ssh="ssh")
-        done = subprocess.CompletedProcess([], 0, "x\nUNANCHORED-BEGIN\nok\nUNANCHORED-END\n", "")
+        done = subprocess.CompletedProcess([], 0, b"x\r\nUNANCHORED-BEGIN\r\nok\r\nUNANCHORED-END\r\n", b"")
         with mock.patch("subprocess.run", return_value=done) as call:
             self.assertEqual(rooted.run("1.2.3.4", ssh="ssh"), "ok")
             args = call.call_args[0][0]
             self.assertIn("BatchMode=yes", args)
             self.assertIn("StrictHostKeyChecking=yes", args)
+            # bytes: text mode on Windows would turn every line end of the script into CRLF
+            self.assertEqual(call.call_args[1]["input"], rooted.SCRIPT.encode())
 
 
 if __name__ == "__main__":

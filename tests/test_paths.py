@@ -74,12 +74,25 @@ class Paths(unittest.TestCase):
     def test_cura_requires_engine_and_definition(self):
         tmp = self.tmp()
         self.setenv(UNANCHORED_CURA=str(tmp))
-        (tmp / "CuraEngine").write_text("")
+        (tmp / paths.CURA_ENGINE).write_text("")
         self.assertIsNone(paths.cura())
         definition = tmp / "share/cura/resources/definitions/ankermake_m5.def.json"
         definition.parent.mkdir(parents=True)
         definition.write_text("{}")
         self.assertEqual(paths.cura(), tmp)
+
+    def test_windows_cura_newest_version_first(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(paths.sys, "platform", "win32"), \
+                mock.patch.dict(os.environ, {"ProgramFiles": folder}):
+            os.environ.pop("UNANCHORED_CURA", None)
+            self.assertIsNone(paths.cura())
+            for name in ("UltiMaker Cura 5.9.1", "UltiMaker Cura 5.11.0", "UltiMaker Cura 6.0.0"):
+                definition = Path(folder, name, paths.CURA_DEFINITION)
+                definition.parent.mkdir(parents=True)
+                definition.write_text("")
+                if not name.endswith("6.0.0"):          # an incomplete install is passed over
+                    Path(folder, name, paths.CURA_ENGINE).write_text("")
+            self.assertEqual(paths.cura(), Path(folder, "UltiMaker Cura 5.11.0"))
 
     def test_bundled_flag(self):
         self.setenv(UNANCHORED_BUNDLED="1")

@@ -11,6 +11,7 @@ from pathlib import Path
 import json
 import time
 import secrets
+import socket
 import socketserver
 if __package__:
     from . import printer_link as link
@@ -53,7 +54,7 @@ def cura_paths():
     folder = paths.cura()
     if folder is None:
         return None
-    return folder / "CuraEngine", folder / "share/cura/resources/definitions"
+    return folder / paths.CURA_ENGINE, folder / "share/cura/resources/definitions"
 
 
 def validate(code):
@@ -102,7 +103,7 @@ def slice_stl(data, height, density, supports):
         model.write_bytes(data)
         env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=os.pathsep.join(map(str, (defs, defs.parent / "extruders"))))
         subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, timeout=120)
         if output.stat().st_size > LIMIT:
             raise ValueError("G-code exceeds the 32 MiB preview limit.")
@@ -884,9 +885,27 @@ class Server(ThreadingHTTPServer):
     server_name, which nothing here reads. For 0.0.0.0 that lookup can hang for
     minutes on a Mac whose host name does not resolve, such as a CI runner."""
 
+    # On Windows SO_REUSEADDR lets a second program take a port that is in use.
+    allow_reuse_address = os.name != "nt"
+
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
+
+    def shutdown_request(self, request):
+        """Closing a socket with unread data (a refused upload) resets the connection,
+        which can throw away the answer that was just sent. Read what is left for a
+        moment first."""
+        try:
+            request.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + 2
+            while (left := deadline - time.monotonic()) > 0:
+                request.settimeout(left)
+                if not request.recv(65536):
+                    break
+        except OSError:
+            pass
+        super().shutdown_request(request)
 
 
 def build(bind="127.0.0.1", port=4472):

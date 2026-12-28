@@ -12,7 +12,9 @@ fn main() {
     println!("cargo:rerun-if-changed=../build/stage");
     println!("cargo:rerun-if-changed=src/stage.rs");
     let profile = std::env::var("PROFILE").unwrap_or_default();
-    match stage::plan(Path::new("../build/stage"), &profile) {
+    // The target, not this machine: the shell can be cross-checked from another system.
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    match stage::plan(Path::new("../build/stage"), &profile, windows) {
         Plan::Bundle => {}
         Plan::Refuse(message) => panic!("{message}"),
         Plan::Dev => {

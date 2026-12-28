@@ -1,4 +1,4 @@
-"""Licence notices for the desktop app's Contents/Resources/licenses.
+"""Licence notices for the desktop app's licenses folder (macOS and Windows).
 
     licences.py assemble OUT --python PYTHON --from DIR [--from DIR ...]
 
@@ -62,7 +62,23 @@ PYTHON_COMPONENTS = (
      "2016-2022 INRIA, CMU and Microsoft Corporation\n"
      "Copyright (c) 2022-2023 HACL* Contributors", "Hash functions (_md5, _sha1, _sha2, _sha3)."),
 )
-SYSTEM_LIBRARIES = "zlib, libedit, ncurses, libSystem and the macOS frameworks"
+SYSTEM_LIBRARIES = "Linked from macOS, not shipped: zlib, libedit, ncurses, libSystem and the macOS frameworks."
+# The same for the Windows runtime. Most of them are DLLs of their own there.
+WINDOWS_PYTHON_COMPONENTS = (
+    ("OpenSSL", "DLLs/libcrypto-3-x64.dll", "Apache-2.0", "The OpenSSL Project Authors",
+     "TLS and hashing (_ssl, _hashlib)."),
+    ("libffi", "DLLs/libffi-8.dll", *PYTHON_COMPONENTS[1][2:]),
+    *((name, f"DLLs/{module}.pyd", *PYTHON_COMPONENTS[i][2:]) for i, (name, module) in
+      enumerate((("mpdecimal", "_decimal"), ("Expat", "pyexpat"), ("bzip2", "_bz2"),
+                 ("XZ Utils liblzma", "_lzma")), start=2)),
+    ("SQLite", "DLLs/sqlite3.dll", *PYTHON_COMPONENTS[6][2:]),
+    ("zlib", "python312.dll", "Zlib", "1995-2024 Jean-loup Gailly and Mark Adler",
+     "Deflate compression (zlib), built into python312.dll."),
+    ("HACL*", "python312.dll", *PYTHON_COMPONENTS[7][2:]),
+)
+WINDOWS_SYSTEM_LIBRARIES = (
+    "vcruntime140.dll and vcruntime140_1.dll are Microsoft's Visual C++ runtime, shipped under\n"
+    "Microsoft's redistribution terms. Everything else is linked from Windows and not shipped.")
 
 
 def spdx_ids(expression):
@@ -76,7 +92,7 @@ def text(spdx):
     path = TEXTS / f"{spdx}.txt"
     if not path.is_file():
         raise ValueError(f"No canonical licence text for {spdx} in desktop/licences")
-    return path.read_text()
+    return path.read_text(encoding="utf-8")
 
 
 def holders_line(holders):
@@ -141,28 +157,35 @@ def wheel_licences(site, out):
                 shutil.copy2(path, dest / path.name)
         if any(dest.iterdir()):
             continue
-        meta = HeaderParser().parsestr((info / "METADATA").read_text(errors="replace"))
+        meta = HeaderParser().parsestr((info / "METADATA").read_text(encoding="utf-8", errors="replace"))
         ids = wheel_spdx(meta)
         if not ids:
             raise ValueError(f"{name}: no licence file and no known licence in METADATA")
         holders = wheel_holders(meta, meta.get("Name") or name)
         parts = [f"{name}: no licence file in the wheel. METADATA names {' OR '.join(ids)}.", ""]
         parts += [render(spdx, holders) for spdx in ids]
-        (dest / "LICENSE.txt").write_text("\n".join(parts))
+        (dest / "LICENSE.txt").write_text("\n".join(parts), encoding="utf-8")
         notes.append(f"{name} has no licence file; wrote the {' OR '.join(ids)} text")
     return notes
+
+
+def is_windows(python):
+    """Is this folder a Windows runtime? Its files are laid out differently."""
+    return (Path(python) / "python.exe").is_file()
 
 
 def python_components(python):
     """Notices for the C libraries built into the runtime that is actually shipped."""
     python = Path(python)
-    present = [c for c in PYTHON_COMPONENTS if (python / c[1]).is_file()]
+    windows = is_windows(python)
+    components = WINDOWS_PYTHON_COMPONENTS if windows else PYTHON_COMPONENTS
+    present = [c for c in components if (python / c[1]).is_file()]
     parts = ["Components built into the Python runtime",
              "",
              "The Python runtime is python-build-standalone. Its interpreter and",
              "extension modules include these libraries. Python itself is under",
              "python-LICENSE.txt.",
-             f"Linked from macOS, not shipped: {SYSTEM_LIBRARIES}.",
+             WINDOWS_SYSTEM_LIBRARIES if windows else SYSTEM_LIBRARIES,
              ""]
     for name, _, spdx, holders, use in present:
         parts += ["=" * 72, f"{name} ({spdx})", use, ""]
@@ -173,12 +196,17 @@ def python_components(python):
 def assemble(out, python, sources):
     out = Path(out)
     copy_flat(sources, out)
-    for name, content in (("python-LICENSE.txt", (Path(python) / "lib/python3.12/LICENSE.txt").read_bytes()),
+    python = Path(python)
+    if is_windows(python):
+        licence, site = python / "LICENSE.txt", python / "Lib/site-packages"
+    else:
+        licence, site = python / "lib/python3.12/LICENSE.txt", python / "lib/python3.12/site-packages"
+    for name, content in (("python-LICENSE.txt", licence.read_bytes()),
                           ("python-components.txt", python_components(python).encode())):
         if (out / name).exists():
             raise ValueError(f"Two licence files named {name}")
         (out / name).write_bytes(content)
-    return wheel_licences(Path(python) / "lib/python3.12/site-packages", out / "wheels")
+    return wheel_licences(site, out / "wheels")
 
 
 def main(argv=None):

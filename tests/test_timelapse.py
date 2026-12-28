@@ -1,6 +1,7 @@
 from http.client import HTTPConnection
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -118,7 +119,7 @@ class Capture(unittest.TestCase):
             with patch.object(timelapse.subprocess, "run", side_effect=fake) as run:
                 self.lapse.render(name, 24, wait=True)
             args = run.call_args.args[0]
-            self.assertEqual(args[:2], ["/usr/bin/ffmpeg", "-nostdin"])
+            self.assertEqual(args[:2], [str(Path("/usr/bin/ffmpeg")), "-nostdin"])
             self.assertEqual(args[args.index("-framerate") + 1], "24")
             self.assertEqual(args[args.index("-i") + 1], str(self.root / name / "frame-%05d.jpg"))
             self.assertEqual(args[args.index("-c:v") + 1], "libx264")
@@ -183,12 +184,13 @@ fi
 for last; do :; done
 echo "$@" >> "$(dirname "$0")/calls"
 case " $* " in
-  *" h264_videotoolbox "*) [ -f "$(dirname "$0")/vtfail" ] && exit 1 ;;
+  *" h264_videotoolbox "*|*" h264_mf "*) [ -f "$(dirname "$0")/vtfail" ] && exit 1 ;;
 esac
 echo video > "$last"
 """
 
 
+@unittest.skipIf(os.name == "nt", "the fake FFmpeg is a script")
 class Encoder(unittest.TestCase):
     """The render picks an H.264 encoder the FFmpeg in use actually has."""
     def setUp(self):
@@ -239,9 +241,15 @@ class Encoder(unittest.TestCase):
         self.assertEqual(args[args.index("-allow_sw") + 1], "1")
         self.assertNotIn("-allow_sw", self.lapse.command(Path("/x"), 10, "ffmpeg", "libx264"))
 
-    def test_failed_videotoolbox_render_retries_once_with_mpeg4(self):
+    def test_failed_system_encoder_retries_once_with_mpeg4(self):
+        for codec in ("h264_videotoolbox", "h264_mf"):
+            with self.subTest(codec=codec):
+                self.system_encoder_retries_once(codec)
+
+    def system_encoder_retries_once(self, codec):
         (self.bin / "vtfail").write_text("")
-        lines = " V....D h264_videotoolbox    VT\n V....D mpeg4                MPEG-4"
+        (self.bin / "calls").unlink(missing_ok=True)
+        lines = f" V....D {codec:<20} system\n V....D mpeg4                MPEG-4"
         (self.bin / "encoders").write_text(ENCODERS.format(lines=lines))
         with patch.dict("os.environ", {"UNANCHORED_BIN": str(self.bin)}):
             self.lapse.render(self.name, 10, wait=True)
@@ -249,7 +257,7 @@ class Encoder(unittest.TestCase):
         calls = (self.bin / "calls").read_text().splitlines()
         self.assertEqual(calls[0], "probe")
         codecs = [c.split()[c.split().index("-c:v") + 1] for c in calls[1:]]
-        self.assertEqual(codecs, ["h264_videotoolbox", "mpeg4"])
+        self.assertEqual(codecs, [codec, "mpeg4"])
 
     def test_failed_mpeg4_render_is_not_retried(self):
         (self.bin / "encoders").write_text(ENCODERS.format(lines=""))

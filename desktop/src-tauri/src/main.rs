@@ -1,9 +1,13 @@
-//! Unanchored for macOS: one window around the local core.
+//! Unanchored for macOS and Windows: one window around the local core.
 //!
 //! The window opens on the bundled start page, the core starts on its own thread,
 //! and the window moves to the dashboard on 127.0.0.1 once the core is ready. If the
 //! core stops, the window shows the failure page with the redacted log tail and a
 //! Restart button. It never restarts on its own. Quitting stops the core.
+
+// A release build is a windowed program: no console opens with it. `--self-test`
+// still prints when its output is redirected.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod core;
 #[cfg(target_os = "macos")]
@@ -12,10 +16,10 @@ mod navigation;
 mod redact;
 #[cfg(test)]
 mod stage;
+mod tree;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -29,6 +33,10 @@ use crate::core::{Core, CorePaths, StartError};
 use crate::navigation::Nav;
 
 const MAIN: &str = "main";
+/// The bundled page's address in a build. WebView2 has no custom schemes, so Tauri
+/// serves it from a reserved host name there.
+const LOCAL_PAGE: &str =
+    if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
 
 enum Phase {
     /// The core while it starts, so quitting can stop it. None before it is spawned.
@@ -41,7 +49,7 @@ enum Phase {
 struct Shell {
     phase: Mutex<Phase>,
     paths: Result<CorePaths, String>,
-    /// The bundled page: tauri://localhost in a build, the CLI's own server under
+    /// The bundled page: LOCAL_PAGE in a build, the CLI's own server under
     /// `tauri dev`. The only origin with IPC.
     local: Url,
     /// The running core's port. The only other place the window may go.
@@ -180,9 +188,18 @@ fn stop_core(shell: &Shell) {
 }
 
 /// Creates `dir` if needed and makes it 0700, also when it already exists.
+#[cfg(unix)]
 fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+/// Creates `dir` if needed. Windows lets only this user, administrators and the
+/// system read the user's own AppData folder, and a new folder inherits that.
+#[cfg(windows)]
+fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
 }
 
 /// Takes the core out for quitting, running or still starting, and marks the shell Quitting.
@@ -240,14 +257,29 @@ fn open_external(url: &Url) {
     if !matches!(url.scheme(), "http" | "https") {
         return;
     }
+    #[cfg(not(windows))]
     if let Ok(mut child) = std::process::Command::new("/usr/bin/open").arg(url.as_str()).spawn() {
         thread::spawn(move || child.wait());
     }
+    #[cfg(windows)]
+    shell_open(url.as_str());
 }
 
-/// `~/Library/Application Support/Unanchored`, created with mode 0700.
+/// Hands an http(s) address to the default browser.
+#[cfg(windows)]
+fn shell_open(address: &str) {
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (verb, address) = (wide("open"), wide(address));
+    let none = std::ptr::null();
+    // SAFETY: both strings end in a zero and outlive the call. The rest may be null.
+    unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), address.as_ptr(), none, none, SW_SHOWNORMAL) };
+}
+
+/// `~/Library/Application Support/Unanchored`, created with mode 0700. On Windows
+/// `%LOCALAPPDATA%\Unanchored`: timelapses and history should not roam.
 fn data_folder(app: &AppHandle) -> Result<PathBuf, String> {
-    let data = app.path().data_dir().map_err(|e| e.to_string())?.join("Unanchored");
+    let data = app.path().local_data_dir().map_err(|e| e.to_string())?.join("Unanchored");
     ensure_private_dir(&data).map_err(|_| format!("Could not create the data folder {}.", redact::line(&data.display().to_string())))?;
     Ok(data)
 }
@@ -336,10 +368,10 @@ fn main() {
                 return Ok(());
             }
             let handle = app.handle().clone();
-            // `tauri dev` serves the page from the CLI's server (devUrl); a build from tauri://.
+            // `tauri dev` serves the page from the CLI's server (devUrl); a build from LOCAL_PAGE.
             let local = match &app.config().build.dev_url {
                 Some(dev) => dev.join("index.html")?,
-                None => Url::parse("tauri://localhost/index.html")?,
+                None => Url::parse(LOCAL_PAGE)?,
             };
             let shell = Arc::new(Shell {
                 phase: Mutex::new(Phase::Starting(None)),
@@ -350,6 +382,7 @@ fn main() {
             app.manage(shell.clone());
             let config = app.config().app.windows.iter().find(|w| w.label == MAIN).cloned();
             let (nav, popup, saver) = (shell.clone(), shell.clone(), shell.clone());
+            #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             let window = WebviewWindowBuilder::from_config(app, &config.expect("main window in tauri.conf.json"))?
                 .on_navigation(move |url| allow_navigation(&nav, url))
                 // target="_blank" and window.open: never a new webview; web links go to the browser
@@ -367,7 +400,8 @@ fn main() {
                     _ => true,
                 })
                 .build()?;
-            // confirm(), prompt() and alert() need a native answer, or confirm() is always false.
+            // WebView2 shows its own dialogs. In WKWebView confirm(), prompt() and
+            // alert() need a native answer, or confirm() is always false.
             #[cfg(target_os = "macos")]
             window.with_webview(|webview| {
                 let webview = unsafe { &*(webview.inner() as *const objc2_web_kit::WKWebView) };
@@ -394,7 +428,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::tree::alive;
     use std::time::Instant;
 
     #[test]
@@ -415,8 +449,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn data_folder_is_private_even_if_it_exists() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("unanchored-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         ensure_private_dir(&dir.join("new")).unwrap();
@@ -430,9 +466,13 @@ mod tests {
 
     #[test]
     fn quit_while_starting_stops_the_child() {
-        // Any child that keeps running will do. /bin/sleep is on every Mac, CI runners included.
-        let mut cmd = std::process::Command::new("/bin/sleep");
-        cmd.arg("60");
+        // Any child that keeps running will do. Both are on every machine, CI runners included.
+        let mut cmd = std::process::Command::new(if cfg!(windows) { "ping" } else { "/bin/sleep" });
+        if cfg!(windows) {
+            cmd.args(["-n", "60", "127.0.0.1"]);
+        } else {
+            cmd.arg("60");
+        }
         let (core, _ready) = Core::launch(cmd).unwrap();
         let pid = core.pid();
         let mut phase = Phase::Starting(Some(core));
@@ -440,9 +480,7 @@ mod tests {
         take_for_quit(&mut phase).expect("the starting core").stop();
         assert!(started.elapsed() < Duration::from_secs(6));
         assert!(matches!(phase, Phase::Quitting));
-        let alive = std::process::Command::new("kill").args(["-0", &pid.to_string()])
-            .stderr(std::process::Stdio::null()).status().unwrap().success();
-        assert!(!alive);
+        assert!(!alive(pid));
         assert!(take_for_quit(&mut phase).is_none());
     }
 }
