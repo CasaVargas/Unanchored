@@ -5,9 +5,10 @@ server and dashboard, in one window. You do not need Python, Docker, Git or a
 terminal. The server listens on this PC only (`127.0.0.1`) and is never on your
 network.
 
-**Status: untested on hardware.** Every build installs the app on a clean
-Windows machine, runs its self-test, opens the window and uninstalls it. It has
-not been used with a real printer, or on an everyday PC. See
+**Status: early hardware check passed.** The owner installed the signed app on
+one Windows PC, and live status and the camera worked with one M5. Every build
+also installs the app on a clean Windows machine, runs its self-test, opens the
+window and uninstalls it. See
 [What is untested](#what-is-untested).
 
 ## Install
@@ -69,10 +70,11 @@ ready-made copies are downloaded.
 
 ## What is untested
 
-- **No hardware check yet.** The app has not been run with a real M5.
+- **Other printers and networks.** The check covers one M5 on one network.
 - **Print start and control are simulation only**, as in the rest of
   Unanchored.
-- **Windows 10 and 11 PCs.** The builds run on Windows Server 2025.
+- **A range of Windows PCs.** One PC has been tried. The builds run on Windows
+  Server 2025.
 - **The firewall question.** Build machines do not show it.
 
 ## Building it yourself
