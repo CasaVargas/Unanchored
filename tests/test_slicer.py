@@ -39,7 +39,7 @@ class SlicerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(b";LAYER:0")
 
-    @unittest.skipUnless(cura_paths(), "Requires Mac Cura")
+    @unittest.skipUnless(cura_paths(), "Requires UltiMaker Cura")
     def test_m5_cube(self):
         job = slice_stl(cube(), "0.20", "15", False)
         self.assertIn(b";LAYER_COUNT:100\n", job)
@@ -48,6 +48,49 @@ class SlicerTests(unittest.TestCase):
         self.assertIn(b";TYPE:FILL", job)
         with self.assertRaises(ValueError):
             validate(job.replace(b";MAXX:", b";MAXX:999"))
+
+
+class CuraAppImage(unittest.TestCase):
+    """The AppImage path of slice_stl, with a stand-in for every program it runs."""
+
+    def slice(self, engine="", definition=True):
+        self.ran = []
+
+        def run(args, cwd, **options):
+            args = [str(a) for a in args]
+            self.ran.append((args, options["env"]))
+            if args[1] == "--appimage-extract":
+                files = {"CuraEngine": "CuraEngine", "share/cura/resources/definitions/*": slicer.paths.CURA_DEFINITION}
+                if args[2] in files and (definition or args[2] == "CuraEngine"):
+                    file = Path(cwd, "squashfs-root", files[args[2]])
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text("")
+            elif engine:
+                raise slicer.subprocess.CalledProcessError(1, args, stderr=engine.encode())
+            else:
+                Path(args[args.index("-o") + 1]).write_bytes(b"G28")
+
+        with mock.patch.object(slicer, "cura_paths", lambda: (Path("/opt/Cura.AppImage"), None)), \
+                mock.patch.object(slicer.subprocess, "run", run), mock.patch.object(slicer, "validate"):
+            return slice_stl(cube(), "0.20", "15", False)
+
+    def test_engine_runs_through_the_system_loader(self):
+        self.assertEqual(self.slice(), b"G28")
+        *unpacking, (engine, env) = self.ran
+        self.assertEqual({args[0] for args, _ in unpacking}, {str(Path("/opt/Cura.AppImage"))})
+        self.assertTrue(all(env["APPIMAGELAUNCHER_DISABLE"] == "1" for _, env in unpacking))
+        self.assertEqual(engine[:2], [slicer.LOADER, "--library-path"])
+        self.assertEqual((Path(engine[3]).name, engine[4]), ("CuraEngine", "slice"))
+        self.assertIn("squashfs-root", env["CURA_ENGINE_SEARCH_PATH"])
+        self.assertFalse(Path(engine[2]).exists())      # nothing is left behind
+
+    def test_says_why_a_cura_does_not_fit(self):
+        with self.assertRaisesRegex(slicer.NoCura, "no AnkerMake M5"):
+            self.slice(definition=False)
+        with self.assertRaisesRegex(slicer.NoCura, "newer Linux"):
+            self.slice(engine="CuraEngine: /lib/libc.so.6: version `GLIBC_2.38' not found (required by CuraEngine)")
+        with self.assertRaises(slicer.subprocess.CalledProcessError):
+            self.slice(engine="bad mesh")
 
 
 class AppServer(unittest.TestCase):
