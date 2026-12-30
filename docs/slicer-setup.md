@@ -7,6 +7,9 @@ There are two local upload hosts. Both look like OctoPrint to a slicer.
 | Unanchored | `127.0.0.1:4472` | Kept on this computer and checked. Never sent to the printer, never printed |
 | ankerctl | `127.0.0.1:4470` | Sent to the printer. Can start a print. Its status path still uses vendor MQTT |
 
+The desktop app uses port 4472 too. If another program has it, the app takes
+a free port for that run. **Library** always shows the address to use.
+
 ## Unanchored's own upload host
 
 Start the dashboard with `Slice.command`. In the slicer choose host type
