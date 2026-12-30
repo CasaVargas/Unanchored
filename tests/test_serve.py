@@ -217,6 +217,40 @@ class ServeTests(unittest.TestCase):
             self.assertNotIn("ready", out)
             self.assertIn("in use", err)
 
+    def ready_port(self, port):
+        """The port the core reports when asked for this one, or a free one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = start("--exit-with-stdin", "--data", tmp, "--port", str(port), "--or-free-port",
+                         stdin=subprocess.PIPE)
+            try:
+                got = json.loads(proc.stdout.readline())["port"]
+                self.assertEqual(health(got).status, 200)
+                proc.stdin.close()
+                self.assertEqual(proc.wait(timeout=10), 0)
+                return got
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_or_free_port(self):
+        with socket.socket() as held:
+            held.bind(("127.0.0.1", 0))
+            held.listen()
+            port = held.getsockname()[1]
+            self.assertNotIn(self.ready_port(port), (0, port))
+        self.assertEqual(self.ready_port(port), port)       # free again: the same port each time
+        self.assertEqual(self.ready_port(port), port)
+
+    def test_free_only_doubts_the_port(self):
+        from tools import serve, slicer
+        for code, free in ((errno.EADDRINUSE, False), (errno.EACCES, False), (10048, False),
+                           (10013, False), (errno.ENOMEM, True)):
+            with self.subTest(code=code), mock.patch.object(slicer, "Server", side_effect=OSError(code, "x")):
+                self.assertIs(serve.free("127.0.0.1", 4999), free)
+
     @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "POSIX modes, not root")
     def test_unwritable_data_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
