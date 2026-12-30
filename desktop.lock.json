@@ -3,7 +3,8 @@
   "assets": {
     "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-aarch64-apple-darwin-install_only_stripped.tar.gz": "3bd0bed8be496ce15ab7cd4e6d0426a43d72c238c3e101a618f078b8204ce937",
     "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-apple-darwin-install_only_stripped.tar.gz": "d09ad35535460dab4e0138ff7773c6d28694efa012898b5ae82d278e9d6f157d",
-    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz": "7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd"
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz": "7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd",
+    "astral-sh/python-build-standalone/20261211/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz": "cd332a11067f6b347839bc5f88a350b0bc00437a1e1db7629d66e03a7d4fba56"
   },
   "exports": {
     "eclipse-mosquitto/mosquitto@4a757270c88123d2ea24614e6aea49ed993cca84": {
@@ -17,6 +18,10 @@
     "FFmpeg/FFmpeg@bfc1195a2bc9b3d88cd4d1fddfb23193a6ef08ee": {
       "paths": ["."],
       "sha256": "fc3dbc65dc7b192de3facc8b57bf0c6d5ee35be51ba074c07032c9fc09fc9af7"
+    },
+    "webmproject/libvpx@6df3ec34557879fff673706f4a1d9fbd0f3a6f0e": {
+      "paths": ["."],
+      "sha256": "d7f22e7ca80ba6cfbe16e867400e9cb28e7349efd1eb823836ab45c23a8ee0b1"
     }
   }
 }
