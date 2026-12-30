@@ -35,7 +35,8 @@ pub struct CorePaths {
 
 impl CorePaths {
     /// The packaged app: everything comes from its resources folder
-    /// (`Contents/Resources` on macOS, the install folder on Windows).
+    /// (`Contents/Resources` on macOS, the install folder on Windows,
+    /// `usr/lib/Unanchored` on Linux).
     pub fn bundled(resources: &Path, data: &Path) -> Self {
         CorePaths {
             python: resources.join(if cfg!(windows) { "python/python.exe" } else { "python/bin/python3" }),
@@ -59,6 +60,8 @@ impl CorePaths {
 
     pub fn command(&self) -> Command {
         let mut cmd = Command::new(&self.python);
+        #[cfg(target_os = "linux")]
+        crate::appimage::clean(&mut cmd);
         // UTF-8 mode: without it Python reads and writes files in Windows' ANSI code page.
         cmd.args(["-B", "-E", "-s", "-X", "utf8"])
             .arg(self.core.join("tools/serve.py"))

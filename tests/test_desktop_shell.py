@@ -109,6 +109,10 @@ class ShellStatic(TestCase):
         self.assertIn(".on_navigation(", main)
         self.assertIn(".on_new_window(", main)
         self.assertIn('"/usr/bin/open"', main)
+        self.assertIn('"xdg-open"', main)
+        # neither the browser nor the core gets the AppImage's own environment
+        self.assertIn("appimage::clean(&mut cmd)", main)
+        self.assertIn("appimage::clean(&mut cmd)", (TAURI / "src/core.rs").read_text())
         build = (TAURI / "build.rs").read_text()
         self.assertIn('#[path = "src/stage.rs"]', build)
         self.assertIn("Plan::Refuse", build)
