@@ -18,8 +18,13 @@ Only places on this computer, and only the ones that exist:
 |---|---|
 | Installed OrcaSlicer | The Anker profiles inside the app, and your presets under `~/Library/Application Support/OrcaSlicer/user` |
 | Installed PrusaSlicer or SuperSlicer | The Anker vendor bundle and your `print`, `filament` and `printer` preset files |
+| Flatpak OrcaSlicer or PrusaSlicer (Linux) | The same files, in the Flatpak's own folder under `~/.var/app` |
 | Sealed snapshot | Profile exports under `data/<name>/exports/*.tar`, read without unpacking |
 | `data/profiles` | Any `.json` presets, `.ini` bundles or folders you copy in |
+
+On Linux the slicers keep their files under `~/.config` (or `XDG_CONFIG_HOME`).
+The Anker profiles are the ones OrcaSlicer copied to `OrcaSlicer/system`, so add
+an Anker printer in OrcaSlicer first.
 
 `data/` is not in git. No profile text is copied into the repository.
 

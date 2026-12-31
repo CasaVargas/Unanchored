@@ -1,12 +1,14 @@
 from http.client import HTTPConnection
 import io
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
 import zipfile
 from threading import Thread
 import unittest
+from unittest import mock
 
 from tools import profiles, slicer
 
@@ -181,6 +183,22 @@ class Helpers(unittest.TestCase):
             (home / "Library/Application Support/PrusaSlicer/filament").mkdir(parents=True)
             self.assertEqual([s["id"] for s in profiles.sources(root, home, apps)],
                              ["orca", "prusaslicer", "snapshot:extras:Orca.tar", "dropped"])
+
+    def test_linux_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(profiles.sys, "platform", "linux"), \
+                mock.patch.object(profiles.Path, "home", lambda: Path(tmp)), \
+                mock.patch.dict(os.environ, {"UNANCHORED_DATA": str(Path(tmp) / "data")}):
+            os.environ.pop("XDG_CONFIG_HOME", None)
+            self.assertEqual(profiles.sources(), [])
+            for folder in (".config/OrcaSlicer/system/Anker", ".config/OrcaSlicer/user", ".config/PrusaSlicer/print",
+                           ".var/app/com.orcaslicer.OrcaSlicer/config/OrcaSlicer/user",
+                           ".var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/filament", "xdg/SuperSlicer/printer"):
+                Path(tmp, folder).mkdir(parents=True)
+            self.assertEqual([(s["id"], len(s["paths"])) for s in profiles.sources()],
+                             [("orca", 2), ("prusaslicer", 1), ("orca-flatpak", 1), ("prusaslicer-flatpak", 1)])
+            os.environ["XDG_CONFIG_HOME"] = str(Path(tmp) / "xdg")
+            self.assertEqual([s["id"] for s in profiles.sources()],
+                             ["superslicer", "orca-flatpak", "prusaslicer-flatpak"])
 
 
 class Route(unittest.TestCase):

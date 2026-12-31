@@ -1,6 +1,6 @@
 //! The core and the programs it starts (FFmpeg, Mosquitto), ended together.
 //!
-//! macOS: the core leads its own process group. Windows: the core is in a job
+//! macOS and Linux: the core leads its own process group. Windows: the core is in a job
 //! object that ends everything in it when the app closes it, or crashes.
 
 use std::io;

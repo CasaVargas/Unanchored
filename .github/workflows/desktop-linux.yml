@@ -1,0 +1,168 @@
+# Builds the Linux desktop app (64-bit x86), a .deb and an AppImage, and tries both
+# on several distributions. Everything is compiled in an Ubuntu 22.04 container
+# (desktop/Dockerfile.linux), so the app works with glibc 2.35 and newer, and the
+# build does not depend on GitHub's ubuntu-22.04 machines, which stop in April 2027.
+# The packages are not signed, and this uses no secret. Nothing here publishes a
+# release: with one, publish the -sources.tar next to the AppImage.
+name: desktop-linux
+
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "desktop.lock.json"
+      - "tools/**"
+      - "docker/setup*.html"
+      - "docker/signin.html"
+      - "docker/setup_server.py"
+      - "Liberator.html"
+      - "requirements*.txt"
+      - "tests/**"
+      - ".github/workflows/desktop-linux.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # 1001 is the user of GitHub's machines, who owns the checkout.
+      IN_CONTAINER: docker run --rm --init --user 1001:1001 --volume ${{ github.workspace }}:/src unanchored-linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore the source snapshot
+        id: snapshot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci-snapshot
+          key: ci-snapshot-${{ hashFiles('sources.lock.json') }}
+
+      - name: Fetch the source snapshot
+        if: steps.snapshot.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/ci-snapshot
+
+      - name: Verify the source snapshot
+        run: python tools/preserve.py verify data/ci-snapshot
+
+      - name: Restore the desktop snapshot
+        id: desktop
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/desktop
+          key: desktop-snapshot-${{ hashFiles('desktop.lock.json') }}
+
+      - name: Fetch the desktop snapshot
+        if: steps.desktop.outputs.cache-hit != 'true'
+        run: python tools/preserve.py fetch data/desktop --lock desktop.lock.json
+
+      - name: Verify the desktop snapshot
+        run: python tools/preserve.py verify data/desktop --lock desktop.lock.json
+
+      # A release never uses cached programs, as on macOS and Windows.
+      - name: Restore Python, Mosquitto and FFmpeg
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            desktop/build/runtime
+            desktop/build/tools-linux
+          key: desktop-parts-linux-${{ hashFiles('desktop.lock.json', 'desktop/Dockerfile.linux', 'desktop/requirements-linux*.txt', 'desktop/scripts/build_*.py', 'tools/preserve.py') }}
+
+      - name: Make the build container
+        run: docker build --pull --tag unanchored-linux - < desktop/Dockerfile.linux
+
+      - name: Build Python, Mosquitto and FFmpeg
+        run: $IN_CONTAINER python3 desktop/scripts/package_linux.py --parts
+
+      # With the two programs on the PATH, the tests that need them run for real.
+      - name: Unit tests
+        run: |
+          export PATH="$PWD/desktop/build/tools-linux/bin:$PATH"
+          command -v mosquitto ffmpeg
+          python -m unittest discover -s tests
+
+      - name: Rust tests
+        run: $IN_CONTAINER cargo test --manifest-path desktop/src-tauri/Cargo.toml
+
+      - name: Package the app
+        run: $IN_CONTAINER python3 desktop/scripts/package_linux.py --snapshot data/ci-snapshot
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unanchored-linux-x64
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
+
+      # The licences of the libraries in the AppImage ask for these.
+      - name: Upload the sources of the bundled libraries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unanchored-linux-x64-sources
+          path: dist/*-sources.tar
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: "ubuntu:22.04", package: deb }
+          - { system: "ubuntu:26.04", package: deb }
+          - { system: "debian:12", package: deb }
+          - { system: "ubuntu:22.04", package: AppImage }
+          - { system: "fedora:latest", package: AppImage }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Unanchored-linux-x64
+          path: dist
+
+      - name: Install, open and remove the app
+        run: |
+          mkdir -m 777 out
+          docker run --rm --volume "$PWD:/src:ro" --volume "$PWD/out:/out" ${{ matrix.system }} \
+            /src/desktop/scripts/try_linux.sh "/src/$(ls dist/*.${{ matrix.package }})"
+
+      - name: Name the screenshot
+        id: name
+        if: always()
+        run: echo "name=$(echo '${{ matrix.system }}-${{ matrix.package }}' | tr ':' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-${{ steps.name.outputs.name }}
+          path: out/window.png
+          if-no-files-found: ignore
+          retention-days: 3

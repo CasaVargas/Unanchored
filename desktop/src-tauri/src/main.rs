@@ -1,4 +1,4 @@
-//! Unanchored for macOS and Windows: one window around the local core.
+//! Unanchored for macOS, Windows and Linux: one window around the local core.
 //!
 //! The window opens on the bundled start page, the core starts on its own thread,
 //! and the window moves to the dashboard on 127.0.0.1 once the core is ready. If the
@@ -9,6 +9,8 @@
 // still prints when its output is redirected.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod appimage;
 mod core;
 #[cfg(target_os = "macos")]
 mod dialogs;
@@ -37,6 +39,10 @@ const MAIN: &str = "main";
 /// serves it from a reserved host name there.
 const LOCAL_PAGE: &str =
     if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+
+/// What opens a link in the default browser.
+#[cfg(not(windows))]
+const OPENER: &str = if cfg!(target_os = "linux") { "xdg-open" } else { "/usr/bin/open" };
 
 enum Phase {
     /// The core while it starts, so quitting can stop it. None before it is spawned.
@@ -257,12 +263,17 @@ fn open_external(url: &Url) {
     if !matches!(url.scheme(), "http" | "https") {
         return;
     }
-    #[cfg(not(windows))]
-    if let Ok(mut child) = std::process::Command::new("/usr/bin/open").arg(url.as_str()).spawn() {
-        thread::spawn(move || child.wait());
-    }
     #[cfg(windows)]
     shell_open(url.as_str());
+    #[cfg(not(windows))]
+    {
+        let mut cmd = std::process::Command::new(OPENER);
+        #[cfg(target_os = "linux")]
+        appimage::clean(&mut cmd);
+        if let Ok(mut child) = cmd.arg(url.as_str()).spawn() {
+            thread::spawn(move || child.wait());
+        }
+    }
 }
 
 /// Hands an http(s) address to the default browser.
@@ -277,7 +288,8 @@ fn shell_open(address: &str) {
 }
 
 /// `~/Library/Application Support/Unanchored`, created with mode 0700. On Windows
-/// `%LOCALAPPDATA%\Unanchored`: timelapses and history should not roam.
+/// `%LOCALAPPDATA%\Unanchored`: timelapses and history should not roam. On Linux
+/// `~/.local/share/Unanchored`.
 fn data_folder(app: &AppHandle) -> Result<PathBuf, String> {
     let data = app.path().local_data_dir().map_err(|e| e.to_string())?.join("Unanchored");
     ensure_private_dir(&data).map_err(|_| format!("Could not create the data folder {}.", redact::line(&data.display().to_string())))?;
@@ -400,7 +412,7 @@ fn main() {
                     _ => true,
                 })
                 .build()?;
-            // WebView2 shows its own dialogs. In WKWebView confirm(), prompt() and
+            // WebView2 and WebKitGTK show their own dialogs. In WKWebView confirm(), prompt() and
             // alert() need a native answer, or confirm() is always false.
             #[cfg(target_os = "macos")]
             window.with_webview(|webview| {

@@ -102,6 +102,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
 | macOS app: one window, no Python, Docker or Git | Built, with a self-test at every build. Not run with a printer. Intel and macOS 12 checked only by build checks. See [The macOS app](docs/desktop.md) |
 | Windows app: the same window, as an `.msi` | Built, installed and opened by every build. Live status and the camera worked on one PC with one M5. See [The Windows app](docs/desktop-windows.md) |
+| Linux app: the same window, as a `.deb` and an AppImage | Built, installed and opened by every build. Live status and the camera worked in the AppImage on one PC with one M5. See [The Linux app](docs/desktop-linux.md) |
 | Run on an Unraid server, behind an access token | Built. Unit tested only. Not run on Unraid, not run with a printer. See [Run on Unraid](docs/unraid.md) |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
 | Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
@@ -118,6 +119,10 @@ Applications and open it. It needs macOS 12 or later. See
 
 **On Windows,** open the `.msi`. It needs 64-bit Windows 10 or 11. See
 [The Windows app](docs/desktop-windows.md). Checked with one M5 so far.
+
+**On Linux,** install the `.deb` on Debian or Ubuntu, or run the AppImage
+elsewhere. See [The Linux app](docs/desktop-linux.md). Checked with one M5 so
+far.
 
 From source, you need Python 3.10 or newer and Git. The first three steps need no printer,
 no Docker and no Python packages.
@@ -303,6 +308,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
 | [The macOS app](docs/desktop.md) | Install, first run, the data folder, moving from `data/`, licences and building it yourself. Untested with a printer |
 | [The Windows app](docs/desktop-windows.md) | Install, first run, the firewall question, the data folder, signing and building it yourself |
+| [The Linux app](docs/desktop-linux.md) | Install, first run, the data folder, licences and sources, and building it yourself |
 | [Run on Unraid](docs/unraid.md) | The container, host names, access token, sign-in, camera keys and reverse proxies. Untested on Unraid |
 | [Command safety](docs/safety.md) | Which commands Unanchored sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
@@ -320,10 +326,12 @@ The sections below are the step-by-step instructions for each part.
 
 Double-click **Start-Slicer.command** with Python 3.10+. Leave Terminal open.
 Slicing STL files needs UltiMaker Cura in /Applications (tested with Cura
-5.14.1). Without Cura the server still starts and **Slice STL** answers
-"Install UltiMaker Cura to slice here." The printer setup page is also
-served at [/setup](http://127.0.0.1:4472/setup), with the same checks as the
-Docker setup page. Slicing is tested on macOS only.
+5.14.1). On Linux, keep its official AppImage in Downloads, ~/Applications or
+/opt and make it executable. Cura 5.14.1 needs glibc 2.38 or newer, so it does
+not slice on Ubuntu 22.04 or Debian 12. Without Cura the server still starts
+and **Slice STL** answers "Install UltiMaker Cura to slice here." The printer
+setup page is also served at [/setup](http://127.0.0.1:4472/setup), with the
+same checks as the Docker setup page. Slicing is tested on macOS and Linux only.
 At [the local slicer](http://127.0.0.1:4472/) select **Slice STL**, choose a
 trusted STL in millimeters, adjust layer height, line infill and supports,
 then **Slice and preview**. Inspect layers and **Download G-code** before
@@ -607,7 +615,7 @@ and use vendor services. Keep it out of isolated testing.
 
 The Python tests need Python 3.10+ and Git and no extra packages. The Node
 test covers the G-code parser in `Liberator.html` and needs Node 18 or newer.
-One slicer test is skipped unless Cura is installed on a Mac. To run one file,
+One slicer test is skipped unless Cura is installed. To run one file,
 use `python3 -m unittest tests.test_gcode_check -v`.
 
 The tests use temporary local repositories and a loopback HTTP fixture.

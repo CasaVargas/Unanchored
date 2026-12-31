@@ -29,7 +29,12 @@ import threading
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
-NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS only."
+NO_CURA = "Install UltiMaker Cura to slice here. Slicing is tested on macOS and Linux only."
+if sys.platform == "linux":
+    NO_CURA += " Keep Cura's AppImage in Downloads or ~/Applications, and make it executable."
+OLD_CURA = "This UltiMaker Cura has no AnkerMake M5. Install a newer one."
+OLD_LINUX = "This UltiMaker Cura needs a newer Linux system than this one."
+LOADER = "/lib64/ld-linux-x86-64.so.2"
 LAN_ERROR = {"error": "LAN unavailable. Check this computer's network and the printer's address."}
 NO_REPLY_HINT = "Check the IP and that this computer is on the printer's network."
 SETUP_ACTIONS = {"/api/" + op for op in ("check", "save", "recheck", "forget")}
@@ -50,11 +55,31 @@ class NoCura(Exception):
 
 
 def cura_paths():
-    """(CuraEngine, definitions folder) from paths.cura(), or None when Cura is not installed."""
+    """(CuraEngine, definitions folder) from paths.cura(), or None when Cura is not installed.
+    (AppImage, None) when Cura is an AppImage: unpack() gives the two."""
     folder = paths.cura()
     if folder is None:
         return None
+    if folder.is_file():
+        return folder, None
     return folder / paths.CURA_ENGINE, folder / "share/cura/resources/definitions"
+
+
+def unpack(appimage, folder):
+    """CuraEngine's command and the definitions folder, copied out of Cura's AppImage into `folder`.
+
+    The engine names its loader by a relative path, so it only starts through the
+    system's loader, which also gets the folder with the AppImage's libraries.
+    """
+    # AppImageLauncher would offer to move the file instead of running it.
+    env = dict(os.environ, APPIMAGELAUNCHER_DISABLE="1")
+    for part in (paths.CURA_ENGINE, "lib*.so*", "share/cura/resources/definitions/*", "share/cura/resources/extruders/*"):
+        subprocess.run([appimage, "--appimage-extract", part], cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=60)
+    root = Path(folder) / "squashfs-root"
+    if not (root / paths.CURA_ENGINE).is_file() or not (root / paths.CURA_DEFINITION).is_file():
+        raise NoCura(OLD_CURA)
+    return [LOADER, "--library-path", root, root / paths.CURA_ENGINE], (root / paths.CURA_DEFINITION).parent
 
 
 def validate(code):
@@ -92,19 +117,27 @@ def slice_stl(data, height, density, supports):
     found = cura_paths()
     if found is None:
         raise NoCura(NO_CURA)
-    engine, defs = found
-    args = [engine, "slice", "-j", defs / "fdmprinter.def.json",
-            "-j", defs / "ankermake_m5.def.json"]
-    for key, value in settings.items():
-        args.extend(["-s", f"{key}={value}"])
     with tempfile.TemporaryDirectory() as folder:
+        engine, defs = found
+        command = [engine]
+        if defs is None:
+            command, defs = unpack(engine, folder)
+        args = [*command, "slice", "-j", defs / "fdmprinter.def.json",
+                "-j", defs / "ankermake_m5.def.json"]
+        for key, value in settings.items():
+            args.extend(["-s", f"{key}={value}"])
         model = Path(folder) / "model.stl"
         output = Path(folder) / "job.gcode"
         model.write_bytes(data)
         env = dict(os.environ, CURA_ENGINE_SEARCH_PATH=os.pathsep.join(map(str, (defs, defs.parent / "extruders"))))
-        subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       check=True, timeout=120)
+        try:
+            subprocess.run([*args, "-o", output, "-l", model], cwd=folder, env=env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           check=True, timeout=120)
+        except subprocess.CalledProcessError as exc:
+            if re.search(rb"GLIBC(XX)?_[\d.]+' not found", exc.stderr or b""):
+                raise NoCura(OLD_LINUX) from None
+            raise
         if output.stat().st_size > LIMIT:
             raise ValueError("G-code exceeds the 32 MiB preview limit.")
         code = output.read_bytes()

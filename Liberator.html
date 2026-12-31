@@ -931,7 +931,8 @@
         border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; max-width:100%; }
       body[data-slicer] main input[type="number"] { width:96px !important; }
       body[data-slicer] main input:not([type]), body[data-slicer] main input[type="password"] { width:260px; }
-      body[data-slicer] main select { min-width:150px; }
+      /* WebKitGTK adds its own padding inside a select. Any more here cuts the text off at 40 px. */
+      body[data-slicer] main select { min-width:150px; padding-block:0 !important; }
       body[data-slicer] main textarea { background:var(--field); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
       body[data-slicer] main label { display:inline-flex; align-items:center; gap:8px; color:var(--ink2); font-size:14px; }
       body[data-slicer] main input[type="checkbox"] { width:16px !important; height:16px; margin:0; accent-color:var(--ink); flex:none; }
