@@ -20,6 +20,9 @@ pub const STOP_GRACE: Duration = Duration::from_secs(5);
 pub const TAIL_LINES: usize = 50;
 /// The longest line kept in the tail, in bytes.
 pub const LINE_MAX: usize = 4096;
+/// The core's usual port. Page settings and the slicer's upload address depend on it,
+/// so it stays the same between launches. The core takes a free one if it is in use.
+const PORT: &str = "4472";
 /// Python's name on the PATH. The Windows installer has no python3.exe.
 const PATH_PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
@@ -65,7 +68,7 @@ impl CorePaths {
         // UTF-8 mode: without it Python reads and writes files in Windows' ANSI code page.
         cmd.args(["-B", "-E", "-s", "-X", "utf8"])
             .arg(self.core.join("tools/serve.py"))
-            .args(["--exit-with-stdin", "--bind", "127.0.0.1", "--port", "0", "--data"])
+            .args(["--exit-with-stdin", "--bind", "127.0.0.1", "--port", PORT, "--or-free-port", "--data"])
             .arg(&self.data)
             .current_dir(&self.core)
             .env("UNANCHORED_DESKTOP", "1");
