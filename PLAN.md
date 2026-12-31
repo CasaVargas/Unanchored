@@ -164,5 +164,8 @@ command rule. Servers still bind to loopback only.
       - [x] Check a Windows user name with non-ASCII letters (broker files,
             camera keys and the data folder).
       - [ ] Check the Windows app with a real printer.
-      - [ ] The Linux app.
+      - [x] The Linux app: a `.deb` and an AppImage, built, installed, opened and
+            removed on GitHub Actions. See [`docs/desktop-linux.md`](docs/desktop-linux.md).
+      - [ ] An `.rpm` and an Arch package.
+      - [ ] Check the Linux packages with a real printer.
 - [ ] Part 5: updater, signing and release automation.

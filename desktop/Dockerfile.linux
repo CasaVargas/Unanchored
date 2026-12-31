@@ -1,0 +1,31 @@
+# Everything the Linux app is built with, for docs/desktop-linux.md and CI:
+#   docker build --pull -t unanchored-linux - < desktop/Dockerfile.linux
+#   docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD:/src" unanchored-linux
+#
+# Ubuntu 22.04, because a program built here works with glibc 2.35 and newer.
+# GitHub stops its own ubuntu-22.04 machines in April 2027; the container does not
+# depend on them. The image digests were resolved 2026-12-31.
+FROM rust:1.101-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS rust
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
+FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+
+# The upgrade gives the AppImage Ubuntu's security fixes, and versions whose sources are
+# still in the archive. The package lists stay: package_linux.py gets those sources.
+RUN sed -i 's/^# *deb-src/deb-src/' /etc/apt/sources.list \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential ca-certificates cmake dpkg-dev file git libgtk-3-dev librsvg2-dev \
+    libwebkit2gtk-4.1-dev nasm patchelf perl pkg-config python3 python3-venv xauth xdg-utils xvfb
+
+COPY --from=node /usr/local/ /usr/local/
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+
+# Everything a build downloads stays under desktop/build, so the next build reuses it.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    HOME=/src/desktop/build/home \
+    CARGO_HOME=/src/desktop/build/home/.cargo
+WORKDIR /src
+CMD ["python3", "desktop/scripts/package_linux.py"]

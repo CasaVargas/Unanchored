@@ -1,0 +1,20 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png"],
+    "publisher": "Casa Vargas LLC",
+    "homepage": "https://github.com/CasaVargas/Unanchored",
+    "shortDescription": "Use an AnkerMake printer without the vendor's app",
+    "longDescription": "One window for an AnkerMake M5: setup, camera, live status, G-code checks, calibration and timelapses. Its server listens on this computer only.",
+    "linux": {
+      "deb": {
+        "depends": ["libc6 (>= 2.35)", "libdbus-1-3", "xdg-utils"],
+        "section": "utils",
+        "files": {
+          "/usr/share/doc/unanchored/copyright": "../build/deb-copyright"
+        }
+      }
+    }
+  }
+}

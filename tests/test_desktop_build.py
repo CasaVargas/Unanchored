@@ -81,7 +81,8 @@ class Lock(TestCase):
     def test_lock_schema(self):
         lock = json.loads(LOCK.read_text())
         self.assertEqual(lock["sources"], {})
-        assets = sorted(lock["assets"])
+        python = "astral-sh/python-build-standalone/"
+        assets = sorted(a for a in lock["assets"] if a.startswith(python))
         self.assertEqual(len(assets), 4)
         self.assertTrue(any(a.endswith("-aarch64-apple-darwin-install_only_stripped.tar.gz")
                             for a in assets))
@@ -92,12 +93,16 @@ class Lock(TestCase):
         self.assertTrue(any(a.endswith("-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz")
                             for a in assets))
         for name in assets:
-            self.assertTrue(name.startswith("astral-sh/python-build-standalone/"), name)
             self.assertIn("/cpython-3.12.", name)
-        self.assertEqual(len(lock["exports"]), 4)
+        # What packs the Linux AppImage. A release named "continuous" changes its files.
+        others = sorted(a.rsplit("/", 1)[1] for a in lock["assets"] if not a.startswith(python))
+        self.assertEqual(others, ["AppRun-x86_64", "fuse-3.15.0.tar.xz", "linuxdeploy-plugin-appimage-x86_64.AppImage",
+                                  "linuxdeploy-x86_64.AppImage", "runtime-x86_64"])
+        self.assertNotIn("/continuous/", " ".join(lock["assets"]))
+        self.assertEqual(len(lock["exports"]), 5)
         repos = sorted(name.split("@")[0] for name in lock["exports"])
-        self.assertEqual(repos, ["FFmpeg/FFmpeg", "eclipse-mosquitto/mosquitto", "openssl/openssl",
-                                 "webmproject/libvpx"])
+        self.assertEqual(repos, ["AppImage/type2-runtime", "FFmpeg/FFmpeg", "eclipse-mosquitto/mosquitto",
+                                 "openssl/openssl", "webmproject/libvpx"])
         hashes = list(lock["assets"].values())
         for name, spec in lock["exports"].items():
             self.assertEqual(spec["paths"], ["."])

@@ -1,9 +1,9 @@
 """Write the licence notices for the Rust crates the desktop shell is built from.
 
-    rust_notices.py [--windows] CRATE-DIR [OUT]     default OUT: standard output
+    rust_notices.py [--windows | --linux] CRATE-DIR [OUT]     default OUT: standard output
 
 Reads `cargo metadata` for the macOS targets (arm64 and x86_64), or for
-Windows, walks the
+Windows or Linux, walks the
 dependency graph from the crate (normal and build dependencies, not dev) and
 copies each crate's licence files from Cargo's local source cache. A crate
 without a licence file gets the canonical text of each licence it names (from
@@ -25,6 +25,7 @@ import licences  # noqa: E402
 
 TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 WINDOWS_TARGETS = ("x86_64-pc-windows-msvc",)
+LINUX_TARGETS = ("x86_64-unknown-linux-gnu",)
 CARGO_DIRS = (Path.home() / ".cargo/bin", Path("/opt/homebrew/opt/rustup/bin"))
 LICENCE_PREFIXES = ("license", "licence", "copying", "notice", "copyright", "unlicense")
 RULE = "=" * 72
@@ -126,7 +127,9 @@ def render(packages, system="macOS, arm64 and x86_64"):
     return "\n".join(parts) + "\n", missing
 
 
-def notices(crate_dir, windows=False):
+def notices(crate_dir, windows=False, linux=False):
+    if linux:
+        return render(shipped(metadata(crate_dir, LINUX_TARGETS)), "Linux, x86_64")
     if windows:
         return render(shipped(metadata(crate_dir, WINDOWS_TARGETS)), "Windows, x86_64")
     return render(shipped(metadata(crate_dir)))
@@ -137,10 +140,12 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("crate_dir", type=Path)
     parser.add_argument("out", type=Path, nargs="?")
-    parser.add_argument("--windows", action="store_true", help="The crates of the Windows app.")
+    system = parser.add_mutually_exclusive_group()
+    system.add_argument("--windows", action="store_true", help="The crates of the Windows app.")
+    system.add_argument("--linux", action="store_true", help="The crates of the Linux app.")
     args = parser.parse_args(argv)
     try:
-        text, missing = notices(args.crate_dir, args.windows)
+        text, missing = notices(args.crate_dir, args.windows, args.linux)
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f"Cannot write the Rust notices: {error}")
     for name in missing:

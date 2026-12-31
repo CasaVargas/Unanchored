@@ -102,6 +102,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
 | macOS app: one window, no Python, Docker or Git | Built, with a self-test at every build. Not run with a printer. Intel and macOS 12 checked only by build checks. See [The macOS app](docs/desktop.md) |
 | Windows app: the same window, as an `.msi` | Built, installed and opened by every build. Live status and the camera worked on one PC with one M5. See [The Windows app](docs/desktop-windows.md) |
+| Linux app: the same window, as a `.deb` and an AppImage | Built, installed and opened by every build. A development build showed live status and the camera with one M5 on Manjaro. See [The Linux app](docs/desktop-linux.md) |
 | Run on an Unraid server, behind an access token | Built. Unit tested only. Not run on Unraid, not run with a printer. See [Run on Unraid](docs/unraid.md) |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
 | Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
@@ -118,6 +119,10 @@ Applications and open it. It needs macOS 12 or later. See
 
 **On Windows,** open the `.msi`. It needs 64-bit Windows 10 or 11. See
 [The Windows app](docs/desktop-windows.md). Checked with one M5 so far.
+
+**On Linux,** install the `.deb` on Debian or Ubuntu, or run the AppImage
+elsewhere. See [The Linux app](docs/desktop-linux.md). The packages are untested
+with a real printer.
 
 From source, you need Python 3.10 or newer and Git. The first three steps need no printer,
 no Docker and no Python packages.
@@ -303,6 +308,7 @@ camera and monitoring pieces behind the Mac launchers described below.
 | [Console and macros](docs/console.md) | The guarded G-code console, unlock, saved macros, the probe report and the manual M5 checklist |
 | [The macOS app](docs/desktop.md) | Install, first run, the data folder, moving from `data/`, licences and building it yourself. Untested with a printer |
 | [The Windows app](docs/desktop-windows.md) | Install, first run, the firewall question, the data folder, signing and building it yourself |
+| [The Linux app](docs/desktop-linux.md) | Install, first run, the data folder, licences and sources, and building it yourself |
 | [Run on Unraid](docs/unraid.md) | The container, host names, access token, sign-in, camera keys and reverse proxies. Untested on Unraid |
 | [Command safety](docs/safety.md) | Which commands Unanchored sends, confirms, or refuses, and the limits per model |
 | [Print quality](docs/print-quality.md) | Slicer choice, calibration order, a symptom and fix table, clearing a clog |
