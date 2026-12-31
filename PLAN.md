@@ -167,5 +167,6 @@ command rule. Servers still bind to loopback only.
       - [x] The Linux app: a `.deb` and an AppImage, built, installed, opened and
             removed on GitHub Actions. See [`docs/desktop-linux.md`](docs/desktop-linux.md).
       - [ ] An `.rpm` and an Arch package.
-      - [ ] Check the Linux packages with a real printer.
+      - [x] Check the AppImage with a real M5: connection, camera and Monitor.
+      - [ ] Check the `.deb` with a real printer.
 - [ ] Part 5: updater, signing and release automation.

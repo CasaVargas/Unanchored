@@ -5,9 +5,10 @@ and dashboard, in one window. You do not need Python, Docker, Git or a
 terminal. The server listens on this computer only (`127.0.0.1`) and is never
 on your network.
 
-**Status: not checked with a printer as packaged.** Every build installs and
-opens the packages on clean systems. A development build has shown live status
-and the camera with one M5 on Manjaro. See [What is untested](#what-is-untested).
+**Status: early hardware check passed.** The connection, the camera and
+**Monitor** worked with one M5, in the AppImage on Manjaro. Every build also
+installs and opens the packages on clean systems. See
+[What is untested](#what-is-untested).
 
 ## Install
 
@@ -85,8 +86,8 @@ To look inside an AppImage without running it, add `--appimage-extract`.
 
 ## What is untested
 
-- **The packages with a real printer.** The connection, the camera and
-  **Monitor** worked with one M5, in a development build on Manjaro.
+- **Other printers and networks.** The check covers one M5 on one network.
+- **The `.deb` with a real printer.** It holds the same app as the AppImage.
 - **Print start and control are simulation only**, as in the rest of
   Unanchored.
 - **The local broker with a real printer.**
