@@ -31,8 +31,9 @@ import universal  # noqa: E402
 
 LOCK = build_runtime.LOCK
 BUILD = build_runtime.BUILD
+# libvpx is for Linux only: build_tools_linux.py.
 REPOS = {"mosquitto": "eclipse-mosquitto/mosquitto", "ffmpeg": "FFmpeg/FFmpeg",
-         "openssl": "openssl/openssl"}
+         "openssl": "openssl/openssl", "libvpx": "webmproject/libvpx"}
 MOSQUITTO_CMAKE = ("-DWITH_TLS=ON", "-DWITH_CLIENTS=OFF", "-DWITH_APPS=OFF",
                    "-DWITH_PLUGINS=OFF", "-DWITH_CJSON=OFF", "-DDOCUMENTATION=OFF",
                    "-DWITH_STATIC_LIBRARIES=OFF", "-DCMAKE_BUILD_TYPE=Release",

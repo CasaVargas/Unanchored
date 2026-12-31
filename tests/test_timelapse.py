@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from threading import Thread
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import live, slicer, timelapse
 
@@ -233,6 +233,18 @@ class Encoder(unittest.TestCase):
         for encoders, expected in cases:
             with self.subTest(encoders=encoders):
                 self.assertEqual(self.chosen(encoders), expected)
+
+    def test_vp9_is_for_the_linux_app_only(self):
+        listed = ("libvpx-vp9", "mpeg4")
+        for system, desktop, expected in (("linux", "1", "libvpx-vp9"), ("linux", "", "mpeg4"),
+                                          ("darwin", "1", "mpeg4"), ("win32", "1", "mpeg4")):
+            with self.subTest(system=system, desktop=desktop), \
+                    patch.object(timelapse, "sys", Mock(platform=system)), \
+                    patch.dict("os.environ", {"UNANCHORED_DESKTOP": desktop}):
+                self.assertEqual(self.chosen(listed), expected)
+        with patch.object(timelapse, "sys", Mock(platform="linux")), \
+                patch.dict("os.environ", {"UNANCHORED_DESKTOP": "1"}):
+            self.assertEqual(self.chosen(("libx264", *listed)), "libx264")
 
     def test_videotoolbox_allows_software_encoding(self):
         # Without a hardware H.264 encoder (older Macs, VMs) VideoToolbox

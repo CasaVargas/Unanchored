@@ -18,10 +18,12 @@ The M5C has no camera. Tested with made-up frames only. No real print has
 been captured.
 """
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -33,9 +35,14 @@ FOLDER = paths.data_dir() / "timelapse"
 # libx264 is GPL, so the app's LGPL FFmpeg lacks it and uses the system's
 # VideoToolbox encoder; -allow_sw lets it run on Macs and VMs without a
 # hardware H.264 encoder. h264_mf is the same for Windows (Media Foundation),
-# which some editions of Windows lack. mpeg4 is built into every FFmpeg.
+# which some editions of Windows lack. libvpx-vp9 is for the Linux app only (see
+# encoder): Linux has no H.264 encoder of its own. realtime and cpu-used 7 keep it
+# fast enough for long timelapses. mpeg4 is built into every FFmpeg.
 ENCODER_OPTIONS = {"libx264": (), "h264_videotoolbox": ("-b:v", "8M", "-allow_sw", "1"),
-                   "h264_mf": ("-b:v", "8M"), "mpeg4": ("-q:v", "3")}
+                   "h264_mf": ("-b:v", "8M"),
+                   "libvpx-vp9": ("-b:v", "8M", "-deadline", "realtime", "-cpu-used", "7",
+                                  "-row-mt", "1", "-threads", "8"),
+                   "mpeg4": ("-q:v", "3")}
 NAME = re.compile(r"\d{8}T\d{6}Z")
 MODES = ("interval", "layer")
 MAX_FRAMES = 3000
@@ -43,6 +50,11 @@ MAX_FRAME_BYTES = 2 * 1024 * 1024
 MIN_FREE = 1024 ** 3            # do not start with less than 1 GiB free
 MAX_CAPTURES = 50
 VIDEO = "timelapse.mp4"
+
+
+def linux_app():
+    """True in the Linux desktop app. A checkout or the container keeps its encoder order."""
+    return sys.platform == "linux" and os.environ.get("UNANCHORED_DESKTOP") == "1"
 
 
 def encoder(ffmpeg):
@@ -54,6 +66,8 @@ def encoder(ffmpeg):
         return "mpeg4"
     names = set() if listing.returncode else {
         line.split()[1] for line in listing.stdout.splitlines() if len(line.split()) > 1}
+    if not linux_app():
+        names.discard("libvpx-vp9")
     return next((name for name in ENCODER_OPTIONS if name in names), "mpeg4")
 
 
