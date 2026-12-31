@@ -6,8 +6,8 @@ terminal. The server listens on this computer only (`127.0.0.1`) and is never
 on your network.
 
 **Status: early hardware check passed.** The connection, the camera and
-**Monitor** worked with one M5, in the AppImage on Manjaro. Every build also
-installs and opens the packages on clean systems. See
+**Monitor** worked with one M5, in the AppImage and the Arch package on
+Manjaro. Every build also installs and opens the packages on clean systems. See
 [What is untested](#what-is-untested).
 
 ## Install
@@ -101,8 +101,8 @@ To look inside an AppImage without running it, add `--appimage-extract`.
 ## What is untested
 
 - **Other printers and networks.** The check covers one M5 on one network.
-- **The `.deb`, `.rpm` and Arch package with a real printer.** They hold the
-  same app as the AppImage.
+- **The `.deb` and `.rpm` with a real printer.** They hold the same app as the
+  AppImage and the Arch package.
 - **Print start and control are simulation only**, as in the rest of
   Unanchored.
 - **The local broker with a real printer.**

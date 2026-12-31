@@ -102,7 +102,7 @@ printer loose. Some file names, settings keys and MQTT topics still say
 | Print-failure alerts from the camera | Model runs locally. Can pause a failing print through local MQTT if you turn that on. Tested with recorded frames, not yet on an M5 |
 | macOS app: one window, no Python, Docker or Git | Built, with a self-test at every build. Not run with a printer. Intel and macOS 12 checked only by build checks. See [The macOS app](docs/desktop.md) |
 | Windows app: the same window, as an `.msi` | Built, installed and opened by every build. Live status and the camera worked on one PC with one M5. See [The Windows app](docs/desktop-windows.md) |
-| Linux app: the same window, as a `.deb`, `.rpm`, Arch package and AppImage | Built, installed and opened by every build. Live status and the camera worked in the AppImage on one PC with one M5. See [The Linux app](docs/desktop-linux.md) |
+| Linux app: the same window, as a `.deb`, `.rpm`, Arch package and AppImage | Built, installed and opened by every build. Live status and the camera worked in the AppImage and the Arch package on one PC with one M5. See [The Linux app](docs/desktop-linux.md) |
 | Run on an Unraid server, behind an access token | Built. Unit tested only. Not run on Unraid, not run with a printer. See [Run on Unraid](docs/unraid.md) |
 | Wi-Fi setup for a new or reset printer | Not possible yet. Needs the vendor app once. [Do not factory reset](docs/firmware-and-wifi.md#do-not-factory-reset) |
 | Full firmware update offline | Not possible yet. Only motion controller images are published. Saving your own update package is [planned](docs/ota-capture.md) |
