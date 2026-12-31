@@ -16,6 +16,7 @@ import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 IN_USE = {errno.EADDRINUSE, 10048}      # 10048 is WSAEADDRINUSE on Windows
+RESERVED = {errno.EACCES, 10013}        # Windows can set a port range aside: WSAEACCES
 sys.path.insert(0, str(ROOT))
 
 
@@ -33,6 +34,16 @@ def watch_stdin(stream, stop):
     return thread
 
 
+def free(bind, port):
+    """False when another program has the port, or the system keeps it."""
+    from tools import slicer
+    try:
+        slicer.Server((bind, port), None).server_close()
+    except OSError as exc:
+        return not {exc.errno, getattr(exc, "winerror", None)} & (IN_USE | RESERVED)
+    return True
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     try:
@@ -43,6 +54,8 @@ def main(argv=None):
     parser.add_argument("--bind", default=None, help="Only 127.0.0.1, unless --lan.")
     parser.add_argument("--port", type=int, default=port,
                         help="0 picks a free port. Default: UNANCHORED_PORT or 4472.")
+    parser.add_argument("--or-free-port", action="store_true",
+                        help="Use a free port when --port is taken. The desktop app uses this.")
     parser.add_argument("--open", action="store_true", help="Open the browser.")
     parser.add_argument("--lan", action="store_true",
                         help="Listen on the network. Needs UNANCHORED_HOSTS and an access token.")
@@ -79,6 +92,8 @@ def main(argv=None):
         except OSError:
             return unwritable()
 
+    if args.or_free_port and not free(bind, args.port):
+        args.port = 0
     try:
         server = slicer.build(bind=bind, port=args.port)
     except OSError as exc:

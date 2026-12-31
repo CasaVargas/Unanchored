@@ -45,6 +45,9 @@ Nothing is sent to the printer.
   FFmpeg has no libx264 (that would make it GPL), so it uses the H.264
   encoder built into macOS (VideoToolbox). An FFmpeg with neither makes
   MPEG-4 Part 2. Without FFmpeg, frames are still saved.
+- The Linux app makes VP9 video, still in an `.mp4` file, because Linux has no
+  H.264 encoder of its own. Browsers, VLC and mpv play it. QuickTime Player
+  does not, and some phones, TVs and video editors may refuse it.
 
 Frames are pictures of your room. They stay in `data/timelapse`, which Git
 ignores. Nothing uploads them.

@@ -94,6 +94,34 @@ class Paths(unittest.TestCase):
                     Path(folder, name, paths.CURA_ENGINE).write_text("")
             self.assertEqual(paths.cura(), Path(folder, "UltiMaker Cura 5.11.0"))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no executable bit")
+    def test_linux_cura_newest_executable_appimage(self):
+        home = self.tmp()
+        self.setenv(UNANCHORED_CURA=None)
+        with mock.patch.object(paths.sys, "platform", "linux"), mock.patch.object(paths.Path, "home", lambda: home), \
+                mock.patch.object(paths, "_platformdirs", lambda: None):
+            def put(folder, name, head=b"\x7fELF\2\1\1\0AI\2", mode=0o755):
+                file = home / folder / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(head)
+                file.chmod(mode)
+                return file
+
+            def ours():                                 # the machine may hold a real one in /opt
+                found = paths.cura()
+                return found if found and home in found.parents else None
+
+            put("Downloads", "UltiMaker-Cura-99.3.0-linux-X64.AppImage", mode=0o644)    # not made executable
+            put("Downloads", "UltiMaker-Cura-99.2.0-linux-X64.AppImage", head=b"\x7fELF\2\1\1\0AI\1")   # too old a kind
+            put("Downloads", "OrcaSlicer-99.9.0.AppImage")
+            self.assertIsNone(ours())
+            put("Downloads", "UltiMaker-Cura-99.9.1-linux-X64.AppImage")
+            newest = put("Applications", "UltiMaker-Cura-99.11.0-linux-X64_0f3a.AppImage")
+            self.assertEqual(ours(), newest)
+            chosen = put("elsewhere", "cura.AppImage")
+            self.setenv(UNANCHORED_CURA=str(chosen))
+            self.assertEqual(ours(), chosen)
+
     def test_bundled_flag(self):
         self.setenv(UNANCHORED_BUNDLED="1")
         self.assertTrue(paths.bundled())

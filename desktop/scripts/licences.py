@@ -1,4 +1,4 @@
-"""Licence notices for the desktop app's licenses folder (macOS and Windows).
+"""Licence notices for the desktop app's licenses folder (macOS, Windows and Linux).
 
     licences.py assemble OUT --python PYTHON --from DIR [--from DIR ...]
 
@@ -79,6 +79,21 @@ WINDOWS_PYTHON_COMPONENTS = (
 WINDOWS_SYSTEM_LIBRARIES = (
     "vcruntime140.dll and vcruntime140_1.dll are Microsoft's Visual C++ runtime, shipped under\n"
     "Microsoft's redistribution terms. Everything else is linked from Windows and not shipped.")
+
+# The same for the Linux runtime.
+LINUX_MODULES = "lib/python3.12/lib-dynload/{}.cpython-312-x86_64-linux-gnu.so"
+LINUX_PYTHON_COMPONENTS = (
+    ("OpenSSL", "bin/python3", "Apache-2.0", "The OpenSSL Project Authors",
+     "TLS and hashing (_ssl, _hashlib), built into bin/python3."),
+    *((name, LINUX_MODULES.format(module), *PYTHON_COMPONENTS[i][2:]) for i, (name, module) in
+      enumerate((("libffi", "_ctypes"), ("mpdecimal", "_decimal"), ("Expat", "pyexpat"),
+                 ("bzip2", "_bz2"), ("XZ Utils liblzma", "_lzma"), ("SQLite", "_sqlite3"),
+                 ("HACL*", "_sha2")), start=1)),
+    ("zlib", LINUX_MODULES.format("zlib"), *WINDOWS_PYTHON_COMPONENTS[7][2:4], "Deflate compression (zlib)."),
+    ("libuuid", LINUX_MODULES.format("_uuid"), "BSD-3-Clause", "1996-2008 Theodore Ts'o",
+     "Unique identifiers (_uuid)."),
+)
+LINUX_SYSTEM_LIBRARIES = "Linked from Linux, not shipped: the GNU C library."
 
 
 def spdx_ids(expression):
@@ -174,18 +189,25 @@ def is_windows(python):
     return (Path(python) / "python.exe").is_file()
 
 
+def is_linux(python):
+    return (Path(python) / LINUX_MODULES.format("_ctypes")).is_file()
+
+
 def python_components(python):
     """Notices for the C libraries built into the runtime that is actually shipped."""
     python = Path(python)
-    windows = is_windows(python)
-    components = WINDOWS_PYTHON_COMPONENTS if windows else PYTHON_COMPONENTS
+    components, system = PYTHON_COMPONENTS, SYSTEM_LIBRARIES
+    if is_windows(python):
+        components, system = WINDOWS_PYTHON_COMPONENTS, WINDOWS_SYSTEM_LIBRARIES
+    elif is_linux(python):
+        components, system = LINUX_PYTHON_COMPONENTS, LINUX_SYSTEM_LIBRARIES
     present = [c for c in components if (python / c[1]).is_file()]
     parts = ["Components built into the Python runtime",
              "",
              "The Python runtime is python-build-standalone. Its interpreter and",
              "extension modules include these libraries. Python itself is under",
              "python-LICENSE.txt.",
-             WINDOWS_SYSTEM_LIBRARIES if windows else SYSTEM_LIBRARIES,
+             system,
              ""]
     for name, _, spdx, holders, use in present:
         parts += ["=" * 72, f"{name} ({spdx})", use, ""]

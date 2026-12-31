@@ -234,6 +234,9 @@ def sources(root=None, home=None, apps=None, data=None):
     if sys.platform == "win32" and not given:
         support = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
         anker = Path(os.environ.get("ProgramFiles") or "C:/Program Files") / "OrcaSlicer/resources/profiles/Anker"
+    if sys.platform == "linux" and not given:
+        support = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        anker = support / "OrcaSlicer/system/Anker"     # Orca's own copy: the app itself is one AppImage file
     found = []
 
     def offer(key, label, paths):
@@ -247,6 +250,13 @@ def sources(root=None, home=None, apps=None, data=None):
         offer(app.lower(), f"Installed {app} (Anker bundle and your presets)",
               [support / folder / "vendor/Anker.ini", support / folder / "vendor/AnkerMake.ini",
                *(support / folder / kind for kind in PRUSA_KIND)])
+    if sys.platform == "linux" and not given:           # a Flatpak keeps its settings in its own folder
+        orca = home / ".var/app/com.orcaslicer.OrcaSlicer/config/OrcaSlicer"
+        prusa = home / ".var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer"
+        offer("orca-flatpak", "OrcaSlicer from Flatpak (Anker profiles and your presets)",
+              [orca / "system/Anker", orca / "user"])
+        offer("prusaslicer-flatpak", "PrusaSlicer from Flatpak (Anker bundle and your presets)",
+              [prusa / "vendor/Anker.ini", prusa / "vendor/AnkerMake.ini", *(prusa / kind for kind in PRUSA_KIND)])
     for tar in sorted(data.glob("*/exports/*.tar")):
         offer(f"snapshot:{tar.parent.parent.name}:{tar.name}", f"Sealed snapshot {tar.parent.parent.name}", [tar])
     offer("dropped", "Files in data/profiles", [data / "profiles"])
