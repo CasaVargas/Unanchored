@@ -1,4 +1,4 @@
-"""Package the Unanchored Linux app: a .deb and an AppImage for 64-bit x86.
+"""Package the Unanchored Linux app for 64-bit x86: .deb, .rpm, Arch package and AppImage.
 
     package_linux.py [--lock-dir DIR] [--snapshot DIR] [--parts] [--rebuild]
 
@@ -13,6 +13,8 @@ again. Each step stops the script on failure. Writes under desktop/build, the
 Tauri target folder and dist:
 
     Unanchored-<version>-linux-x64.deb
+    Unanchored-<version>-linux-x64.rpm
+    Unanchored-<version>-linux-x64.pkg.tar.zst  for Arch and Manjaro
     Unanchored-<version>-linux-x64.AppImage
     Unanchored-<version>-linux-x64-sources.tar   the sources of the libraries in the
                                                  AppImage, to publish next to it
@@ -40,6 +42,7 @@ for path in (ROOT, SCRIPTS):
 from tools import preserve  # noqa: E402
 import build_runtime_linux  # noqa: E402
 import check_linux  # noqa: E402
+import native_packages  # noqa: E402
 import package_steps  # noqa: E402
 import ubuntu_packages  # noqa: E402
 
@@ -178,6 +181,18 @@ def finish_deb(deb, out):
     run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, out])
 
 
+def from_deb(version, rpm, arch):
+    """The .rpm and the Arch package, from the files finish_deb() left unpacked."""
+    files = native_packages.tree(BUILD / "deb", fresh(BUILD / "native"))
+    bundle = json.loads((TAURI / "tauri.linux.conf.json").read_text())["bundle"]
+    about = native_packages.fields(version, bundle)
+    with ThreadPoolExecutor() as pool:
+        jobs = [pool.submit(native_packages.rpm, files, about, fresh(BUILD / "rpm"), rpm),
+                pool.submit(native_packages.arch, files, about, arch)]
+        for job in jobs:
+            job.result()
+
+
 def finish_appimage(appdir, out, plugin, lock_dir, lock, env):
     """Add the licences of the bundled libraries and pack the AppImage again.
     Returns the versions of the Ubuntu packages in it."""
@@ -290,22 +305,28 @@ def package(lock_dir, snapshot, rebuild=False, only_parts=False):
     step("5/8 finish the packages and collect the sources")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    made = [dist / f"{name}{end}" for end in (".deb", ".AppImage", "-sources.tar")]
+    made = [dist / f"{name}{end}" for end in (".deb", ".rpm", ".pkg.tar.zst", ".AppImage", "-sources.tar")]
     for path in made:
         path.unlink(missing_ok=True)        # never leave an older one beside a new one
-    deb, appimage = BUILD / f"{name}.deb", BUILD / f"{name}.AppImage"
+    deb, rpm, arch, appimage, sources = (BUILD / path.name for path in made)
     finish_deb(one(BUNDLES / "deb", "*.deb"), deb)
+    from_deb(version, rpm, arch)
     known = finish_appimage(one(BUNDLES / "appimage", "*.AppDir"), appimage, plugin, lock_dir, lock, env)
-    sources = BUILD / f"{name}-sources.tar"
     count = collect_sources(name, known, lock_dir, lock, sources)
     print(f"{count} source files", flush=True)
 
-    step("6/8 unpack and check both packages")
+    step("6/8 unpack and check the packages")
     # Tauri's own name for this folder. The app finds its files next to a program in it.
     root = fresh(BUILD / "unpacked") / "deb/data"
     root.mkdir(parents=True)
     run(["dpkg-deb", "--extract", deb, root])
     checked(".deb", root)
+    # bsdtar reads the .rpm and the Arch package alike.
+    for package, label in ((rpm, ".rpm"), (arch, "Arch package")):
+        folder = BUILD / "unpacked" / label.split()[0].strip(".")
+        folder.mkdir()
+        run(["bsdtar", "-xf", package, "-C", folder])
+        checked(label, folder)
     run([appimage, "--appimage-extract"], cwd=BUILD / "unpacked", stdout=subprocess.DEVNULL)
     checked("AppImage", BUILD / "unpacked/squashfs-root")
 
@@ -314,7 +335,7 @@ def package(lock_dir, snapshot, rebuild=False, only_parts=False):
     self_test("AppImage", [appimage])
 
     step("8/8 keep the packages")
-    for source, target in zip((deb, appimage, sources), made):
+    for source, target in zip((deb, rpm, arch, appimage, sources), made):
         shutil.copy2(source, target)
         print(f"{target} ({target.stat().st_size / 1e6:.0f} MB)")
     return made

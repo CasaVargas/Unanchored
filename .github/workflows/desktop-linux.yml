@@ -1,5 +1,5 @@
-# Builds the Linux desktop app (64-bit x86), a .deb and an AppImage, and tries both
-# on several distributions. Everything is compiled in an Ubuntu 22.04 container
+# Builds the Linux desktop app (64-bit x86) as a .deb, an .rpm, an Arch package and an
+# AppImage, and tries them on several distributions. Everything is compiled in an Ubuntu 22.04 container
 # (desktop/Dockerfile.linux), so the app works with glibc 2.35 and newer, and the
 # build does not depend on GitHub's ubuntu-22.04 machines, which stop in April 2027.
 # The packages are not signed, and this uses no secret. Nothing here publishes a
@@ -110,6 +110,8 @@ jobs:
           name: Unanchored-linux-x64
           path: |
             dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
             dist/*.AppImage
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 30 }}
@@ -134,6 +136,9 @@ jobs:
           - { system: "ubuntu:22.04", package: deb }
           - { system: "ubuntu:26.04", package: deb }
           - { system: "debian:12", package: deb }
+          - { system: "fedora:latest", package: rpm }
+          - { system: "opensuse/tumbleweed", package: rpm }
+          - { system: "archlinux:latest", package: pkg.tar.zst }
           - { system: "ubuntu:22.04", package: AppImage }
           - { system: "fedora:latest", package: AppImage }
     steps:
@@ -156,7 +161,7 @@ jobs:
       - name: Name the screenshot
         id: name
         if: always()
-        run: echo "name=$(echo '${{ matrix.system }}-${{ matrix.package }}' | tr ':' '-')" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(echo '${{ matrix.system }}-${{ matrix.package }}' | tr ':/' '--')" >> "$GITHUB_OUTPUT"
 
       - name: Upload the screenshot
         if: always()

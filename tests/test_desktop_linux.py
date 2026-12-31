@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "desktop/scripts"))
 import check_linux  # noqa: E402
 from check_linux import GLIBC, SYSTEM, loads, newest_glibc  # noqa: E402
 import licences  # noqa: E402
+import native_packages  # noqa: E402
 import package_linux  # noqa: E402
 import ubuntu_packages  # noqa: E402
 from ubuntu_packages import is_elf  # noqa: E402
@@ -246,6 +247,11 @@ class Workflow(TestCase):
                               ("Package the app", "Upload the packages")):
             self.assertLess(self.names.index(before), self.names.index(after))
 
+    def test_every_package_is_tried(self):
+        for end in ("deb", "rpm", "pkg.tar.zst", "AppImage"):
+            self.assertIn(f"package: {end} }}", self.text)
+            self.assertIn(f"dist/*.{end}\n", self.text)
+
     def test_sources_are_published_with_the_appimage(self):
         self.assertIn("Upload the sources of the bundled libraries", self.names)
 
@@ -275,6 +281,25 @@ class Package(TestCase):
         # prepare_tools() in tauri-bundler before changing this line.
         cli = json.loads((ROOT / "desktop/package.json").read_text())["devDependencies"]["@tauri-apps/cli"]
         self.assertEqual(cli, "2.13.1")
+
+    def test_other_packages_hold_the_files_of_the_deb(self):
+        bundle = json.loads((TAURI / "tauri.linux.conf.json").read_text())["bundle"]
+        about = native_packages.fields("1.2.3", bundle)
+        with tempfile.TemporaryDirectory() as tmp:
+            deb, out = Path(tmp) / "deb", Path(tmp) / "out"
+            for name in ("DEBIAN/control", "usr/bin/unanchored", "usr/share/doc/unanchored/copyright"):
+                (deb / name).parent.mkdir(parents=True, exist_ok=True)
+                (deb / name).write_text("x")
+            native_packages.tree(deb, out)
+            files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
+        self.assertEqual(files, {"usr/bin/unanchored", "usr/share/licenses/unanchored/LICENSE"})
+        spec = native_packages.SPEC.format(**about, tree="/x")
+        self.assertIn("Version: 1.2.3\n", spec)
+        self.assertIn(f"Requires: libc.so.6(GLIBC_{GLIBC[0]}.{GLIBC[1]})(64bit)\n", spec)
+        self.assertIn("%{buildroot}", spec)
+        info = native_packages.pkginfo(about, 5, 6)
+        self.assertIn("pkgver = 1.2.3-1\n", info)
+        self.assertIn(f"depend = glibc>={GLIBC[0]}.{GLIBC[1]}\n", info)
 
     def test_only_build_folders_are_emptied(self):
         with self.assertRaisesRegex(ValueError, "Not a build folder"):

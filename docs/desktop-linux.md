@@ -23,6 +23,19 @@ system.
 Then open **Unanchored** from your applications. `sudo apt remove unanchored`
 removes it.
 
+**Fedora:** install the `.rpm`. `sudo dnf remove unanchored` removes it.
+
+    sudo dnf install ./Unanchored-<version>-linux-x64.rpm
+
+**openSUSE:** the same `.rpm`. `sudo zypper remove unanchored` removes it.
+
+    sudo zypper install --allow-unsigned-rpm ./Unanchored-<version>-linux-x64.rpm
+
+**Arch and Manjaro:** install the Arch package. `sudo pacman -R unanchored`
+removes it.
+
+    sudo pacman -U ./Unanchored-<version>-linux-x64.pkg.tar.zst
+
 **Other systems:** use the AppImage, one file that runs without installing.
 
     chmod +x Unanchored-<version>-linux-x64.AppImage
@@ -71,13 +84,14 @@ that folder.
 
 The same parts as [the macOS app](desktop.md#whats-inside), plus libvpx (BSD)
 for VP9. The licences are in the app's `licenses` folder:
-`/usr/lib/Unanchored/licenses` for the `.deb`. Mosquitto and FFmpeg are
+`/usr/lib/Unanchored/licenses`. Mosquitto and FFmpeg are
 compiled for this app from the pinned, checksummed sources in
 [`desktop.lock.json`](../desktop.lock.json).
 
-The `.deb` uses your system's WebKitGTK and GTK. The AppImage brings its own,
-from Ubuntu 22.04, so it gets their security fixes only when a new version of
-the app comes out. Use the `.deb` when you can. Inside the AppImage,
+The `.deb`, `.rpm` and Arch package hold the same files and use your system's
+WebKitGTK and GTK. The AppImage brings its own, from Ubuntu 22.04, so it gets
+their security fixes only when a new version of the app comes out. Use the
+package for your system when there is one. Inside the AppImage,
 `usr/lib/Unanchored/licenses/appimage-packages.txt` lists the exact versions
 and `usr/share/doc` holds their licences. Their source packages are in
 `Unanchored-<version>-linux-x64-sources.tar`, next to the AppImage.
@@ -87,7 +101,8 @@ To look inside an AppImage without running it, add `--appimage-extract`.
 ## What is untested
 
 - **Other printers and networks.** The check covers one M5 on one network.
-- **The `.deb` with a real printer.** It holds the same app as the AppImage.
+- **The `.deb`, `.rpm` and Arch package with a real printer.** They hold the
+  same app as the AppImage.
 - **Print start and control are simulation only**, as in the rest of
   Unanchored.
 - **The local broker with a real printer.**
@@ -106,7 +121,7 @@ an Ubuntu 22.04:
     docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD:/src" unanchored-linux
 
 The script checks every program, library and licence, runs the app's
-`--self-test`, and writes the `.deb`, the AppImage and the sources to `dist`.
+`--self-test`, and writes the packages and the sources to `dist`.
 
 To install and open a package in a clean container, as CI does:
 

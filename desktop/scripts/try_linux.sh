@@ -4,8 +4,8 @@
 #
 #   docker run --rm -v "$PWD:/src:ro" -v "$OUT:/out" debian:12 /src/desktop/scripts/try_linux.sh PACKAGE
 #
-# PACKAGE is the .deb or the AppImage, as the container sees it. Knows Debian, Ubuntu
-# and Fedora. Writes /out/window.png when there is an /out folder.
+# PACKAGE is the .deb, .rpm, Arch package or AppImage, as the container sees it. Knows
+# Debian, Ubuntu, Fedora, openSUSE and Arch. Writes /out/window.png when there is an /out folder.
 #
 # Checks, as a user with a non-ASCII home folder: the self-test, the window and the core
 # behind it, that the core listens on this computer only, that closing the window leaves
@@ -20,6 +20,8 @@ data=$home/.local/share/Unanchored
 
 say() { printf '\n== %s\n' "$1"; }
 fail() { echo "FAILED: $1" >&2; cat "$home/app.log" >&2 2>/dev/null || true; exit 1; }
+# Package managers say a lot. Show it only when they fail.
+quiet() { "$@" > /tmp/quiet.log 2>&1 || { cat /tmp/quiet.log >&2; fail "$1"; }; }
 as_user() { runuser -u "$user" -- env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin LC_ALL=C.UTF-8 \
     XDG_RUNTIME_DIR="$home/run" DISPLAY=:9 APPIMAGE_EXTRACT_AND_RUN=1 TMPDIR="$home/tmp" "$@"; }
 wait_until() { # what, seconds, command...
@@ -42,24 +44,43 @@ install -d -o "$user" -m 700 "$home/run" "$home/tmp"
 case $package in
 *.deb)
     app=/usr/bin/unanchored
-    apt-get update -qq
-    apt-get install -y -qq --no-install-recommends "$package" >/dev/null
-    if ldd "$app" | grep "not found"; then fail "the package does not ask for every library it needs"; fi ;;
+    quiet apt-get update -qq
+    quiet apt-get install -y -qq --no-install-recommends "$package" ;;
+*.rpm)
+    app=/usr/bin/unanchored
+    if command -v zypper >/dev/null; then
+        quiet zypper -q -n install --no-recommends --allow-unsigned-rpm "$package"
+    else
+        quiet dnf install -y -q --setopt=install_weak_deps=False "$package"
+    fi ;;
+*.pkg.tar.zst)
+    app=/usr/bin/unanchored
+    quiet pacman -Syu --noconfirm --noprogressbar
+    quiet pacman -U --noconfirm --noprogressbar "$package" ;;
 *.AppImage)
     app=$home/Unanchored.AppImage
     install -m 755 "$package" "$app" ;;
-*) fail "$package is neither a .deb nor an AppImage" ;;
+*) fail "$package is no package this script knows" ;;
 esac
+if [ "$app" = /usr/bin/unanchored ] && ldd "$app" | grep "not found"; then
+    fail "the package does not ask for every library it needs"
+fi
 # What this test needs. After the package, so its own dependencies are what gets checked.
 # WebKitGTK expects fonts and graphics libraries that every desktop has.
 if command -v apt-get >/dev/null; then
-    apt-get update -qq
-    apt-get install -y -qq --no-install-recommends xvfb xdotool openbox wmctrl imagemagick curl \
-        iproute2 procps fonts-dejavu-core libegl1 libgl1 libgles2 libgbm1 libfontconfig1 libharfbuzz0b >/dev/null
+    quiet apt-get update -qq
+    quiet apt-get install -y -qq --no-install-recommends xvfb xdotool openbox wmctrl imagemagick curl \
+        iproute2 procps fonts-dejavu-core libegl1 libgl1 libgles2 libgbm1 libfontconfig1 libharfbuzz0b
+elif command -v zypper >/dev/null; then
+    quiet zypper -q -n install --no-recommends xorg-x11-server-Xvfb xdotool openbox wmctrl ImageMagick curl \
+        iproute2 procps gawk dejavu-fonts Mesa-libEGL1 Mesa-libGL1 libgbm1
+elif command -v pacman >/dev/null; then
+    quiet pacman -S --noconfirm --noprogressbar --needed xorg-server-xvfb xdotool openbox wmctrl imagemagick \
+        curl iproute2 procps-ng ttf-dejavu mesa
 else
-    dnf install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb xdotool openbox wmctrl \
+    quiet dnf install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb xdotool openbox wmctrl \
         ImageMagick curl iproute procps-ng dejavu-sans-fonts mesa-libEGL mesa-libGL libglvnd-gles mesa-libgbm \
-        fontconfig harfbuzz >/dev/null 2>&1
+        fontconfig harfbuzz
 fi
 
 as_user Xvfb :9 -screen 0 1280x860x24 >/dev/null 2>&1 &
@@ -82,8 +103,10 @@ curl -fsS "http://$(listening | head -1)/health" | tee "$home/health"; echo
 grep -q '"protocol": *true' "$home/health" || fail "the core has no printer protocol"
 # The dashboard's page asks the core for things once it runs. A blank window does not.
 sleep 8
-[ -d /out ] && as_user import -window root png:- > /out/window.png
-colours=$(as_user import -window root -format '%k' info:-)
+picture=$home/tmp/window.png       # not a pipe: openSUSE's ImageMagick refuses those
+as_user import -window root "$picture"
+if [ -d /out ]; then cp "$picture" /out/window.png; fi
+colours=$(as_user identify -format '%k' "$picture")
 echo "The screen shows $colours colours"
 [ "$colours" -gt 50 ] || fail "the window is blank"
 
@@ -93,8 +116,11 @@ wait_until "everything stopped" 30 stopped
 
 say "Remove"
 case $package in
-*.deb) apt-get remove -y -qq unanchored >/dev/null; [ ! -e "$app" ] || fail "the app is still there" ;;
+*.deb) quiet apt-get remove -y -qq unanchored ;;
+*.rpm) rpm -e unanchored ;;
+*.pkg.tar.zst) quiet pacman -R --noconfirm unanchored ;;
 *) rm "$app" ;;
 esac
+[ ! -e "$app" ] && [ ! -e /usr/lib/Unanchored ] || fail "the app is still there"
 [ -d "$data" ] || fail "removing the app removed the data folder"
 echo "All checks passed"

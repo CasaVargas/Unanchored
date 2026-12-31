@@ -25,6 +25,7 @@ REQUIRED_LICENCES = (*check_bundle.REQUIRED_LICENCES, "libvpx-LICENSE", "libvpx-
                      "libvpx-SOURCE.txt", "gcc-NOTICE.txt")
 # Only an AppImage holds these: what its system libraries and its own start code need.
 APPIMAGE_LICENCES = ("appimage-packages.txt", "appimage-runtime-LICENSE.txt", "common-licenses/LGPL-2.1")
+NOTES = ("doc/unanchored/copyright", "licenses/unanchored/LICENSE")
 # Ready-made wheels. Their own build machine's paths are not this build's.
 WHEELS = APP + "python/lib/python3.12/site-packages/"
 # Ubuntu 22.04's C library, the oldest the app supports.
@@ -125,8 +126,9 @@ def check(root, builder=None):
     wheels = licences / check_bundle.WHEEL_LICENCES
     if not any(p.is_file() and p.stat().st_size for p in wheels.rglob("*")):
         problems.append(f"licenses/{check_bundle.WHEEL_LICENCES}: missing or has no licences")
-    if not appimage and not (root / "usr/share/doc/unanchored/copyright").is_file():
-        problems.append("usr/share/doc/unanchored/copyright: missing")
+    # Debian and Ubuntu keep it in the first place, Fedora, openSUSE and Arch in the second.
+    if not appimage and not any((root / "usr/share" / name).is_file() for name in NOTES):
+        problems.append(f"usr/share/{NOTES[0]}: missing")
     return problems
 
 
